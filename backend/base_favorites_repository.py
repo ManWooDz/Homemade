@@ -52,6 +52,6 @@ def set_base_favorite(db: Session, *, user_id: int, base_recipe_id: int, favorit
             db.rollback()
             raise
         else:
-            if notifications is not None:
+            if notifications is not None and notice is not None:
                 notifications.append(public_notification(notice))
     return True

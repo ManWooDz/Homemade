@@ -31,6 +31,7 @@ import NotificationBell from "./components/NotificationBell";
 import NotificationToast from "./components/NotificationToast";
 import Notifications from "./pages/Notifications";
 import { bangkokDate } from "./utils/expiry";
+import { allowsNotificationToast, requestNotificationPreferences } from "./utils/notificationPreferences";
 import { toPresenceIngredients } from "./utils/ingredientPayload";
 import { toUserFacingFridgeSelectionError, toUserFacingGenerateError, validateAllergyPreferences } from "./utils/generateError";
 import { getTagColor } from "./utils/tagColors";
@@ -111,6 +112,8 @@ function App() {
     const [profileNotificationPaused, setProfileNotificationPaused] = useState(false);
     const notificationTabRef = useRef("unread");
     const notificationOwnerRef = useRef(user?.id);
+    const notificationPreferencesRef = useRef(null);
+    const notificationPreferenceSaveRef = useRef(null);
     const notificationLoadRef = useRef(0);
     const notificationSyncRef = useRef(false);
     const notificationSyncAgainRef = useRef(false);
@@ -124,6 +127,7 @@ function App() {
 
     const enqueueNotification = useCallback(notice => {
         if (!notice || notificationOwnerRef.current !== user?.id) return;
+        if (!allowsNotificationToast(notice.kind, notificationPreferencesRef.current)) return;
         const records = notice.kind === "expiry_summary" ? notice.items : [notice];
         const fresh = records.filter(record => !record.read_at && !notificationSeenRef.current.has(record.id));
         if (!fresh.length) return;
@@ -174,11 +178,49 @@ function App() {
         }
     }, [apiFetch, enqueueNotification, loadNotifications, user?.id]);
 
+    const applyNotificationPreferences = useCallback(preferences => {
+        notificationPreferencesRef.current = preferences;
+        setToastQueue(queue => queue.filter(notice => allowsNotificationToast(notice.kind, preferences)));
+    }, []);
+
+    const loadNotificationPreferences = useCallback(async signal => {
+        // A reopened page should show the result of a save that was still in flight.
+        await notificationPreferenceSaveRef.current?.catch(() => {});
+        if (signal.aborted || notificationOwnerRef.current !== user?.id) return null;
+        const preferences = await requestNotificationPreferences(apiFetch, user?.id, { signal });
+        if (signal.aborted || notificationOwnerRef.current !== user?.id) return null;
+        applyNotificationPreferences(preferences);
+        return preferences;
+    }, [apiFetch, applyNotificationPreferences, user?.id]);
+
+    const saveNotificationPreferences = useCallback(async preferences => {
+        if (notificationOwnerRef.current !== user?.id || notificationPreferenceSaveRef.current) {
+            throw new Error("Notification preferences save unavailable");
+        }
+        const request = requestNotificationPreferences(apiFetch, user?.id, {
+            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(preferences),
+        });
+        notificationPreferenceSaveRef.current = request;
+        try {
+            const saved = await request;
+            if (notificationOwnerRef.current !== user?.id) return null;
+            const previous = notificationPreferencesRef.current;
+            applyNotificationPreferences(saved);
+            if (saved.expiry_enabled && (!previous?.expiry_enabled || saved.expiry_lead_days !== previous.expiry_lead_days)) {
+                void syncNotifications();
+            }
+            return saved;
+        } finally {
+            notificationPreferenceSaveRef.current = null;
+        }
+    }, [apiFetch, applyNotificationPreferences, syncNotifications, user?.id]);
+
     useEffect(() => {
         notificationOwnerRef.current = user?.id;
         let active = true;
         let timer;
         let day = bangkokDate();
+        const refreshController = new AbortController();
         Promise.resolve().then(() => {
             if (!active) return;
             notificationSeenRef.current.clear();
@@ -192,6 +234,17 @@ function App() {
             setToastQueue([]);
         });
         const refresh = async () => {
+            if (!active || document.visibilityState === "hidden") return;
+            const cached = notificationPreferencesRef.current;
+            if (cached && !notificationPreferenceSaveRef.current) {
+                try {
+                    const latest = await requestNotificationPreferences(apiFetch, user?.id, { signal: refreshController.signal });
+                    // A refresh started before a local save must not overwrite its result.
+                    if (active && notificationPreferencesRef.current === cached && !notificationPreferenceSaveRef.current) {
+                        applyNotificationPreferences(latest);
+                    }
+                } catch { /* Keep the last confirmed settings until a refresh succeeds. */ }
+            }
             if (!active || document.visibilityState === "hidden") return;
             void syncNotifications();
             try {
@@ -216,6 +269,7 @@ function App() {
         const invalidateReads = () => { notificationLoadRef.current++; };
         return () => {
             active = false;
+            refreshController.abort();
             notificationOwnerRef.current = null;
             invalidateReads();
             notificationSyncRef.current = false;
@@ -225,7 +279,7 @@ function App() {
             document.removeEventListener("visibilitychange", watch);
             window.removeEventListener("focus", refresh);
         };
-    }, [apiFetch, syncNotifications, user?.id]);
+    }, [apiFetch, applyNotificationPreferences, syncNotifications, user?.id]);
 
     useEffect(() => {
         const signature = userIngredients.map(item => `${item.id}:${item.expiry_date ?? ""}`).join("|");
@@ -242,7 +296,7 @@ function App() {
         void reconcile();
     }, [userIngredients, syncNotifications]);
 
-    const dismissToast = useCallback(() => setToastQueue(queue => queue.slice(1)), []);
+    const dismissToast = useCallback(id => setToastQueue(queue => queue[0]?.id === id ? queue.slice(1) : queue), []);
     const openNotifications = () => {
         setNotificationReturnView(currentView);
         setCurrentView("notifications");
@@ -619,7 +673,7 @@ function App() {
             return false;
 
         const searchLower = searchQuery.trim().toLowerCase();
-        if (searchLower && !recipe.name.toLowerCase().includes(searchLower))
+        if (searchLower && ![recipe.name, t(recipe.name)].some(name => name.toLowerCase().includes(searchLower)))
             return false;
 
         return matchesRecipeFilters(recipe, pageFilters.home);
@@ -1179,6 +1233,8 @@ function App() {
                 historyBrowse={historyBrowse} setHistoryBrowse={setHistoryBrowse}
                 notificationCount={notificationCount} onNotifications={openNotifications}
                 onNotificationPause={setProfileNotificationPaused}
+                loadNotificationPreferences={loadNotificationPreferences}
+                saveNotificationPreferences={saveNotificationPreferences}
                 cookingHistory={cookingHistory}
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
@@ -1298,12 +1354,12 @@ function App() {
                                 <div className="w-full aspect-square bg-gray-100 rounded-full mb-3 overflow-hidden">
                                     <img
                                         src={recipe.image}
-                                        alt={recipe.name}
+                                        alt={t(recipe.name)}
                                         className="w-full h-full object-cover"
                                     />
                                 </div>
                                 <h4 className="font-bold text-gray-800 mb-2 truncate">
-                                    {recipe.name}
+                                    {t(recipe.name)}
                                 </h4>
                                 <div className="flex flex-col gap-1 mb-4">
                                     {recipe.tags &&
@@ -1340,7 +1396,7 @@ function App() {
         ["home", "user-ingredients", "favorites", "profile"].includes(currentView) &&
         !(currentView === "profile" && profileNotificationPaused);
     return <>{renderPage()}{recipeFilterPanel}{showToast && <NotificationToast key={notice.id} notice={notice} ingredients={userIngredients} onDismiss={dismissToast}
-        onOpen={() => { dismissToast(); if (notice.kind === "expiry_summary") openNotifications(); else { setNotificationReturnView(currentView); setCurrentView("notifications"); void openNotificationTarget(notice); } }} />}</>;
+        onOpen={() => { dismissToast(notice.id); if (notice.kind === "expiry_summary") openNotifications(); else { setNotificationReturnView(currentView); setCurrentView("notifications"); void openNotificationTarget(notice); } }} />}</>;
 }
 
 function FilterCheckboxList({ options, selected, onToggle, emojiMap, available }) {

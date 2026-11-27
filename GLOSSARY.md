@@ -82,6 +82,14 @@ _Avoid_: Automatically selected cooking ingredient, verified fresh food
 A notification about a fridge ingredient approaching, reaching or passing its recorded expiry date. Its purpose is to draw attention to the recorded date, not to certify the food's condition.
 _Avoid_: Food safety verdict, automatic stock consumption
 
+**Expiry Reminder Lead Time**:
+The number of calendar days before a recorded expiry date when the account holder wants to start receiving reminders. Zero starts reminders on the recorded date.
+_Avoid_: Shelf life, fridge badge threshold
+
+**Notification Preferences**:
+An account holder's choices about which categories of new notifications they receive and how far in advance expiry reminders start. Existing entries retain their place in the inbox and their read status.
+_Avoid_: Inbox filter, cooking preferences, read status
+
 ## Recipe Save Events
 
 **Recipe History Save**:
@@ -98,6 +106,10 @@ _Avoid_: Recipe history save, optimistic heart state
 A generated recipe saved in the account holder's history. Its presence does not establish that the account holder cooked it or gave it a rating.
 _Avoid_: Completed cooking session, rated recipe by default
 
+**Shared Recipe Text**:
+A copyable rendition of a generated or saved recipe containing its name, servings, ingredient list, and ordered steps.
+_Avoid_: Public recipe link, whole history entry
+
 **Recipe Rating**:
 The account holder's current evaluation of one history entry, consisting of one to five stars and optional rating tag and recipe feedback. An entry with no rating is unrated.
 _Avoid_: Catalog score, critic validation result
@@ -109,6 +121,12 @@ _Avoid_: Dietary tag, allergy label
 **Recipe Feedback**:
 An optional written comment from the account holder accompanying a recipe rating. It is distinct from validation feedback used to correct generated recipes.
 _Avoid_: Critic feedback, validation failure reason
+
+## Cooking Instructions
+
+**Cooking Technique Clip**:
+A short visual demonstration of one technique used in a recipe step. The same demonstration can accompany steps in different recipes when it shows the technique each step calls for.
+_Avoid_: Full recipe video, all steps in one clip
 
 ## Recipe Timing
 

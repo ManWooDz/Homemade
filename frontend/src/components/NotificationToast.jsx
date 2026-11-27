@@ -9,9 +9,9 @@ export default function NotificationToast({ notice, ingredients = [], onDismiss,
     const [focused, setFocused] = useState(false);
     useEffect(() => {
         if (hovered || focused) return;
-        const timeout = setTimeout(onDismiss, 8000);
+        const timeout = setTimeout(() => onDismiss(notice.id), 8000);
         return () => clearTimeout(timeout);
-    }, [hovered, focused, onDismiss]);
+    }, [hovered, focused, notice.id, onDismiss]);
     const summary = notice.kind === "expiry_summary";
     const title = summary ? t("มีวัตถุดิบที่ควรตรวจสอบ {count} รายการ", { count: notice.items.length })
         : t(notice.kind === "recipe_history_saved" ? "สร้างสูตรและบันทึกในประวัติแล้ว" : "บันทึกเป็นสูตรที่ชอบแล้ว");
@@ -27,7 +27,7 @@ export default function NotificationToast({ notice, ingredients = [], onDismiss,
                 <p className="text-sm font-semibold text-gray-900 leading-relaxed">{title}</p>
                 <p className="text-sm text-gray-600 mt-1 break-words">{summary ? t("อ้างอิงวันที่หมดอายุที่คุณบันทึกไว้") : notice.payload.name}</p>
             </div>
-            <button type="button" aria-label={t("ปิดแจ้งเตือน")} onClick={onDismiss} className="w-11 h-11 -mt-2 -mr-2 shrink-0 flex items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-[#B93E25]"><X className="w-5 h-5" /></button>
+            <button type="button" aria-label={t("ปิดแจ้งเตือน")} onClick={() => onDismiss(notice.id)} className="w-11 h-11 -mt-2 -mr-2 shrink-0 flex items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-[#B93E25]"><X className="w-5 h-5" /></button>
         </div>
         <button type="button" onClick={onOpen} className="mt-2 ml-8 min-h-11 font-semibold text-sm text-[#B93E25] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[#B93E25]">{t(summary ? "ดูรายการแจ้งเตือน" : "ดูสูตร")}</button>
     </aside>;

@@ -108,7 +108,7 @@ export default function RecipeDetail({
           <div className="w-64 h-64 rounded-full overflow-hidden shadow-sm">
             <img
               src={recipe?.image || "backend/images/No-image-available.png"}
-              alt={recipe?.name || t("Error Recipe Name")}
+              alt={t(recipe?.name || "Error Recipe Name")}
               className="w-full h-full object-cover"
             />
           </div>
@@ -116,7 +116,7 @@ export default function RecipeDetail({
 
         <RecipeSheet>
             <h2 className="recipe-title">
-              {recipe?.name || t("Dishes Name")}
+              {t(recipe?.name || "Dishes Name")}
             </h2>
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-2">
               <div className="flex items-center gap-2">

@@ -75,6 +75,20 @@ class Notification(Base):
     )
 
 
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, autoincrement=False)
+    expiry_enabled: Mapped[bool] = mapped_column(nullable=False)
+    history_saved_enabled: Mapped[bool] = mapped_column(nullable=False)
+    favorite_added_enabled: Mapped[bool] = mapped_column(nullable=False)
+    expiry_lead_days: Mapped[int] = mapped_column(nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("expiry_lead_days BETWEEN 0 AND 30", name="ck_notification_preferences_lead_days"),
+    )
+
+
 class UserIngredient(Base):
     __tablename__ = "user_ingredients"
 

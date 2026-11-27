@@ -14,7 +14,8 @@ from allergen_kg.fixtures import add_edges
 from auth import create_access_token
 from database.db import get_db
 from database.models import (AllergenEdge, Base, BaseRecipe, Favorite, GenerateHistory,
-                             IngredientNode, IngredientNutrition, IngredientNutritionAlias, Notification, Rating, User)
+                             IngredientNode, IngredientNutrition, IngredientNutritionAlias, Notification,
+                             NotificationPreference, Rating, User)
 from database.seed_allergen_graph import seed_allergen_graph
 from main import app
 from recipe_instructions import instruction_registry
@@ -44,6 +45,7 @@ class AllergyGenerationIntegrationTests(unittest.TestCase):
         self.addCleanup(self.engine.dispose)
         Base.metadata.create_all(self.engine, tables=[User.__table__, BaseRecipe.__table__,
             GenerateHistory.__table__, Rating.__table__, Favorite.__table__, Notification.__table__,
+            NotificationPreference.__table__,
             IngredientNode.__table__, AllergenEdge.__table__,
             IngredientNutrition.__table__, IngredientNutritionAlias.__table__])
         self.sessions = sessionmaker(bind=self.engine, autoflush=False, expire_on_commit=False)

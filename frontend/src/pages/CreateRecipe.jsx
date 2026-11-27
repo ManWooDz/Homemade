@@ -87,10 +87,10 @@ export default function CreateRecipe({
           <section className="flex items-start gap-4 pb-6 border-b border-gray-200" aria-labelledby="create-recipe-title">
             <div className="w-20 h-20 rounded-2xl overflow-hidden shrink-0 bg-gray-50">
               <img src={recipe?.image || "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=80"}
-                alt={recipe?.name || t("Food Menu")} className="w-full h-full object-cover" />
+                alt={t(recipe?.name || "Food Menu")} className="w-full h-full object-cover" />
             </div>
             <div className="flex-1 min-w-0">
-              <h2 id="create-recipe-title" className="text-xl leading-snug font-bold text-gray-900 wrap-anywhere">{recipe?.name || t("Food Menu's name")}</h2>
+              <h2 id="create-recipe-title" className="text-xl leading-snug font-bold text-gray-900 wrap-anywhere">{t(recipe?.name || "Food Menu's name")}</h2>
               <p className="mt-2 text-sm leading-relaxed text-gray-600">{t(recipe?.short_description) || t("short-description")}</p>
               <div className="flex flex-wrap gap-2 mt-3">
                 {recipe?.tags?.slice(0, 2).map((tag, idx) => (

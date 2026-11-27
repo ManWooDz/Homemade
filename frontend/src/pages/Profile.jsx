@@ -19,9 +19,11 @@ import {
   BookOpen,
   Lightbulb,
   Info,
+  Bell,
 } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import NotificationBell from "../components/NotificationBell";
+import NotificationPreferenceForm from "../components/NotificationPreferenceForm";
 import BottomMenu from "../components/bottomMenu";
 import { OptionChips, OptionList } from "../components/OptionPicker";
 import { getTagColor } from "../utils/tagColors";
@@ -123,6 +125,7 @@ export default function Profile({
   onBack,
   onOpenHistoryItem,
   notificationCount, onNotifications, onNotificationPause,
+  loadNotificationPreferences, saveNotificationPreferences,
 }) {
   useEffect(() => { onNotificationPause?.(view !== "main"); return () => onNotificationPause?.(false); }, [view, onNotificationPause]);
 
@@ -447,6 +450,18 @@ export default function Profile({
     );
   }
 
+  if (view === "notification-preferences") {
+    return (
+      <PageShell scrollKey={view}>
+        <Header title={t("การตั้งค่าการแจ้งเตือน")} onBack={goMain} />
+        <main className="flex-1 px-6 pb-8">
+          <NotificationPreferenceForm loadPreferences={loadNotificationPreferences} savePreferences={saveNotificationPreferences} />
+        </main>
+        <BottomMenu activeTab={activeTab} setActiveTab={setActiveTab} />
+      </PageShell>
+    );
+  }
+
   if (view === "preferences") {
     return (
       <PageShell className="profile-preferences-screen" scrollKey={view}>
@@ -609,6 +624,7 @@ export default function Profile({
             <div className="divide-y divide-gray-200 border-b border-gray-200">
               <MenuRow icon={<Globe className="w-5 h-5" />} label={t("Language")} onClick={() => setView("language")} />
               <MenuRow icon={<SlidersHorizontal className="w-5 h-5" />} label={t("Preferences")} onClick={() => setView("preferences")} />
+              <MenuRow icon={<Bell className="w-5 h-5" />} label={t("การตั้งค่าการแจ้งเตือน")} onClick={() => setView("notification-preferences")} />
               <MenuRow icon={<HelpCircle className="w-5 h-5" />} label={t("ช่วยเหลือ")} onClick={() => setView("helps")} />
             </div>
           </section>

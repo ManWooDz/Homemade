@@ -6,7 +6,7 @@ import math
 
 logging.basicConfig(level=logging.INFO)
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response, UploadFile, File, Form, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request, Response, UploadFile, File, Form, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,7 +27,7 @@ import requests
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing import Annotated, List, Dict, Any, Optional, Literal
 
 from auth import (
@@ -68,7 +68,10 @@ from history_repository import (
     upsert_rating,
 )
 from base_favorites_repository import list_base_favorite_ids, set_base_favorite
-from notification_repository import history_save_notification, list_notifications, mark_all_read, mark_read, sync_expiry_notifications, unread_count
+from notification_repository import (
+    get_notification_preferences, history_save_notification, list_notifications, mark_all_read, mark_read,
+    save_notification_preferences, sync_expiry_notifications, unread_count,
+)
 from embeddings import build_history_document, build_request_query, embed_history_documents, embed_request_queries
 from personalization.context import PersonalizationContext, build_personalization_context
 from personalization.repository import count_embedded_signals
@@ -767,6 +770,54 @@ async def get_history(
 # Postgres binds ids as INTEGER: anything above 2**31-1 would raise DataError
 # (a 500) if it reached the DB, so out-of-range ids are rejected as 422 here.
 PositiveInt32Id = Annotated[int, Path(ge=1, le=2_147_483_647)]
+
+
+class NotificationPreferenceUpdate(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    expiry_enabled: bool
+    history_saved_enabled: bool
+    favorite_added_enabled: bool
+    expiry_lead_days: int = Field(ge=0, le=30)
+
+
+def require_notification_preferences_account(
+    expected_user_id: Annotated[int, Header(alias="X-Homemade-Account", ge=1, le=2_147_483_647)],
+    current_user: User = Depends(get_current_user),
+) -> User:
+    # A stale tab can retry after its cookies have switched to a different account.
+    if expected_user_id != current_user.id:
+        raise HTTPException(status_code=409, detail="Notification preferences account changed")
+    return current_user
+
+
+@app.get("/api/notifications/preferences")
+def read_notification_preferences(
+    response: Response,
+    current_user: User = Depends(require_notification_preferences_account),
+    db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return {"status": "success", "data": get_notification_preferences(db, current_user.id)}
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Notification preferences unavailable")
+
+
+@app.put("/api/notifications/preferences", dependencies=[Depends(verify_same_origin)])
+def update_notification_preferences(
+    body: NotificationPreferenceUpdate,
+    response: Response,
+    current_user: User = Depends(require_notification_preferences_account),
+    db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return {"status": "success", "data": save_notification_preferences(db, current_user.id, body.model_dump())}
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Could not update notification preferences")
 
 
 @app.get("/api/notifications")

@@ -45,9 +45,7 @@ export default function Favorites({
 
     const favoriteRecipes = searchQuery.trim()
         ? categoryFilteredRecipes.filter((recipe) =>
-              recipe.name
-                  .toLowerCase()
-                  .includes(searchQuery.trim().toLowerCase()),
+              [recipe.name, t(recipe.name)].some(name => name.toLowerCase().includes(searchQuery.trim().toLowerCase())),
           )
         : categoryFilteredRecipes;
 
@@ -178,12 +176,12 @@ export default function Favorites({
                                     <div className="w-full aspect-square bg-gray-100 rounded-full mb-3 overflow-hidden">
                                         <img
                                             src={recipe.image}
-                                            alt={recipe.name}
+                                            alt={t(recipe.name)}
                                             className="w-full h-full object-cover"
                                         />
                                     </div>
                                     <h4 className="font-bold text-gray-800 mb-2 truncate">
-                                        {recipe.name}
+                                        {t(recipe.name)}
                                     </h4>
                                     <div className="flex flex-col gap-1 mb-4">
                                         {recipe.tags &&

@@ -28,3 +28,18 @@ History identity uses the committed history row. Favorite identity uses the actu
 An additive nullable top-level `notification` record on successful generation/favorite-add responses enables immediate toast handling. Generation can still succeed with null history_id when the existing history-save fallback is used; then notification is null. Primary save and its notification commit atomically in the owning repository. If either write fails, rollback prevents a false saved event. Favorite removals/no-ops have null notification. Existing clients can ignore the additional field.
 
 Toast receipt is transient and is not proof the user read a record. Only newly created event metadata initiates an immediate toast; durable unread feed remains available after a response/navigation interruption. No autonomous retention deletion, scheduler, push or public notification payload-create endpoint is proposed.
+
+## Account preferences (2026-11-27)
+
+`GET /api/notifications/preferences` returns `{status: "success", data: preferences}`. `PUT` replaces all four fields and returns the saved values using the same envelope. Both require authenticated cookies and `X-Homemade-Account` containing the numeric ID of the account displayed in the client. The cookie still determines ownership. A mismatch returns 409 before reading or writing preferences, including an authenticated retry after cookies change in another tab. `PUT` also uses the existing same-origin check. Successful responses use `Cache-Control: no-store`.
+
+| Field | Type | Effective default |
+|---|---|---|
+| `expiry_enabled` | Boolean | `true` |
+| `history_saved_enabled` | Boolean | `true` |
+| `favorite_added_enabled` | Boolean | `true` |
+| `expiry_lead_days` | Integer from 0 to 30 | `3` |
+
+Accounts without a stored row read the defaults. Settings never rewrite existing inbox records or read status. The save event still succeeds when its category is disabled and the optional notification is null. No saved actions are replayed when a category is re-enabled. Expiry reconciliation still withdraws obsolete reminders while the category is disabled, with an empty `created_items`. A lead time of zero starts on the recorded date and still allows passed-date reminders. Re-enabling respects the existing expiry event deduplication. The My Fridge badge retains its separate fixed threshold.
+
+The account-wide server policy takes effect after settings save. The current tab purges queued toasts for newly disabled groups and checks cached preferences for late responses. A foreground refresh rechecks cached settings before expiry sync. The inbox and its count follow stored records. Delivery remains foreground-only. The additive `notification_preferences` table has been rehearsed on isolated PostgreSQL and migrated on local `homemade` to `d1e2f3a4b5c6`, with old data verified unchanged.

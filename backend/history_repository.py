@@ -189,6 +189,6 @@ def set_favorite(db: Session, *, user_id: int, history_id: int, favorite: bool, 
             db.rollback()
             raise
         else:
-            if notifications is not None:
+            if notifications is not None and notice is not None:
                 notifications.append(public_notification(notice))
     return True

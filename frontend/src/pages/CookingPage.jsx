@@ -290,7 +290,7 @@ export default function CookingPage({
 
         )}
         <RecipeSheet inline={isCustom}>
-          <RecipeContent recipe={generatedRecipe} onDone={finishCooking} compact />
+          <RecipeContent key={historyItem?.id ?? generatedRecipe.recipe_name} recipe={generatedRecipe} onDone={finishCooking} compact showStepClips />
         </RecipeSheet>
 
         {/* Bottom Navigation */}

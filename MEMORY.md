@@ -1,5 +1,20 @@
 # MEMORY — สิ่งที่พลาดมาแล้ว ห้ามพลาดซ้ำ
 
+**Inspect utensil shape and contact across a cooking clip (2026-11-28):**
+- what happened: the first H1 clip passed media and playback checks, but the user flagged that the knife looked odd.
+- root cause: the knife faced away from the viewer and the drawn blade narrowed as it contacted the vegetable, obscuring both the chef's-knife profile and the cutting motion.
+- correct behavior: keep a recognizable utensil silhouette as it moves. Review encoded frames before, at, and after contact to check the shape, contact line, and visible result before replacing the app's clip asset.
+
+**Resolve bundled test tools before running offline media playback checks (2026-11-28):**
+- what happened: the Cooking clip browser check first failed to import Playwright and then Chrome reported `ERR_NETWORK_ACCESS_DENIED` for the Vite loopback URL.
+- root cause: bundled `node.exe` runs from `node/bin` with Playwright beside `bin`, and starting Vite under the sandbox does not establish that a sandboxed Chrome can connect to localhost.
+- correct behavior: resolve the Playwright module from the bundled Node root before launching Chrome. If loopback is denied, serve the local test bundle and media through browser request interception, and verify the separate production build and video decoding directly.
+
+**Scope late authentication retries and media checks to the feature (2026-11-27):**
+- what happened: the first preference handlers accepted a stale tab's request after its cookies switched accounts, and the first clip asset imports broke the existing CommonJS recipe-card fixtures.
+- root cause: the client owner check ran outside the shared cookie retry, and Vite processed the media URL imports that the Node-based fixture did not understand.
+- correct behavior: bind the preference request's expected account to the authenticated cookie on the server before any read or write. Verify media in the new feature and the existing fixture/build paths. Keep video and caption URLs lazy and scope `aria-expanded` checks to the intended control.
+
 **Check the callers of ingredient alias maps before promoting reference names (2026-11-19):**
 - what happened: the first in-memory alias draft passed focused validation but the offline suite found Thai chicken-egg instructions rendering in English, a curvature apostrophe rejected in generated ingredient lines, and changed prompt bytes.
 - root cause: recipe identity maps also feed Thai display, generated text validation, and generation guidance; the focused validation did not cover those callers.

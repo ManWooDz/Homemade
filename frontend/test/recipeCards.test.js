@@ -90,6 +90,43 @@ test("unknown recipe text remains unchanged in either locale", () => {
   }
 });
 
+test("known catalog titles localize without changing unknown generated titles", () => {
+  assert.equal(translate("Chashu Ramen", "th"), "ราเมนหมูชาชู");
+  assert.equal(translate("ราเมนหมูชาชู", "en"), "Chashu Ramen");
+  assert.equal(translate("A recovered recipe title", "th"), "A recovered recipe title");
+});
+
+test("Cooking puts the reusable clip inside the matching method step", () => {
+  setLocale("th");
+  const generatedRecipe = { ...recipe, instructions: ["ต้มหมูสับให้สุกทั่วถึง", "ตักหมูสับขึ้นพักไว้", "ตักเต้าหู้ขึ้นพักไว้"] };
+  const html = renderToStaticMarkup(createElement(Cooking, { recipe, generatedRecipe, isCustom: true }));
+  assert.equal(html.split(">ดูคลิปสาธิต<").length - 1, 1);
+  assert.match(html, /ตักหมูสับขึ้นพักไว้<\/p>.*?ดูคลิปสาธิต.*?<\/li>/s);
+  assert.doesNotMatch(html, /<video/);
+});
+
+test("both generated Cooking flows place four different clips under their own steps", () => {
+  setLocale("en");
+  const instructions = [
+    "ตีไข่ให้เข้ากัน เป็นเวลา 1 นาที",
+    "คลุกเคล้าผักปวยเล้ง และ แตงกวา และ พริกหวานให้เข้ากัน",
+    "หั่นแตงกวา และ พริกหวาน",
+    "ผัดถั่วงอก และ กุยช่ายในกระทะเดิมให้สุกทั่วถึง",
+    "หั่นแตงกวาเป็นเต๋า",
+  ];
+  const generatedRecipe = { ...recipe, instructions };
+  const labels = ["Beat eggs", "Toss vegetables", "Cut vegetables", "Turn vegetables in the pan"];
+  for (const isCustom of [false, true]) {
+    const html = renderToStaticMarkup(createElement(Cooking, { recipe, generatedRecipe, isCustom }));
+    const steps = html.match(/<ol class="recipe-steps[^>]*>(.*?)<\/ol>/s)[1].match(/<li\b.*?<\/li>/gs);
+    assert.equal(steps.length, 5);
+    assert.deepEqual(steps.map(step => step.match(/aria-label="Watch demonstration — ([^"]+)"/)?.[1]), [...labels, undefined]);
+    assert.doesNotMatch(html, /<video|cooking-clip\//);
+  }
+  const otherSurface = renderToStaticMarkup(createElement(Instructions, { instructions }));
+  assert.doesNotMatch(otherSurface, /Watch demonstration/);
+});
+
 test("requested ingredient names and legacy Thai aliases share the bilingual label", () => {
   for (const [english, thai, oldThai] of [
     ["kale", "ผักเคล", "เคล"], ["spinach", "ผักปวยเล้ง", "ปวยเล้ง"],
@@ -112,7 +149,7 @@ for (const locale of ["th", "en"]) {
       assert.ok(html.includes("recipe-sheet-scroll recipe-reading"));
       assert.ok(html.includes('tabindex="0"'));
       assert.ok(html.includes('role="region"'));
-      assert.equal(html.includes('aria-expanded="false"'), mode !== "custom");
+      assert.equal(/class="recipe-sheet-handle" aria-expanded="false"/.test(html), mode !== "custom");
       assert.ok(html.includes('<ol class="recipe-steps'));
       assert.ok(html.includes("Wash the kale."));
       assert.ok(html.includes("Cook until tender."));

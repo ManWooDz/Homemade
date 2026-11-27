@@ -9,14 +9,19 @@ from uuid import uuid4
 import importlib.util
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from sqlalchemy import create_engine, func, inspect, select
+from sqlalchemy import create_engine, func, inspect, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
-from database.models import Base, BaseRecipe, BaseRecipeFavorite, Favorite, GenerateHistory, Notification, User, UserIngredient
+from database.models import (Base, BaseRecipe, BaseRecipeFavorite, Favorite, GenerateHistory,
+                             Notification, NotificationPreference, Rating, User, UserIngredient)
 from fridge_repository import delete_user_ingredient, update_user_ingredient
 from notification_repository import list_notifications, mark_all_read, mark_read, sync_expiry_notifications
 
-TABLES = [model.__table__ for model in (User, BaseRecipe, BaseRecipeFavorite, GenerateHistory, Favorite, UserIngredient, Notification)]
+TABLES = [model.__table__ for model in (
+    User, BaseRecipe, BaseRecipeFavorite, GenerateHistory, Favorite, Rating, UserIngredient,
+    Notification, NotificationPreference,
+)]
 NOW = datetime(2026, 10, 15, 3, tzinfo=timezone.utc)
 
 
@@ -168,6 +173,46 @@ class NotificationRepositoryTests(NotificationFixture, unittest.TestCase):
             migration.downgrade()
         self.assertIn("notifications", inspect(engine).get_table_names())
         engine.dispose()
+
+    def test_preferences_migration_keeps_existing_rows_and_enforces_owner_and_lead_days(self):
+        from alembic.config import Config
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+        from alembic.script import ScriptDirectory
+
+        config = Config()
+        config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
+        script = ScriptDirectory.from_config(config)
+        revision = script.get_revision("d1e2f3a4b5c6")
+        self.assertEqual(revision.down_revision, "c0d1e2f3a4b5")
+
+        engine = create_engine("sqlite:///:memory:")
+        self.addCleanup(engine.dispose)
+        with engine.begin() as connection:
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            User.__table__.create(connection)
+            Notification.__table__.create(connection)
+            connection.execute(User.__table__.insert(), [{"id": 1, "email": "a@test"}, {"id": 2, "email": "b@test"}])
+            connection.execute(Notification.__table__.insert(), {
+                "user_id": 1, "event_key": "history:12", "target_type": "history", "target_id": 12,
+                "kind": "recipe_history_saved", "payload": {"name": "Omelet"}, "created_at": NOW, "read_at": NOW,
+            })
+            with Operations.context(MigrationContext.configure(connection)):
+                revision.module.upgrade()
+            self.assertEqual(connection.scalar(text("SELECT count(*) FROM users")), 2)
+            self.assertEqual(connection.execute(text("SELECT target_id, read_at IS NOT NULL FROM notifications")).one(), (12, 1))
+            self.assertEqual(connection.scalar(text("SELECT count(*) FROM notification_preferences")), 0)
+            insert = text(
+                "INSERT INTO notification_preferences "
+                "(user_id, expiry_enabled, history_saved_enabled, favorite_added_enabled, expiry_lead_days) "
+                "VALUES (:user_id, 1, 1, 1, :days)"
+            )
+            connection.execute(insert, {"user_id": 1, "days": 0})
+            for user_id, days in ((1, 30), (2, -1), (2, 31), (9999, 3)):
+                with self.subTest(user_id=user_id, days=days), self.assertRaises(IntegrityError), connection.begin_nested():
+                    connection.execute(insert, {"user_id": user_id, "days": days})
+            connection.execute(insert, {"user_id": 2, "days": 30})
+            self.assertEqual(connection.scalar(text("SELECT count(*) FROM notification_preferences")), 2)
 
 
 if __name__ == "__main__":

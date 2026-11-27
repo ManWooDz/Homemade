@@ -5,9 +5,15 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from database.models import Notification, User, UserIngredient
+from database.models import Notification, NotificationPreference, User, UserIngredient
 
 BANGKOK = timezone(timedelta(hours=7))
+DEFAULT_NOTIFICATION_PREFERENCES = {
+    "expiry_enabled": True,
+    "history_saved_enabled": True,
+    "favorite_added_enabled": True,
+    "expiry_lead_days": 3,
+}
 
 
 def _iso(value):
@@ -57,8 +63,32 @@ def mark_all_read(db, user_id):
 
 
 def lock_notification_owner(db, user_id):
-    # Serialize foreground reconciliation with fridge edits for the same account.
+    # Serialize expiry reconciliation with fridge edits and preference saves for the same account.
     db.scalar(select(User.id).where(User.id == user_id).with_for_update())
+
+
+def _notification_insert(db, model):
+    dialect = db.get_bind().dialect.name
+    if dialect == "postgresql":
+        return pg_insert(model)
+    if dialect == "sqlite":
+        return sqlite_insert(model)
+    raise RuntimeError("Unsupported notification database")
+
+
+def get_notification_preferences(db, user_id):
+    preferences = db.get(NotificationPreference, user_id, populate_existing=True)
+    if preferences is None:
+        return DEFAULT_NOTIFICATION_PREFERENCES.copy()
+    return {key: getattr(preferences, key) for key in DEFAULT_NOTIFICATION_PREFERENCES}
+
+
+def save_notification_preferences(db, user_id, values):
+    lock_notification_owner(db, user_id)
+    stmt = _notification_insert(db, NotificationPreference).values(user_id=user_id, **values)
+    db.execute(stmt.on_conflict_do_update(index_elements=[NotificationPreference.user_id], set_=values))
+    db.commit()
+    return values
 
 
 def withdraw_ingredient_notifications(db, user_id, ingredient_id):
@@ -68,7 +98,15 @@ def withdraw_ingredient_notifications(db, user_id, ingredient_id):
 
 
 def record_save_notification(db, *, user_id, kind, target_type, target_id, name):
-    event_key = f"history:{target_id}" if kind == "recipe_history_saved" else f"favorite:{target_type}:{uuid4().hex}"
+    preferences = get_notification_preferences(db, user_id)
+    if kind == "recipe_history_saved":
+        if not preferences["history_saved_enabled"]:
+            return None
+        event_key = f"history:{target_id}"
+    else:
+        if not preferences["favorite_added_enabled"]:
+            return None
+        event_key = f"favorite:{target_type}:{uuid4().hex}"
     row = Notification(user_id=user_id, kind=kind, event_key=event_key,
         target_type=target_type, target_id=target_id, payload={"name": name[:500]},
         created_at=datetime.now(timezone.utc))
@@ -88,6 +126,7 @@ def sync_expiry_notifications(db, user_id, *, now=None):
     today = now.astimezone(BANGKOK).date()
     try:
         lock_notification_owner(db, user_id)
+        preferences = get_notification_preferences(db, user_id)
         ingredients = {row.id: row for row in db.scalars(select(UserIngredient)
             .where(UserIngredient.user_id == user_id).execution_options(populate_existing=True)).all()}
         reminders = db.scalars(select(Notification).where(Notification.user_id == user_id,
@@ -97,19 +136,16 @@ def sync_expiry_notifications(db, user_id, *, now=None):
             valid = source is not None and source.expiry_date is not None and reminder.payload.get("expiry_date") == source.expiry_date.isoformat()
             reminder.withdrawn_at = None if valid else (reminder.withdrawn_at or now)
         db.flush()
-        dialect = db.get_bind().dialect.name
-        if dialect not in ("postgresql", "sqlite"):
-            raise RuntimeError("Unsupported notification database")
-        insert = pg_insert if dialect == "postgresql" else sqlite_insert
         created_ids = []
-        for ingredient in ingredients.values():
+        eligible_ingredients = ingredients.values() if preferences["expiry_enabled"] else ()
+        for ingredient in eligible_ingredients:
             if ingredient.expiry_date is None:
                 continue
             days = (ingredient.expiry_date - today).days
-            if days > 3:
+            if days > preferences["expiry_lead_days"]:
                 continue
             stage = "passed" if days < 0 else "today" if days == 0 else "near"
-            stmt = insert(Notification).values(user_id=user_id, kind=f"expiry_{stage}",
+            stmt = _notification_insert(db, Notification).values(user_id=user_id, kind=f"expiry_{stage}",
                 event_key=f"expiry:{ingredient.id}:{ingredient.expiry_date.isoformat()}:{stage}",
                 target_type="ingredient", target_id=ingredient.id,
                 payload={"name": ingredient.name[:500], "expiry_date": ingredient.expiry_date.isoformat()}, created_at=now)

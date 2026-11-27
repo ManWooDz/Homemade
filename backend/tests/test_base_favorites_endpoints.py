@@ -12,10 +12,11 @@ from sqlalchemy.pool import StaticPool
 from base_favorites_repository import set_base_favorite
 from database.db import get_db
 from database.models import (
-    Notification,
     Base,
     BaseRecipe,
     BaseRecipeFavorite,
+    Notification,
+    NotificationPreference,
     RefreshToken,
     User,
 )
@@ -33,7 +34,7 @@ class BaseFavoritesTestCase(unittest.TestCase):
         Base.metadata.create_all(
             self.engine,
             tables=[
-                User.__table__, Notification.__table__,
+                User.__table__, Notification.__table__, NotificationPreference.__table__,
                 RefreshToken.__table__,
                 BaseRecipe.__table__,
                 BaseRecipeFavorite.__table__,
