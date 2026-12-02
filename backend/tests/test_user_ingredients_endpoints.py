@@ -17,6 +17,44 @@ from auth import hash_password
 
 
 class UserIngredientsEndpointTests(unittest.TestCase):
+    def test_expiry_time_round_trip_and_legacy_edit(self):
+        client = TestClient(app)
+        self._register_and_login(client, "timed@example.com")
+        inbox = client.get("/api/user-ingredients").json()
+        self.assertTrue(inbox["supports_expiry_time"])
+        self.assertEqual(inbox["data"], [])
+        body = {"name": "milk", "category": "Other", "expiry_date": "2026-12-02",
+                "quantity_amount": None, "quantity_unit": None}
+        create = client.post("/api/user-ingredients", json={**body, "expiry_time": "00:00"}, headers=self.origin_headers)
+        self.assertEqual(create.status_code, 200)
+        row = create.json()["data"]
+        self.assertEqual(row["expiry_time"], "00:00")
+        url = f'/api/user-ingredients/{row["id"]}'
+        for change, expected in (({"name": "new name"}, "00:00"), ({"expiry_time": "23:59"}, "23:59"),
+                                 ({"expiry_time": None}, None), ({"expiry_time": "14:15"}, "14:15"),
+                                 ({"expiry_date": "2026-12-03"}, None), ({"expiry_time": "03:00"}, "03:00"),
+                                 ({"expiry_date": None}, None)):
+            body.update(change)
+            if "expiry_time" not in change:
+                body.pop("expiry_time", None)
+            with self.subTest(change=change):
+                response = client.put(url, headers=self.origin_headers, json=body)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["data"]["expiry_time"], expected)
+                self.assertEqual(client.get("/api/user-ingredients").json()["data"], [response.json()["data"]])
+
+    def test_invalid_expiry_time_rejected_on_create_and_edit(self):
+        client, item, edit = self._edit_fixture()
+        for bad in ("", "9:00", "12:60", "24:00", "09:00:01", "09:00Z", "09:00+07:00", "09:00\n", 900, True):
+            body = {**edit, "expiry_time": bad}
+            with self.subTest(value=bad):
+                self.assertEqual(client.post("/api/user-ingredients", headers=self.origin_headers, json=body).status_code, 422)
+                self.assertEqual(client.put(f'/api/user-ingredients/{item["id"]}', headers=self.origin_headers, json=body).status_code, 422)
+        missing_date = {**edit, "expiry_time": "12:00", "expiry_date": None}
+        self.assertEqual(client.post("/api/user-ingredients", headers=self.origin_headers, json=missing_date).status_code, 422)
+        self.assertEqual(client.put(f'/api/user-ingredients/{item["id"]}', headers=self.origin_headers, json=missing_date).status_code, 422)
+        self.assertEqual(client.get("/api/user-ingredients").json()["data"], [item])
+
     def _edit_fixture(self):
         client = TestClient(app)
         self._register_and_login(client, "edit@example.com")

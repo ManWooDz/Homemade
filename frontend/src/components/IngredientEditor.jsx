@@ -3,8 +3,10 @@ import { useLocale } from "../context/LocaleContext";
 import { useAuth } from "../context/AuthContext";
 import { toUserIngredientCreate } from "../utils/ingredientPayload";
 import { QUANTITY_UNITS } from "../utils/quantityUnits";
+import ExpiryTimeField from "./ExpiryTimeField";
+import { hasIncompleteExpiryTime, INCOMPLETE_EXPIRY_TIME_MESSAGE } from "../utils/expiry";
 
-export default function IngredientEditor({ ingredient, onSaved, onCancel, onBusyChange }) {
+export default function IngredientEditor({ ingredient, onSaved, onCancel, onBusyChange, expiryTimeEnabled = false }) {
     const { t } = useLocale();
     const { apiFetch } = useAuth();
     const [name, setName] = useState(ingredient.name);
@@ -12,15 +14,28 @@ export default function IngredientEditor({ ingredient, onSaved, onCancel, onBusy
     const [quantityAmount, setQuantityAmount] = useState(String(ingredient.quantity_amount ?? ""));
     const [quantityUnit, setQuantityUnit] = useState(ingredient.quantity_unit || "");
     const [expiryDate, setExpiryDate] = useState(ingredient.expiry_date || "");
+    const [expiryTime, setExpiryTime] = useState(ingredient.expiry_time ?? "");
     const [busy, setBusy] = useState(false);
     const pending = useRef(false);
     const [error, setError] = useState("");
     const inputClass = "mt-1 w-full min-h-11 rounded-full border border-gray-300 px-4 py-2 bg-white text-gray-900 focus:outline-2 focus:outline-[#EF5A3A]";
+    const changeExpiryTime = value => {
+        setExpiryTime(value);
+        if (error === INCOMPLETE_EXPIRY_TIME_MESSAGE && !hasIncompleteExpiryTime(value)) setError("");
+    };
+    const changeExpiryDate = value => {
+        setExpiryDate(value);
+        if (!value) changeExpiryTime("");
+    };
 
     const save = async (event) => {
         event.preventDefault();
         if (pending.current) return;
         if (!name.trim()) { setError("กรุณาระบุชื่อวัตถุดิบ"); return; }
+        if (expiryTimeEnabled && hasIncompleteExpiryTime(expiryTime)) {
+            setError(INCOMPLETE_EXPIRY_TIME_MESSAGE);
+            return;
+        }
         const amount = quantityAmount.trim();
         if (amount && !(Number.isFinite(Number(amount)) && Number(amount) > 0 && Number(amount) <= 100000)) {
             setError("ปริมาณต้องมากกว่า 0 และไม่เกิน 100,000"); return;
@@ -30,10 +45,11 @@ export default function IngredientEditor({ ingredient, onSaved, onCancel, onBusy
         onBusyChange(true);
         setError("");
         try {
-            const payload = toUserIngredientCreate({ name, category, expiryDate, quantityAmount, quantityUnit });
+            const payload = toUserIngredientCreate({ name, category, expiryDate, expiryTime: expiryTimeEnabled ? expiryTime : undefined, quantityAmount, quantityUnit });
             const response = await apiFetch(`/api/user-ingredients/${ingredient.id}`, {
                 method: "PUT", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: payload.name, category: payload.category, expiry_date: payload.expiry_date, quantity_amount: payload.quantity_amount, quantity_unit: payload.quantity_unit }),
+                body: JSON.stringify({ name: payload.name, category: payload.category, expiry_date: payload.expiry_date,
+                    expiry_time: payload.expiry_time, quantity_amount: payload.quantity_amount, quantity_unit: payload.quantity_unit }),
             });
             const result = await response.json();
             if (!response.ok || result.status !== "success" || result.data?.id !== ingredient.id) {
@@ -61,8 +77,9 @@ export default function IngredientEditor({ ingredient, onSaved, onCancel, onBusy
                 <label className="block text-sm font-semibold text-gray-700 min-w-0">{t("ปริมาณ")}<input type="number" min="0" max="100000" step="any" value={quantityAmount} onChange={event => { setQuantityAmount(event.target.value); if (!event.target.value) setQuantityUnit(""); }} className={inputClass} /></label>
                 <label className="block text-sm font-semibold text-gray-700 min-w-0">{t("หน่วย")}<select disabled={!quantityAmount.trim()} value={quantityUnit} onChange={event => setQuantityUnit(event.target.value)} className={inputClass}><option value="">{t("ไม่ได้ระบุ")}</option>{QUANTITY_UNITS.map(value => <option key={value} value={value}>{t(value)}</option>)}</select></label>
             </div>
-            <label className="block text-sm font-semibold text-gray-700">{t("วันหมดอายุ (โดยประมาณ)")}<input type="date" value={expiryDate} onChange={event => setExpiryDate(event.target.value)} className={`${inputClass} min-w-0`} /></label>
-            {expiryDate && <button type="button" onClick={() => setExpiryDate("")} className="min-h-11 text-sm text-gray-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[#EF5A3A]">{t("ล้างวันหมดอายุ")}</button>}
+            <label className="block text-sm font-semibold text-gray-700">{t("วันหมดอายุ (โดยประมาณ)")}<input id="ingredient-expiry" type="date" value={expiryDate} onChange={event => changeExpiryDate(event.target.value)} className={`${inputClass} min-w-0`} /></label>
+            {expiryDate && <button type="button" onClick={() => changeExpiryDate("")} className="min-h-11 text-sm text-gray-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[#EF5A3A]">{t("ล้างวันหมดอายุ")}</button>}
+            {expiryTimeEnabled && expiryDate && <ExpiryTimeField value={expiryTime} onChange={changeExpiryTime} inputClass={inputClass} />}
             <p className="text-sm text-gray-600">{t("เว้นปริมาณหรือวันหมดอายุว่างได้ หากยังไม่ทราบ")}</p>
             {ingredient.nutrition_data && <p className="text-sm text-gray-600">{t("ข้อมูลโภชนาการยังอ้างอิงสินค้าที่สแกนเดิม การแก้ชื่อไม่เปลี่ยนข้อมูลนี้")}</p>}
             <div className="flex gap-3 pt-2">

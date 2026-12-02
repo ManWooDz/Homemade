@@ -1,7 +1,8 @@
 import PageShell from "../components/PageShell";
 import { useLocale } from "../context/LocaleContext";
 import { useState } from "react";
-import { ChevronLeft, Heart, Star } from "lucide-react";
+import { ChevronLeft, Star } from "lucide-react";
+import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
 import { motion as Motion, useMotionValue, animate } from "framer-motion";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
@@ -21,6 +22,7 @@ export default function CookingPage({
   onRateRecipe,
   historyItem,
   onToggleFavorite,
+  favoritePending,
 }) {
     const { t } = useLocale();
   console.log("CookingPage");
@@ -30,7 +32,6 @@ export default function CookingPage({
   const [hoverRating, setHoverRating] = useState(0);
   const [selectedTag, setSelectedTag] = useState(null);
   const [feedbackText, setFeedbackText] = useState("");
-  const [favoritePending, setFavoritePending] = useState(false);
   const [ratingSubmitting, setRatingSubmitting] = useState(false);
   const [ratingError, setRatingError] = useState("");
 
@@ -87,16 +88,6 @@ export default function CookingPage({
   const skipRating = () => {
     setShowRatingModal(false);
     setActiveTab("home");
-  };
-
-  const handleToggleFavorite = async () => {
-    if (!historyItem || favoritePending) return;
-    setFavoritePending(true);
-    try {
-      await onToggleFavorite?.(historyItem.id);
-    } finally {
-      setFavoritePending(false);
-    }
   };
 
   // Loading Screen
@@ -265,14 +256,9 @@ export default function CookingPage({
           >
             <ChevronLeft className="w-6 h-6" />
           </button>
-          <button
-            onClick={handleToggleFavorite}
-            disabled={!historyItem || favoritePending}
-            aria-label={historyItem?.is_favorite ? t("เอาออกจากสูตรที่ชอบ") : t("บันทึกเป็นสูตรที่ชอบ")}
-            className="absolute right-6 w-10 h-10 bg-[#EF5A3A] text-white rounded-full flex items-center justify-center shadow-md disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Heart className={`w-5 h-5 ${historyItem?.is_favorite ? "fill-current" : ""}`} />
-          </button>
+          <RecipeFavoriteButton key={generatedRecipe._historyId ?? generatedRecipe.recipe_name}
+            name={generatedRecipe.recipe_name} saved={historyItem?.is_favorite} pending={favoritePending}
+            disabled={!historyItem} onToggle={() => onToggleFavorite?.(historyItem.id)} className="absolute right-6" />
           <img src={logo} alt="HomeMade" className="h-18 object-contain" />
         </div>
 
@@ -290,7 +276,8 @@ export default function CookingPage({
 
         )}
         <RecipeSheet inline={isCustom}>
-          <RecipeContent key={historyItem?.id ?? generatedRecipe.recipe_name} recipe={generatedRecipe} onDone={finishCooking} compact showStepClips />
+          <RecipeContent key={historyItem?.id ?? generatedRecipe.recipe_name} recipe={generatedRecipe} onDone={finishCooking}
+            historySaved={generatedRecipe._historyId != null} compact showStepClips />
         </RecipeSheet>
 
         {/* Bottom Navigation */}

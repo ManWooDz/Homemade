@@ -122,33 +122,48 @@ def history_save_notification(db, user_id, history_id):
 
 
 def sync_expiry_notifications(db, user_id, *, now=None):
-    now = now or datetime.now(timezone.utc)
-    today = now.astimezone(BANGKOK).date()
     try:
         lock_notification_owner(db, user_id)
+        now = now or datetime.now(timezone.utc)
+        local_now = now.astimezone(BANGKOK)
         preferences = get_notification_preferences(db, user_id)
-        ingredients = {row.id: row for row in db.scalars(select(UserIngredient)
-            .where(UserIngredient.user_id == user_id).execution_options(populate_existing=True)).all()}
+        ingredients = db.scalars(select(UserIngredient)
+            .where(UserIngredient.user_id == user_id).execution_options(populate_existing=True)).all()
+        recorded_expiry = {
+            source.id: (source.expiry_date.isoformat(),
+                        source.expiry_time.isoformat(timespec="minutes") if source.expiry_time is not None else None)
+            for source in ingredients if source.expiry_date is not None
+        }
         reminders = db.scalars(select(Notification).where(Notification.user_id == user_id,
             Notification.target_type == "ingredient")).all()
         for reminder in reminders:
-            source = ingredients.get(reminder.target_id)
-            valid = source is not None and source.expiry_date is not None and reminder.payload.get("expiry_date") == source.expiry_date.isoformat()
+            reminder_expiry = (reminder.payload.get("expiry_date"), reminder.payload.get("expiry_time"))
+            valid = recorded_expiry.get(reminder.target_id) == reminder_expiry
             reminder.withdrawn_at = None if valid else (reminder.withdrawn_at or now)
         db.flush()
         created_ids = []
-        eligible_ingredients = ingredients.values() if preferences["expiry_enabled"] else ()
+        eligible_ingredients = ingredients if preferences["expiry_enabled"] else ()
         for ingredient in eligible_ingredients:
             if ingredient.expiry_date is None:
                 continue
-            days = (ingredient.expiry_date - today).days
+            days = (ingredient.expiry_date - local_now.date()).days
             if days > preferences["expiry_lead_days"]:
                 continue
-            stage = "passed" if days < 0 else "today" if days == 0 else "near"
+            if days < 0 or (days == 0 and ingredient.expiry_time is not None
+                            and local_now.time() >= ingredient.expiry_time):
+                stage = "passed"
+            else:
+                stage = "today" if days == 0 else "near"
+            date_value, clock = recorded_expiry[ingredient.id]
+            payload = {"name": ingredient.name[:500], "expiry_date": date_value}
+            occurrence = date_value
+            if clock is not None:
+                payload["expiry_time"] = clock
+                occurrence = f"{date_value}T{clock}"
             stmt = _notification_insert(db, Notification).values(user_id=user_id, kind=f"expiry_{stage}",
-                event_key=f"expiry:{ingredient.id}:{ingredient.expiry_date.isoformat()}:{stage}",
+                event_key=f"expiry:{ingredient.id}:{occurrence}:{stage}",
                 target_type="ingredient", target_id=ingredient.id,
-                payload={"name": ingredient.name[:500], "expiry_date": ingredient.expiry_date.isoformat()}, created_at=now)
+                payload=payload, created_at=now)
             new_id = db.scalar(stmt.on_conflict_do_nothing(index_elements=["user_id", "event_key"]).returning(Notification.id))
             if new_id is not None:
                 created_ids.append(new_id)

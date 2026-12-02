@@ -5,10 +5,11 @@ import { ChevronLeft, Search, Upload, Loader2 } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import NutritionBox from "../components/NutritionBox";
+import ExpiryTimeField from "../components/ExpiryTimeField";
 import AvatarCropper from "../components/AvatarCropper";
 import { profileImageError, profileErrorKey } from "../utils/profileValidation";
 import { toUserIngredientCreate } from "../utils/ingredientPayload";
-import { sortByExpiry } from "../utils/expiry";
+import { hasIncompleteExpiryTime, INCOMPLETE_EXPIRY_TIME_MESSAGE, sortByExpiry } from "../utils/expiry";
 import { QUANTITY_UNITS, ENGLISH_QUANTITY_LABELS } from "../utils/quantityUnits";
 import { useAuth } from "../context/AuthContext";
 
@@ -18,6 +19,7 @@ export default function AddIngredient({
     activeTab,
     setActiveTab,
     prefill,
+    expiryTimeEnabled = false,
 }) {
     const { t, locale } = useLocale();
     const { apiFetch } = useAuth();
@@ -39,6 +41,7 @@ export default function AddIngredient({
     const [isSaving, setIsSaving] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [expiryDate, setExpiryDate] = useState("");
+    const [expiryTime, setExpiryTime] = useState("");
     const [quantityAmount, setQuantityAmount] = useState("");
     const [quantityUnit, setQuantityUnit] = useState("");
     const [saveError, setSaveError] = useState("");
@@ -159,9 +162,18 @@ export default function AddIngredient({
     const renamedProduct = barcodeCode && name.trim() !== prefill.name.trim();
     const needsConfirmation = renamedProduct && confirmedName !== name.trim();
 
+    const changeExpiryTime = value => {
+        setExpiryTime(value);
+        if (saveError === INCOMPLETE_EXPIRY_TIME_MESSAGE && !hasIncompleteExpiryTime(value)) setSaveError("");
+    };
+
     const handleSave = async (withoutBarcode = false) => {
         if (!name.trim() || isSaving || isUploading || cropSource) return;
         if (needsConfirmation && !withoutBarcode) return;
+        if (expiryTimeEnabled && hasIncompleteExpiryTime(expiryTime)) {
+            setSaveError(INCOMPLETE_EXPIRY_TIME_MESSAGE);
+            return;
+        }
         setSaveError("");
         // Backend rejects amount <= 0 or > 100000 with a 422 that retrying
         // never fixes -- min="0" on the input still lets someone type 0,
@@ -187,6 +199,7 @@ export default function AddIngredient({
                             category,
                             image: selectedImage,
                             expiryDate,
+                            expiryTime: expiryTimeEnabled ? expiryTime : undefined,
                             nutritionData: withoutBarcode ? null : prefill?.nutrition_data,
                             quantityAmount,
                             quantityUnit,
@@ -420,9 +433,15 @@ export default function AddIngredient({
                                 type="date"
                                 className={inputClass}
                                 value={expiryDate}
-                                onChange={(e) => setExpiryDate(e.target.value)}
+                                onChange={event => {
+                                    setExpiryDate(event.target.value);
+                                    if (!event.target.value) changeExpiryTime("");
+                                }}
                             />
                         </div>
+
+                        {expiryTimeEnabled && expiryDate && <ExpiryTimeField value={expiryTime}
+                            onChange={changeExpiryTime} inputClass={inputClass} />}
 
                         {/* Nutrition (read-only, from Open Food Facts scan) */}
                         <NutritionBox nutrition={prefill?.nutrition_data} />

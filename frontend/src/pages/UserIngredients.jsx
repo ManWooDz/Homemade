@@ -284,9 +284,9 @@ export default function UserIngredients({
                                             <span className="font-semibold text-gray-800 text-lg leading-normal">
                                                 {ing.name}
                                             </span>
-                                            {expiryBadgeLabel(ing.expiry_date, locale) && (
+                                            {expiryBadgeLabel(ing.expiry_date, locale, ing.expiry_time) && (
                                                 <span className="text-xs font-medium text-red-500 mt-0.5">
-                                                    {expiryBadgeLabel(ing.expiry_date, locale)}
+                                                    {expiryBadgeLabel(ing.expiry_date, locale, ing.expiry_time)}
                                                 </span>
                                             )}
                                         </div>

@@ -1,5 +1,20 @@
 # MEMORY — สิ่งที่พลาดมาแล้ว ห้ามพลาดซ้ำ
 
+**Verify the visible time format on a 12-hour device (2026-12-02):**
+- What happened: the fridge stored and notified at 18:30, but its time input displayed 06:30 PM on a device using a 12-hour clock.
+- Root cause: the browser chooses the presentation of a native time input independently of the application's stored time string.
+- Correct behavior: check the visible hour and minute choices in a browser configured for a 12-hour locale when the product requires a 24-hour clock.
+
+**Keep serializer fixtures aligned with nullable model fields (2026-12-02):**
+- What happened: after adding optional fridge expiry times, the full backend suite found an image serializer test whose ingredient fixture lacked `expiry_time`.
+- Root cause: the test constructs a `SimpleNamespace` by hand, so it does not receive the ORM model’s default null value.
+- Correct behavior: when extending a public serializer, find its hand-built fixtures, set the new field to its legacy value, and run the full offline suite.
+
+**Use known sandbox browser fixtures and rendered labels (2026-11-28):**
+- what happened: the notifications preview started Vite but a sandboxed request to loopback was denied. The first offline browser run then timed out looking for the Thai generation button.
+- root cause: the loopback probe repeated an environment limitation already recorded below, and the automation used the translation lookup text instead of the rendered Thai label.
+- correct behavior: reuse the offline bundle and request interception for visual previews in this sandbox. Check the translation output or visible accessible name before selecting a localized control.
+
 **Inspect utensil shape and contact across a cooking clip (2026-11-28):**
 - what happened: the first H1 clip passed media and playback checks, but the user flagged that the knife looked odd.
 - root cause: the knife faced away from the viewer and the drawn blade narrowed as it contacted the vegetable, obscuring both the chef's-knife profile and the cutting motion.

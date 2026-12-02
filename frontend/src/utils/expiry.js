@@ -1,5 +1,5 @@
 // "YYYY-MM-DD" strings compare correctly as plain strings, so this mirrors
-// the backend's ORDER BY expiry_date ASC NULLS LAST, id ASC exactly. Used to
+// the backend's date/time order with missing dates and times last. Used to
 // re-sort the in-memory list right after adding an ingredient, since the
 // list is only re-fetched (and thus re-sorted server-side) on page load.
 export function sortByExpiry(items) {
@@ -10,14 +10,31 @@ export function sortByExpiry(items) {
         if (a.expiry_date !== b.expiry_date) {
             return a.expiry_date < b.expiry_date ? -1 : 1;
         }
+        if ((a.expiry_time ?? "") !== (b.expiry_time ?? "")) {
+            if (!a.expiry_time) return 1;
+            if (!b.expiry_time) return -1;
+            return a.expiry_time < b.expiry_time ? -1 : 1;
+        }
         return a.id - b.id;
     });
 }
 
 const NEAR_EXPIRY_THRESHOLD_DAYS = 3;
+const bangkokCalendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" });
 
 export function bangkokDate(now = new Date()) {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    return bangkokCalendar.format(now);
+}
+
+export function expiryInstant(date, time) {
+    if (!date || !time) return NaN;
+    return Date.parse(`${date}T${time}:00+07:00`);
+}
+
+export const INCOMPLETE_EXPIRY_TIME_MESSAGE = "เลือกชั่วโมงและนาทีให้ครบ หรือล้างเวลาหมดอายุ";
+
+export function hasIncompleteExpiryTime(value) {
+    return Boolean(value) && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
 // Compare calendar dates, so all devices agree with account notifications.
@@ -33,10 +50,24 @@ export function daysUntilExpiry(expiryDateStr, now = new Date()) {
 }
 
 // null when there's no expiry date or it's not near enough to flag.
-export function expiryBadgeLabel(expiryDateStr, locale = "th") {
-    const days = daysUntilExpiry(expiryDateStr);
+export function expiryBadgeLabel(expiryDateStr, locale = "th", time = null, now = new Date()) {
+    const days = daysUntilExpiry(expiryDateStr, now);
     if (days === null || days > NEAR_EXPIRY_THRESHOLD_DAYS) return null;
-    if (days < 0) return locale === "en" ? "Expired" : "หมดอายุแล้ว";
-    if (days === 0) return locale === "en" ? "Expires today" : "หมดอายุวันนี้";
-    return locale === "en" ? `Expires in ${days} ${days === 1 ? "day" : "days"}` : `หมดอายุใน ${days} วัน`;
+    return relativeExpiryText(expiryDateStr, time, days, locale, now);
+}
+
+export function relativeExpiryText(date, time, days, locale, now) {
+    const en = locale === "en";
+    if (days < 0) {
+        const past = Math.abs(days);
+        return en ? `Expired ${past} ${past === 1 ? "day" : "days"} ago` : `เลยวันหมดอายุแล้ว ${past} วัน`;
+    }
+    if (days === 0) {
+        if (!time) return en ? "Expires today" : "หมดอายุภายในวันนี้";
+        const expired = now.getTime() >= expiryInstant(date, time);
+        if (expired) return en ? `Expired today at ${time}` : `หมดอายุแล้ววันนี้ เวลา ${time}`;
+        return en ? `Expires today at ${time}` : `หมดอายุภายในวันนี้ เวลา ${time}`;
+    }
+    if (days === 1) return en ? "Expires tomorrow" : "หมดอายุพรุ่งนี้";
+    return en ? `Expires in ${days} days` : `อีก ${days} วันจะหมดอายุ`;
 }

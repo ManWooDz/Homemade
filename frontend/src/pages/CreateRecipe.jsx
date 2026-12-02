@@ -141,7 +141,7 @@ export default function CreateRecipe({
                           onError={e => (e.target.src = "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=150")} />
                         <span className="block min-w-0 wrap-anywhere first-letter:uppercase">{formatIngredientName(ing.name, locale)}
                           {ing.barcode_product && <span className="block text-xs text-gray-600">{barcodeProductDescription(ing.barcode_product)}</span>}
-                          {expiryBadgeLabel(ing.expiry_date, locale) && <span className="block text-xs font-medium text-red-700">{expiryBadgeLabel(ing.expiry_date, locale)}</span>}
+                          {expiryBadgeLabel(ing.expiry_date, locale, ing.expiry_time) && <span className="block text-xs font-medium text-red-700">{expiryBadgeLabel(ing.expiry_date, locale, ing.expiry_time)}</span>}
                         </span>
                         {!isSelected && <Plus aria-hidden="true" className="w-4 h-4 shrink-0" />}
                       </button>;

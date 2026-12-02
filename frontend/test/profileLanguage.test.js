@@ -61,8 +61,10 @@ test("English generation errors stay safe and actionable while Thai behavior rem
 });
 
 test("expiry badges use the active locale without changing sort/date values", () => {
-    assert.equal(expiryBadgeLabel("2000-01-01", "en"), "Expired");
-    assert.equal(expiryBadgeLabel("2000-01-01"), "หมดอายุแล้ว");
+    const now = new Date("2026-12-01T03:00:00Z");
+    assert.equal(expiryBadgeLabel("2026-11-30", "en", null, now), "Expired 1 day ago");
+    assert.equal(expiryBadgeLabel("2026-11-30", "th", null, now), "เลยวันหมดอายุแล้ว 1 วัน");
+    assert.equal(expiryBadgeLabel("2026-12-03", "th", null, now), "อีก 2 วันจะหมดอายุ");
     assert.equal(expiryBadgeLabel(null, "en"), null);
 });
 

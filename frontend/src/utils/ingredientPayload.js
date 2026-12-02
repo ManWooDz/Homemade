@@ -65,6 +65,7 @@ export function toUserIngredientCreate({
   category,
   image,
   expiryDate,
+  expiryTime,
   nutritionData,
   quantityAmount,
   quantityUnit,
@@ -85,6 +86,7 @@ export function toUserIngredientCreate({
     // Pydantic's `date` type 422s on "", and apiFetch doesn't throw on
     // non-2xx, so that would otherwise fail the save silently.
     expiry_date: expiryDate || null,
+    ...(expiryTime !== undefined ? { expiry_time: expiryDate && expiryTime ? expiryTime : null } : {}),
     // Passed straight through from a barcode-lookup response, or null when
     // manually added — never user-editable, so no client-side shaping here.
     nutrition_data: nutritionData || null,

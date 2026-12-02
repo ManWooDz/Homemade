@@ -2,10 +2,13 @@ import os
 import sys
 import unittest
 from datetime import date, timedelta
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database.models import Notification, Base, User, UserIngredient
@@ -13,6 +16,40 @@ from fridge_repository import delete_user_ingredient, insert_user_ingredient, li
 
 
 class FridgeRepositoryTests(unittest.TestCase):
+    def test_add_time_migration_keeps_date_only_rows_and_requires_a_date(self):
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+        path = Path(__file__).resolve().parents[1] / "alembic/versions/20261201_user_ingredient_expiry_time.py"
+        spec = spec_from_file_location("expiry_time_migration", path)
+        migration = module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        self.assertEqual(migration.down_revision, "d1e2f3a4b5c6")
+        engine = create_engine("sqlite:///:memory:")
+        with engine.begin() as conn:
+            conn.execute(text("CREATE TABLE user_ingredients (id INTEGER PRIMARY KEY, expiry_date DATE)"))
+            conn.execute(text("INSERT INTO user_ingredients VALUES (1, '2026-10-15'), (2, NULL)"))
+            with Operations.context(MigrationContext.configure(conn)):
+                migration.upgrade()
+            columns = {col["name"]: col for col in inspect(conn).get_columns("user_ingredients")}
+            self.assertTrue(columns["expiry_time"]["nullable"])
+            self.assertEqual(conn.execute(text("SELECT * FROM user_ingredients ORDER BY id")).all(),
+                             [(1, "2026-10-15", None), (2, None, None)])
+            with self.assertRaises(IntegrityError):
+                conn.execute(text("UPDATE user_ingredients SET expiry_time = '00:00' WHERE id = 2"))
+        engine.dispose()
+
+    def test_time_order_within_date_and_relink_preserves_time(self):
+        values = {"user_id": self.user_id, "name": "milk", "category": "Other", "image": None}
+        today = date(2026, 12, 2)
+        entered = [insert_user_ingredient(self.db, **values, expiry_date=today, expiry_time=clock)
+                   for clock in (None, "11:10", "00:00", "11:10", "23:59")]
+        other_date = insert_user_ingredient(self.db, **values, expiry_date=today + timedelta(days=1), expiry_time="00:00")
+        self.assertEqual([item["id"] for item in list_user_ingredients(self.db, self.user_id)],
+                         [entered[i]["id"] for i in (2, 1, 3, 4, 0)] + [other_date["id"]])
+        relinked = update_user_ingredient(self.db, user_id=self.user_id, ingredient_id=entered[2]["id"], values=None,
+                                          new_binding={"barcode": "8859568700769", "product_name": "milk", "sets": []})
+        self.assertEqual((relinked["expiry_date"], relinked["expiry_time"]), (today.isoformat(), "00:00"))
+
     def test_barcode_binding_is_private_and_versioned_on_rename(self):
         snapshot = {"barcode": "8859568700769", "product_name": "Product A", "sets": []}
         created = insert_user_ingredient(

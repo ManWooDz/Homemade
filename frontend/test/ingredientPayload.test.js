@@ -36,6 +36,22 @@ test("a confirmed barcode is sent as a string including its leading zero", () =>
   assert.equal(Object.hasOwn(toUserIngredientCreate({ ...input, barcodeCode: null }), "barcode_code"), false);
 });
 
+test("fridge expiry can be date-only, timed to the minute, or cleared without an orphan time", () => {
+  const input = { name: "Milk", expiryDate: "2026-12-01" };
+  assert.equal(Object.hasOwn(toUserIngredientCreate(input), "expiry_time"), false);
+  assert.equal(toUserIngredientCreate({ ...input, expiryTime: "" }).expiry_time, null);
+  for (const expiryTime of ["00:00", "13:45", "23:59"]) {
+    const payload = toUserIngredientCreate({ ...input, expiryTime, barcodeCode: "01234567" });
+    assert.equal(payload.expiry_date, input.expiryDate);
+    assert.equal(payload.expiry_time, expiryTime);
+    assert.equal(payload.barcode_code, "01234567");
+    assert.deepEqual(toPresenceIngredients([payload]), [{ name: "Milk" }]);
+  }
+  const cleared = toUserIngredientCreate({ ...input, expiryDate: "", expiryTime: "13:45" });
+  assert.equal(cleared.expiry_date, null);
+  assert.equal(cleared.expiry_time, null);
+});
+
 test("generation payload keeps identity and removes stock metadata", () => {
   const result = toPresenceIngredients([
     {

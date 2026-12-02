@@ -1,3 +1,5 @@
+import { notificationCopy } from "./notificationPresentation.js";
+
 // Display copy only; optional third entry preserves the original Thai lookup/payload alias.
 export const COPY = [
     ["สลัดผักและคีนัว", "Superfood Veggie"],
@@ -101,6 +103,19 @@ export const COPY = [
     ["รีเฟรชแจ้งเตือน", "Refresh notifications"], ["สถานะแจ้งเตือน", "Notification status"], ["วันที่อ้างอิงเวลาไทย", "Dates use Thailand time"],
     ["วัตถุดิบใกล้วันที่หมดอายุ", "Ingredient nearing its recorded expiry"], ["ถึงวันที่หมดอายุที่บันทึกไว้", "Recorded expiry is today"], ["เลยวันที่หมดอายุที่บันทึกไว้", "Past the recorded expiry date"],
     ["สร้างสูตรและบันทึกในประวัติแล้ว", "Recipe created and saved to history"], ["บันทึกเป็นสูตรที่ชอบแล้ว", "Recipe added to favorites"],
+    ["บันทึกในประวัติแล้ว", "Saved to cooking history"],
+    ["สูตรนี้ยังไม่ได้บันทึกในประวัติ", "This recipe hasn’t been saved to cooking history"],
+    ["สูตรที่ชอบ · {name}", "Favorite recipe · {name}"],
+    ["กำลังอัปเดตสูตรที่ชอบ…", "Updating favorites…"],
+    ["อัปเดตสูตรที่ชอบไม่สำเร็จ กดหัวใจเพื่อลองอีกครั้ง", "Could not update favorites. Select the heart to try again."],
+    ["นำ {name} ออกจากสูตรที่ชอบแล้ว", "Removed {name} from favorites"],
+    ...notificationCopy,
+    ["เวลาหมดอายุ (ไม่บังคับ)", "Expiry time (optional)"],
+    ["เวลาไทย", "Thailand time"],
+    ["เวลาไทย · 24 ชั่วโมง", "Thailand time · 24-hour clock"],
+    ["ชั่วโมง", "Hour"], ["นาที", "Minute"],
+    ["เลือกชั่วโมงและนาทีให้ครบ หรือล้างเวลาหมดอายุ", "Choose both an hour and a minute, or clear the expiry time."],
+    ["ล้างเวลาหมดอายุ", "Clear expiry time"],
     ["วันที่บันทึก: {date}", "Recorded expiry: {date}"], ["มีวัตถุดิบที่ควรตรวจสอบ {count} รายการ", "Check {count} ingredients in your fridge"],
     ["อ้างอิงวันที่หมดอายุที่คุณบันทึกไว้", "Based on the expiry dates you recorded"], ["ปิดแจ้งเตือน", "Dismiss notification"],
     ["ดูรายการแจ้งเตือน", "View notifications"], ["ดูสูตร", "View recipe"], ["กำลังโหลดแจ้งเตือน...", "Loading notifications..."],

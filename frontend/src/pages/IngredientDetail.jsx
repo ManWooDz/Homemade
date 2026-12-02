@@ -12,6 +12,7 @@ import { barcodeProductDescription } from "../utils/ingredientPayload";
 
 export default function IngredientDetail({
     ingredient,
+    expiryTimeEnabled = false,
     userIngredients,
     setUserIngredients,
     onBack,
@@ -39,7 +40,7 @@ export default function IngredientDetail({
         return null;
     }
 
-    const badge = expiryBadgeLabel(ingredient.expiry_date, locale);
+    const badge = expiryBadgeLabel(ingredient.expiry_date, locale, ingredient.expiry_time);
 
     const confirmBarcode = async () => {
         if (relinkPending.current) return;
@@ -146,6 +147,7 @@ export default function IngredientDetail({
 
                     {editing ? <IngredientEditor
                         ingredient={ingredient}
+                        expiryTimeEnabled={expiryTimeEnabled}
                         onBusyChange={setIsSaving}
                         onCancel={() => { setEditing(false); setDeleteError(""); requestAnimationFrame(() => editButton.current?.focus()); }}
                         onSaved={(updated) => {
@@ -175,7 +177,10 @@ export default function IngredientDetail({
                             <dt className="text-sm leading-7 text-gray-600">{t("วันหมดอายุ (โดยประมาณ)")}</dt>
                             <dd className="min-w-0 text-right leading-7 text-gray-900">
                                 {ingredient.expiry_date ? <>
-                                    <time dateTime={ingredient.expiry_date} className="font-medium tabular-nums">{ingredient.expiry_date}</time>
+                                    <time dateTime={ingredient.expiry_time ? `${ingredient.expiry_date}T${ingredient.expiry_time}+07:00` : ingredient.expiry_date}
+                                        className="font-medium tabular-nums">
+                                        {ingredient.expiry_date}{ingredient.expiry_time && ` · ${ingredient.expiry_time} (${t("เวลาไทย")})`}
+                                    </time>
                                     {badge && <span className="block mt-1 text-sm leading-relaxed font-medium text-red-700">{badge}</span>}
                                 </> : <span className="text-sm text-gray-600">{t("ไม่ได้ระบุ")}</span>}
                             </dd>

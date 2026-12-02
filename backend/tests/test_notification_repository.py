@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
@@ -49,6 +49,44 @@ class NotificationFixture:
         return sync_expiry_notifications(self.db, self.user.id, now=now)
 
 class NotificationRepositoryTests(NotificationFixture, unittest.TestCase):
+    def test_timed_expiry_crosses_at_exact_bangkok_minute_and_only_once(self):
+        row = self.ingredient(date(2026, 10, 15))
+        row.expiry_time = time(10, 0)
+        self.db.commit()
+        date_only = self.ingredient(row.expiry_date)
+        near = self.sync(NOW - timedelta(days=1))["created_items"]
+        self.assertEqual([e["kind"] for e in near], ["expiry_near", "expiry_near"])
+        self.assertEqual(next(e for e in near if e["target_id"] == row.id)["payload"]["expiry_time"], "10:00")
+        self.assertNotIn("expiry_time", next(e for e in near if e["target_id"] == date_only.id)["payload"])
+        near_key = self.db.scalar(select(Notification.event_key).where(Notification.target_id == date_only.id))
+        self.assertEqual(near_key, f"expiry:{date_only.id}:2026-10-15:near")
+        self.assertEqual([e["kind"] for e in self.sync(NOW - timedelta(seconds=1))["created_items"]],
+                         ["expiry_today", "expiry_today"])
+        crossed = self.sync(NOW)["created_items"]
+        self.assertEqual([(e["target_id"], e["kind"], e["payload"]["expiry_time"]) for e in crossed],
+                         [(row.id, "expiry_passed", "10:00")])
+        self.assertEqual(self.sync(NOW + timedelta(seconds=59))["created_items"], [])
+        next_day = self.sync(NOW + timedelta(days=1))["created_items"]
+        self.assertEqual([(e["target_id"], e["kind"]) for e in next_day], [(date_only.id, "expiry_passed")])
+
+    def test_edit_only_clock_withdraws_and_reverting_restores_read_state(self):
+        row = self.ingredient(date(2026, 10, 15))
+        base = {"name": "Egg", "category": "Other", "expiry_date": row.expiry_date,
+                "quantity_amount": None, "quantity_unit": None}
+        old = self.sync()["created_items"][0]
+        old_read = mark_read(self.db, self.user.id, old["id"])["read_at"]
+        for clock, kind in (("12:00", "expiry_today"), ("00:00", "expiry_passed")):
+            update_user_ingredient(self.db, user_id=self.user.id, ingredient_id=row.id, values={**base, "expiry_time": clock})
+            self.assertEqual(list_notifications(self.db, self.user.id, state="unread")["items"], [])
+            self.assertEqual(list_notifications(self.db, self.user.id, state="read")["items"], [])
+            event = self.sync()["created_items"][0]
+            self.assertEqual((event["kind"], event["payload"]["expiry_time"]), (kind, clock))
+        update_user_ingredient(self.db, user_id=self.user.id, ingredient_id=row.id, values={**base, "expiry_time": None})
+        self.assertEqual(self.sync()["created_items"], [])
+        restored = list_notifications(self.db, self.user.id, state="read")["items"]
+        self.assertEqual([(e["id"], e["read_at"]) for e in restored], [(old["id"], old_read)])
+        self.assertEqual(list_notifications(self.db, self.user.id, state="unread")["items"], [])
+
     def test_three_day_boundary_today_passed_and_missing(self):
         for delta in (-200, -1, 0, 1, 3, 4):
             self.ingredient(date(2026, 10, 15) + timedelta(days=delta))

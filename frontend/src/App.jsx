@@ -1,5 +1,6 @@
 import PageShell from "./components/PageShell";
 import RecipeSearchBar from "./components/RecipeSearchBar";
+import RecipeFavoriteButton from "./components/RecipeFavoriteButton";
 import { matchesRecipeFilters, recipeIngredients } from "./utils/recipeFilters";
 import { useLocale } from "./context/LocaleContext";
 import { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback } from "react";
@@ -7,7 +8,6 @@ import {
     Home,
     Refrigerator,
     CookingPot,
-    Heart,
     User,
     Search,
     Plus,
@@ -30,8 +30,9 @@ import HistoryDetail from "./pages/HistoryDetail";
 import NotificationBell from "./components/NotificationBell";
 import NotificationToast from "./components/NotificationToast";
 import Notifications from "./pages/Notifications";
-import { bangkokDate } from "./utils/expiry";
-import { allowsNotificationToast, requestNotificationPreferences } from "./utils/notificationPreferences";
+import { bangkokDate, expiryInstant } from "./utils/expiry";
+import { requestNotificationPreferences } from "./utils/notificationPreferences";
+import { notificationDisplayKind } from "./utils/notificationPresentation";
 import { toPresenceIngredients } from "./utils/ingredientPayload";
 import { toUserFacingFridgeSelectionError, toUserFacingGenerateError, validateAllergyPreferences } from "./utils/generateError";
 import { getTagColor } from "./utils/tagColors";
@@ -56,6 +57,9 @@ function App() {
     const [currentView, setCurrentView] = useState("home"); // "home" | "recipe-detail" | "create-recipe" | "cooking-page" | "user-ingredients" | "custom-cooking"
     const [selectedIngredients, setSelectedIngredients] = useState([]);
     const [userIngredients, setUserIngredients] = useState([]);
+    const [expiryTimeEnabled, setExpiryTimeEnabled] = useState(false);
+    const [, setExpiryClock] = useState(0);
+    const expiryDeadlines = useRef([]);
     const [selectedRecipe, setSelectedRecipe] = useState(null);
     const [favoriteRecipeIds, setFavoriteRecipeIds] = useState([]);
     const [selectedHistoryItem, setSelectedHistoryItem] = useState(null);
@@ -91,9 +95,8 @@ function App() {
     } = draftFilters;
     const searchBarRef = useRef(null);
     const filterPanelRef = useRef(null);
-    // One app-wide set of base-recipe ids whose favorite request is in flight
-    // (Home card, Favorites base tab and RecipeDetail all share toggleFavorite).
     const favoritePendingRef = useRef(new Set());
+    const [pendingFavorites, setPendingFavorites] = useState(new Set());
     const [filterPanelTop, setFilterPanelTop] = useState(0);
 
     const [generatedRecipe, setGeneratedRecipe] = useState(null);
@@ -102,12 +105,14 @@ function App() {
     const [notificationCount, setNotificationCount] = useState(null);
     const [notificationItems, setNotificationItems] = useState([]);
     const [notificationTab, setNotificationTab] = useState("unread");
+    const [notificationKind, setNotificationKind] = useState("all");
+    const [notificationMatchGoal, setNotificationMatchGoal] = useState(1);
     const [notificationCursor, setNotificationCursor] = useState(null);
     const [notificationLoading, setNotificationLoading] = useState(false);
     const [notificationPending, setNotificationPending] = useState(false);
     const [notificationError, setNotificationError] = useState("");
     const [notificationReturnView, setNotificationReturnView] = useState("home");
-    const [openedFromNotification, setOpenedFromNotification] = useState(false);
+    const [notificationDetailReturnView, setNotificationDetailReturnView] = useState(null);
     const [toastQueue, setToastQueue] = useState([]);
     const [profileNotificationPaused, setProfileNotificationPaused] = useState(false);
     const notificationTabRef = useRef("unread");
@@ -120,19 +125,17 @@ function App() {
     const notificationReadRef = useRef(false);
     const notificationSeenRef = useRef(new Set());
     const notificationScrollRef = useRef({ unread: 0, read: 0 });
+    const notificationArrivalRef = useRef(null);
     const notificationFridgeRef = useRef("");
-    const historyFavoritePendingRef = useRef(new Set());
     const getNotificationScroll = useCallback(tab => notificationScrollRef.current[tab], []);
     const rememberNotificationScroll = useCallback((tab, position) => { notificationScrollRef.current[tab] = position; }, []);
 
-    const enqueueNotification = useCallback(notice => {
-        if (!notice || notificationOwnerRef.current !== user?.id) return;
-        if (!allowsNotificationToast(notice.kind, notificationPreferencesRef.current)) return;
-        const records = notice.kind === "expiry_summary" ? notice.items : [notice];
-        const fresh = records.filter(record => !record.read_at && !notificationSeenRef.current.has(record.id));
+    const enqueueExpiryToast = useCallback(items => {
+        if (notificationOwnerRef.current !== user?.id || notificationPreferencesRef.current?.expiry_enabled === false) return;
+        const fresh = items.filter(record => !record.read_at && !notificationSeenRef.current.has(record.id));
         if (!fresh.length) return;
         fresh.forEach(record => notificationSeenRef.current.add(record.id));
-        setToastQueue(queue => [...queue, notice.kind === "expiry_summary" ? { ...notice, items: fresh, id: `expiry:${fresh.map(record => record.id).join(",")}` } : notice]);
+        setToastQueue(queue => [...queue, { items: fresh, id: `expiry:${fresh.map(record => record.id).join(",")}` }]);
     }, [user?.id]);
 
     const loadNotifications = useCallback(async (tab, cursor = null) => {
@@ -163,7 +166,7 @@ function App() {
             if (!response.ok || result.status !== "success") throw new Error("sync");
             if (notificationOwnerRef.current !== user?.id) return;
             setNotificationCount(result.data.unread_count);
-            if (result.data.created_items.length) enqueueNotification({ kind: "expiry_summary", items: result.data.created_items });
+            enqueueExpiryToast(result.data.created_items);
             await loadNotifications(notificationTabRef.current);
         } catch {
             if (notificationOwnerRef.current === user?.id) setNotificationError("โหลดแจ้งเตือนไม่สำเร็จ กรุณาลองอีกครั้ง");
@@ -176,11 +179,11 @@ function App() {
                 }
             }
         }
-    }, [apiFetch, enqueueNotification, loadNotifications, user?.id]);
+    }, [apiFetch, enqueueExpiryToast, loadNotifications, user?.id]);
 
     const applyNotificationPreferences = useCallback(preferences => {
         notificationPreferencesRef.current = preferences;
-        setToastQueue(queue => queue.filter(notice => allowsNotificationToast(notice.kind, preferences)));
+        if (!preferences.expiry_enabled) setToastQueue([]);
     }, []);
 
     const loadNotificationPreferences = useCallback(async signal => {
@@ -226,9 +229,12 @@ function App() {
             notificationSeenRef.current.clear();
             notificationTabRef.current = "unread";
             notificationScrollRef.current = { unread: 0, read: 0 };
+            notificationArrivalRef.current = null;
             setNotificationCount(null);
             setNotificationItems([]);
             setNotificationTab("unread");
+            setNotificationKind("all");
+            setNotificationMatchGoal(1);
             setNotificationCursor(null);
             setNotificationError("");
             setToastQueue([]);
@@ -250,17 +256,29 @@ function App() {
             try {
                 const response = await apiFetch("/api/user-ingredients");
                 const result = await response.json();
-                if (active && response.ok && result.status === "success") setUserIngredients(result.data);
+                if (active && response.ok && result.status === "success") {
+                    setUserIngredients(result.data);
+                    setExpiryTimeEnabled(result.supports_expiry_time === true);
+                }
             } catch { /* Existing fridge data remains available on refresh failure. */ }
         };
-        const watch = () => {
+        const watch = event => {
             clearInterval(timer);
             if (document.visibilityState === "hidden") return;
             day = bangkokDate();
+            if (event) setExpiryClock(Date.now());
             void refresh();
             timer = setInterval(() => {
                 const nextDay = bangkokDate();
-                if (nextDay !== day) { day = nextDay; void refresh(); }
+                const now = Date.now();
+                const crossedDeadline = expiryDeadlines.current[0] <= now;
+                if (crossedDeadline) expiryDeadlines.current = expiryDeadlines.current.filter(time => time > now);
+                if (nextDay !== day || crossedDeadline) {
+                    day = nextDay;
+                    // Update labels from the stored deadline even while the API is offline.
+                    setExpiryClock(now);
+                    void refresh();
+                }
             }, 1000);
         };
         watch();
@@ -275,6 +293,7 @@ function App() {
             notificationSyncRef.current = false;
             notificationSyncAgainRef.current = false;
             notificationFridgeRef.current = "";
+            expiryDeadlines.current = [];
             clearInterval(timer);
             document.removeEventListener("visibilitychange", watch);
             window.removeEventListener("focus", refresh);
@@ -282,13 +301,16 @@ function App() {
     }, [apiFetch, applyNotificationPreferences, syncNotifications, user?.id]);
 
     useEffect(() => {
-        const signature = userIngredients.map(item => `${item.id}:${item.expiry_date ?? ""}`).join("|");
+        const signature = userIngredients.map(item => `${item.id}:${item.expiry_date ?? ""}:${item.expiry_time ?? ""}`).join("|");
         if (signature === notificationFridgeRef.current) return;
         notificationFridgeRef.current = signature;
+        const now = Date.now();
+        expiryDeadlines.current = userIngredients.map(item => expiryInstant(item.expiry_date, item.expiry_time))
+            .filter(time => time > now).sort((a, b) => a - b);
         const reconcile = async () => {
             setToastQueue(queue => queue.flatMap(notice => {
-                if (notice.kind !== "expiry_summary") return [notice];
-                const items = notice.items.filter(item => userIngredients.some(source => source.id === item.target_id && source.expiry_date === item.payload.expiry_date));
+                const items = notice.items.filter(item => userIngredients.some(source => source.id === item.target_id &&
+                    source.expiry_date === item.payload.expiry_date && (source.expiry_time ?? null) === (item.payload.expiry_time ?? null)));
                 return items.length ? [{ ...notice, items }] : [];
             }));
             await syncNotifications();
@@ -298,17 +320,62 @@ function App() {
 
     const dismissToast = useCallback(id => setToastQueue(queue => queue[0]?.id === id ? queue.slice(1) : queue), []);
     const openNotifications = () => {
+        notificationArrivalRef.current = null;
         setNotificationReturnView(currentView);
         setCurrentView("notifications");
         void syncNotifications();
     };
     const changeNotificationTab = tab => {
+        notificationArrivalRef.current = null;
         notificationTabRef.current = tab;
         setNotificationTab(tab);
+        setNotificationMatchGoal(1);
         setNotificationItems([]);
         setNotificationCursor(null);
         void loadNotifications(tab);
     };
+    const changeNotificationKind = kind => {
+        notificationArrivalRef.current = null;
+        setNotificationKind(kind);
+        setNotificationMatchGoal(1);
+    };
+    // The API pages by read status. Reuse those pages for every kind and only
+    // request older rows while a visible result (or the next one) is missing.
+    const filteringInbox = currentView === "notifications" && notificationKind !== "all";
+    const inboxNow = new Date();
+    const matchingCount = filteringInbox
+        ? notificationItems.filter(item => notificationDisplayKind(item, inboxNow) === notificationKind).length
+        : 0;
+    const seekingMatch = filteringInbox && notificationCursor != null && matchingCount < notificationMatchGoal;
+    useEffect(() => {
+        if (seekingMatch && !notificationLoading && !notificationPending && !notificationError) {
+            void loadNotifications(notificationTab, notificationCursor);
+        }
+    }, [seekingMatch, notificationLoading, notificationPending, notificationError,
+        notificationTab, notificationCursor, loadNotifications]);
+
+    const loadMoreNotifications = () => {
+        if (filteringInbox) setNotificationMatchGoal(matchingCount + 1);
+        else void loadNotifications(notificationTab, notificationCursor);
+    };
+    // A toast may wait while newer items fill the first page. Locate the first
+    // still-unread member of its batch without changing the inbox's sort order.
+    useEffect(() => {
+        const batch = notificationArrivalRef.current;
+        if (!batch || currentView !== "notifications" || notificationTab !== "unread" ||
+            notificationLoading || notificationPending || notificationError) return;
+        const match = notificationItems.find(item => batch.has(item.id));
+        if (match) {
+            const row = document.getElementById(`notification-${match.id}`);
+            row?.focus({ preventScroll: true });
+            row?.scrollIntoView({ block: "nearest", behavior: "instant" });
+        } else if (notificationCursor && [...batch].some(id => id < notificationCursor)) {
+            void loadNotifications("unread", notificationCursor);
+            return;
+        }
+        notificationArrivalRef.current = null;
+    }, [currentView, notificationTab, notificationItems, notificationCursor, notificationLoading,
+        notificationPending, notificationError, loadNotifications]);
     const readAllNotifications = async () => {
         if (notificationReadRef.current) return;
         notificationReadRef.current = true;
@@ -324,7 +391,7 @@ function App() {
         } catch { if (notificationOwnerRef.current === user?.id) setNotificationError("บันทึกสถานะอ่านไม่สำเร็จ กรุณาลองอีกครั้ง"); }
         finally { notificationReadRef.current = false; if (notificationOwnerRef.current === user?.id) setNotificationPending(false); }
     };
-    const openNotificationTarget = async notice => {
+    const openNotificationTarget = async (notice, returnView = "notifications") => {
         if (notificationReadRef.current) return;
         notificationReadRef.current = true;
         setNotificationPending(true);
@@ -340,16 +407,20 @@ function App() {
             setNotificationLoading(false);
             setNotificationCount(readResult.unread_count);
             setNotificationItems(items => notificationTabRef.current === "unread" ? items.filter(item => item.id !== notice.id) : items.map(item => item.id === notice.id ? readResult.data : item));
-            setToastQueue(queue => queue.filter(item => item.kind === "expiry_summary" ? !item.items.some(record => record.id === notice.id) : item.id !== notice.id));
+            setToastQueue(queue => queue.flatMap(batch => {
+                const items = batch.items.filter(item => item.id !== notice.id);
+                return items.length ? [{ ...batch, items }] : [];
+            }));
             const url = notice.target_type === "ingredient" ? "/api/user-ingredients" : notice.target_type === "history" ? "/api/history" : "/api/recipes";
             const response = await apiFetch(url);
             const result = await response.json();
             if (notificationOwnerRef.current !== user?.id) return;
             const source = response.ok && result.status === "success" && result.data.find(item => item.id === notice.target_id);
             if (!source) { setNotificationError("รายการนี้เปลี่ยนแปลงหรือไม่พร้อมใช้งานแล้ว"); return; }
-            setOpenedFromNotification(true);
+            setNotificationDetailReturnView(returnView);
             if (notice.target_type === "ingredient") {
                 setUserIngredients(result.data);
+                setExpiryTimeEnabled(result.supports_expiry_time === true);
                 setSelectedIngredientDetail(source);
                 setCurrentView("ingredient-detail");
             } else if (notice.target_type === "history") {
@@ -362,6 +433,20 @@ function App() {
             }
         } catch { if (notificationOwnerRef.current === user?.id) setNotificationError(readConfirmed ? "รายการนี้เปลี่ยนแปลงหรือไม่พร้อมใช้งานแล้ว" : "บันทึกสถานะอ่านไม่สำเร็จ กรุณาลองอีกครั้ง"); }
         finally { notificationReadRef.current = false; if (notificationOwnerRef.current === user?.id) setNotificationPending(false); }
+    };
+
+    const openToast = notice => {
+        dismissToast(notice.id);
+        setNotificationReturnView(currentView);
+        setCurrentView("notifications");
+        if (notice.items.length === 1) {
+            void openNotificationTarget(notice.items[0], currentView);
+            return;
+        }
+        notificationScrollRef.current.unread = 0;
+        setNotificationKind("all");
+        changeNotificationTab("unread");
+        notificationArrivalRef.current = new Set(notice.items.map(item => item.id));
     };
 
     const rateRecipe = async (historyId, rating) => {
@@ -396,32 +481,34 @@ function App() {
         }
     };
 
-    const toggleHistoryFavorite = async (historyId) => {
-        if (historyFavoritePendingRef.current.has(historyId)) return;
-        const current = cookingHistory.find((item) => item.id === historyId);
-        if (!current) return;
-        historyFavoritePendingRef.current.add(historyId);
-        const next = !current.is_favorite;
-        const setFavorite = (value) =>
-            setCookingHistory((prev) =>
-                prev.map((item) =>
-                    item.id === historyId ? { ...item, is_favorite: value } : item
-                )
-            );
-        setFavorite(next);
+    const isBaseFavoritePending = id => pendingFavorites.has(`/api/base-favorites/${id}`);
+    const isHistoryFavoritePending = id => pendingFavorites.has(`/api/history/${id}/favorite`);
+    const saveFavorite = async (path, next, onConfirmed) => {
+        if (favoritePendingRef.current.has(path)) return;
+        favoritePendingRef.current.add(path);
+        setPendingFavorites(new Set(favoritePendingRef.current));
         try {
-            const response = await apiFetch(`/api/history/${historyId}/favorite`, {
-                method: next ? "PUT" : "DELETE",
-            });
+            const response = await apiFetch(path, { method: next ? "PUT" : "DELETE" });
             const result = await response.json();
-            if (!response.ok || result.status !== "success") setFavorite(!next);
-            else if (result.notification) { enqueueNotification(result.notification); void loadNotifications(notificationTabRef.current); }
+            if (!response.ok || result.status !== "success" || result.data?.is_favorite !== next) return false;
+            onConfirmed();
+            if (result.notification) void loadNotifications(notificationTabRef.current);
+            return true;
         } catch (error) {
             console.error("Error toggling favorite:", error);
-            setFavorite(!next);
+            return false;
         } finally {
-            historyFavoritePendingRef.current.delete(historyId);
+            favoritePendingRef.current.delete(path);
+            setPendingFavorites(new Set(favoritePendingRef.current));
         }
+    };
+    const toggleHistoryFavorite = (historyId) => {
+        const item = cookingHistory.find(entry => entry.id === historyId);
+        if (!item) return false;
+        const next = !item.is_favorite;
+        return saveFavorite(`/api/history/${historyId}/favorite`, next, () => {
+            setCookingHistory(previous => previous.map(entry => entry.id === historyId ? { ...entry, is_favorite: next } : entry));
+        });
     };
     const [cookingSource, setCookingSource] = useState("create-recipe"); // "create-recipe" | "custom-cooking"
 
@@ -472,6 +559,7 @@ function App() {
                 const result = await response.json();
                 if (result.status === "success") {
                     setUserIngredients(result.data);
+                    setExpiryTimeEnabled(result.supports_expiry_time === true);
                 }
             } catch (error) {
                 console.error("Error fetching user ingredients:", error);
@@ -625,44 +713,14 @@ function App() {
         setShowFilterPanel(false);
     };
 
-    // Optimistic, persisted toggle for base-recipe favorites. Ignores taps while
-    // a request for the same id is in flight; on failure restores the id's
-    // previous membership (not a blind flip).
-    const toggleFavorite = async (recipeId) => {
-        if (favoritePendingRef.current.has(recipeId)) return;
-        const wasFavorite = favoriteRecipeIds.includes(recipeId);
-        favoritePendingRef.current.add(recipeId);
-
-        const setMembership = (isMember) => {
-            setFavoriteRecipeIds((prev) => {
-                const without = prev.filter((id) => id !== recipeId);
-                return isMember ? [...without, recipeId] : without;
+    const toggleFavorite = (recipeId) => {
+        const next = !favoriteRecipeIds.includes(recipeId);
+        return saveFavorite(`/api/base-favorites/${recipeId}`, next, () => {
+            setFavoriteRecipeIds(previous => {
+                const without = previous.filter(id => id !== recipeId);
+                return next ? [...without, recipeId] : without;
             });
-        };
-
-        setMembership(!wasFavorite);
-        try {
-            const response = await apiFetch(
-                "/api/base-favorites/" + recipeId,
-                { method: wasFavorite ? "DELETE" : "PUT" },
-            );
-            if (!response.ok) {
-                setMembership(wasFavorite);
-                return;
-            }
-            const result = await response.json();
-            if (result.status !== "success") {
-                setMembership(wasFavorite);
-            } else if (result.notification) {
-                enqueueNotification(result.notification);
-                void loadNotifications(notificationTabRef.current);
-            }
-        } catch (error) {
-            console.error("Error toggling base favorite:", error);
-            setMembership(wasFavorite);
-        } finally {
-            favoritePendingRef.current.delete(recipeId);
-        }
+        });
     };
 
     const filteredRecipes = recipes.filter((recipe) => {
@@ -680,7 +738,7 @@ function App() {
     });
 
     const handleTabChange = (tab) => {
-        setOpenedFromNotification(false);
+        setNotificationDetailReturnView(null);
         setActiveTab(tab);
         if (tab === "home") {
             setCurrentView("home");
@@ -708,6 +766,7 @@ function App() {
             const result = await response.json();
             if (session === historySessionRef.current && response.ok && result.status === "success") {
                 setUserIngredients(result.data);
+                setExpiryTimeEnabled(result.supports_expiry_time === true);
             }
         } catch { /* Keep the existing fridge on a transient refresh failure. */ }
     };
@@ -920,9 +979,12 @@ function App() {
     const renderPage = () => {
     if (currentView === "notifications") {
         return <Notifications items={notificationItems} ingredients={userIngredients} count={notificationCount} tab={notificationTab}
-            onTabChange={changeNotificationTab} loading={notificationLoading} pending={notificationPending}
+            kindFilter={notificationKind} onKindFilterChange={changeNotificationKind}
+            onTabChange={changeNotificationTab}
+            loading={notificationLoading || (!notificationError && (seekingMatch || notificationCount == null))}
+            pending={notificationPending}
             error={notificationError} nextCursor={notificationCursor}
-            onLoadMore={() => loadNotifications(notificationTabRef.current, notificationCursor)}
+            onLoadMore={loadMoreNotifications}
             onRetry={syncNotifications} onReadAll={readAllNotifications} onOpen={openNotificationTarget}
             onBack={() => setCurrentView(notificationReturnView)} activeTab={activeTab} setActiveTab={handleTabChange}
             getScroll={getNotificationScroll} rememberScroll={rememberNotificationScroll} />;
@@ -932,12 +994,14 @@ function App() {
             <RecipeDetail
                 recipe={selectedRecipe}
                 isFavorite={favoriteRecipeIds.includes(selectedRecipe?.id)}
+                favoritePending={isBaseFavoritePending(selectedRecipe?.id)}
                 onToggleFavorite={toggleFavorite}
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
                 onBack={() => {
-                    setCurrentView(openedFromNotification ? "notifications" : "home");
-                    if (!openedFromNotification) setActiveTab("home");
+                    setCurrentView(notificationDetailReturnView ?? "home");
+                    if (!notificationDetailReturnView) setActiveTab("home");
+                    setNotificationDetailReturnView(null);
                 }}
                 onConfirm={(ingredients) => {
                     setSelectedIngredients(ingredients);
@@ -983,8 +1047,7 @@ function App() {
                             const historyId = result.data.history_id ?? null;
                             setGeneratedRecipe({ ...result.data, _historyId: historyId });
                             if (historyId !== null) {
-                                enqueueNotification(result.notification);
-                                void loadNotifications(notificationTabRef.current);
+                                if (result.notification) void loadNotifications(notificationTabRef.current);
                                 setCookingHistory((prev) => [
                                     {
                                         ...result.data,
@@ -1033,6 +1096,7 @@ function App() {
                     ) || null
                 }
                 onToggleFavorite={toggleHistoryFavorite}
+                favoritePending={isHistoryFavoritePending(generatedRecipe?._historyId)}
             />
         );
     }
@@ -1064,8 +1128,9 @@ function App() {
     if (currentView === "ingredient-detail") {
         return (
             <IngredientDetail
+                expiryTimeEnabled={expiryTimeEnabled}
                 key={selectedIngredientDetail?.id}
-                ingredient={selectedIngredientDetail}
+                ingredient={userIngredients.find(item => item.id === selectedIngredientDetail?.id) ?? selectedIngredientDetail}
                 userIngredients={userIngredients}
                 setUserIngredients={setUserIngredients}
                 onUpdated={(item) => {
@@ -1083,7 +1148,8 @@ function App() {
                 onBack={() => {
                     setBarcodePrefill(null);
                     setSelectedIngredientDetail(null);
-                    setCurrentView(openedFromNotification ? "notifications" : "user-ingredients");
+                    setCurrentView(notificationDetailReturnView ?? "user-ingredients");
+                    setNotificationDetailReturnView(null);
                 }}
                 onDeleted={() => {
                     setSelectedIngredientDetail(null);
@@ -1123,6 +1189,7 @@ function App() {
                 categories={categories}
                 favoriteRecipeIds={favoriteRecipeIds}
                 toggleFavorite={toggleFavorite}
+                isBaseFavoritePending={isBaseFavoritePending} isHistoryFavoritePending={isHistoryFavoritePending}
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
                 onBack={() => {
@@ -1150,6 +1217,7 @@ function App() {
     if (currentView === "add-ingredient") {
         return (
             <AddIngredient
+                expiryTimeEnabled={expiryTimeEnabled}
                 setUserIngredients={setUserIngredients}
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
@@ -1194,8 +1262,7 @@ function App() {
                             const historyId = result.data.history_id ?? null;
                             setGeneratedRecipe({ ...result.data, _historyId: historyId });
                             if (historyId !== null) {
-                                enqueueNotification(result.notification);
-                                void loadNotifications(notificationTabRef.current);
+                                if (result.notification) void loadNotifications(notificationTabRef.current);
                                 setCookingHistory((prev) => [
                                     {
                                         ...result.data,
@@ -1336,21 +1403,9 @@ function App() {
                                     setCurrentView("recipe-detail");
                                 }}
                             >
-                                <button
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        toggleFavorite(recipe.id);
-                                    }}
-                                    className={`absolute top-4 right-4 z-10 ${
-                                        favoriteRecipeIds.includes(recipe.id)
-                                            ? "text-red-500"
-                                            : "text-gray-300 hover:text-red-500"
-                                    }`}
-                                >
-                                    <Heart
-                                        className={`w-6 h-6 ${favoriteRecipeIds.includes(recipe.id) ? "fill-current" : ""}`}
-                                    />
-                                </button>
+                                <RecipeFavoriteButton name={t(recipe.name)} saved={favoriteRecipeIds.includes(recipe.id)}
+                                    pending={isBaseFavoritePending(recipe.id)}
+                                    onToggle={() => toggleFavorite(recipe.id)} className="absolute top-2 right-2 z-10" />
                                 <div className="w-full aspect-square bg-gray-100 rounded-full mb-3 overflow-hidden">
                                     <img
                                         src={recipe.image}
@@ -1396,7 +1451,7 @@ function App() {
         ["home", "user-ingredients", "favorites", "profile"].includes(currentView) &&
         !(currentView === "profile" && profileNotificationPaused);
     return <>{renderPage()}{recipeFilterPanel}{showToast && <NotificationToast key={notice.id} notice={notice} ingredients={userIngredients} onDismiss={dismissToast}
-        onOpen={() => { dismissToast(notice.id); if (notice.kind === "expiry_summary") openNotifications(); else { setNotificationReturnView(currentView); setCurrentView("notifications"); void openNotificationTarget(notice); } }} />}</>;
+        onOpen={() => openToast(notice)} />}</>;
 }
 
 function FilterCheckboxList({ options, selected, onToggle, emojiMap, available }) {

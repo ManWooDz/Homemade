@@ -1,10 +1,11 @@
 import PageShell from "../components/PageShell";
 import RecipeNutrition from "../components/RecipeNutrition";
+import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
 import RecipeSheet from "../components/RecipeSheet";
 import RecipeInstructions from "../components/RecipeInstructions";
 import { useLocale } from "../context/LocaleContext";
 import { useState } from "react";
-import { ChevronLeft, Heart, Star, Clock } from "lucide-react";
+import { ChevronLeft, Star, Clock } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 
 import BottomMenu from "../components/bottomMenu";
@@ -18,6 +19,7 @@ export default function RecipeDetail({
   activeTab,
   setActiveTab,
   isFavorite,
+  favoritePending,
   onToggleFavorite,
 }) {
     const { t, locale } = useLocale();
@@ -80,19 +82,9 @@ export default function RecipeDetail({
           >
             <ChevronLeft className="w-6 h-6" />
           </button>
-          <button
-            onClick={() => onToggleFavorite?.(recipe?.id)}
-            disabled={recipe?.id == null}
-            aria-label={
-              isFavorite ? t("เอาออกจากรายการโปรด") : t("เพิ่มในรายการโปรด")
-            }
-            aria-pressed={!!isFavorite}
-            className={
-              isFavorite ? "text-red-500" : "text-gray-400 hover:text-red-500"
-            }
-          >
-            <Heart className={`w-8 h-8 ${isFavorite ? "fill-current" : ""}`} />
-          </button>
+          <RecipeFavoriteButton key={recipe?.id} name={t(recipe?.name)} saved={isFavorite}
+            pending={favoritePending} disabled={recipe?.id == null}
+            onToggle={() => onToggleFavorite?.(recipe.id)} className="relative" />
         </div>
 
         {/* Logo & Top Image Area */}

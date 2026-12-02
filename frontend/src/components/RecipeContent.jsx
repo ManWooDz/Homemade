@@ -2,10 +2,10 @@ import RecipeNutrition from "./RecipeNutrition";
 import RecipeInstructions from "./RecipeInstructions";
 import RecipeTextActions from "./RecipeTextActions";
 import { useLocale } from "../context/LocaleContext";
-import { AlertTriangle, Clock } from "lucide-react";
+import { AlertTriangle, BookmarkCheck, Clock } from "lucide-react";
 import { getTagColor } from "../utils/tagColors";
 
-export default function RecipeContent({ recipe, onDone, compact = false, showStepClips = false }) {
+export default function RecipeContent({ recipe, onDone, compact = false, showStepClips = false, historySaved }) {
     const { t } = useLocale();
     const time = recipe.estimated_total_time;
     const hasTime = time && Object.keys(time).length === 2
@@ -16,6 +16,10 @@ export default function RecipeContent({ recipe, onDone, compact = false, showSte
       <h2 className="recipe-title text-2xl font-bold text-black mb-2 leading-normal">
         {recipe.recipe_name}
       </h2>
+      {historySaved !== undefined && <p role="status" className="mb-3 flex items-center gap-2 text-sm text-gray-700">
+        {historySaved && <BookmarkCheck aria-hidden="true" className="h-4 w-4 shrink-0" />}
+        {t(historySaved ? "บันทึกในประวัติแล้ว" : "สูตรนี้ยังไม่ได้บันทึกในประวัติ")}
+      </p>}
       <div className="flex items-center justify-between mb-3">
         <p className="text-sm text-gray-500">{t("สำหรับ")} {recipe.servings} {t("ที่")}</p>
         <div className="flex items-center gap-1.5">

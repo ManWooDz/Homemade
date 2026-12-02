@@ -5,7 +5,7 @@ for the migration sequence and spec.md for the schema decisions this file
 implements.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
@@ -20,6 +20,7 @@ from sqlalchemy import (
     JSON,
     String,
     Text,
+    Time,
     UniqueConstraint,
     func,
     text,
@@ -101,6 +102,10 @@ class UserIngredient(Base):
     quantity: Mapped[str | None] = mapped_column(String, nullable=True)
     image: Mapped[str | None] = mapped_column(String, nullable=True)
     expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    expiry_time: Mapped[time | None] = mapped_column(
+        Time(), CheckConstraint("expiry_time IS NULL OR expiry_date IS NOT NULL",
+                                name="ck_user_ingredients_expiry_time_date"), nullable=True,
+    )
     # Raw per-100g/100ml nutrition from Open Food Facts when added via
     # barcode scan (shape: {basis, calories, protein_g, carbs_g, fat_g}) —
     # separate from the nutrition engine's own computed/estimated nutrition,

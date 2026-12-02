@@ -46,6 +46,23 @@ const seed = readFileSync(new URL("../../backend/database/seed_postgres.py", imp
 const baseMenus = [...seed.matchAll(/"short_description": ("[^"\r\n]*")[\s\S]*?"ingredients": (\[[^\r\n]*\])[\s\S]*?"instructions": (\[[^\r\n]*\])/g)]
   .map(([, description, ingredients, instructions]) => ({ short_description: JSON.parse(description), ingredients: JSON.parse(ingredients), instructions: JSON.parse(instructions) }));
 
+test("both Cooking routes show history persistence beside the title and keep heart state separate from pending requests", () => {
+  setLocale("th");
+  for (const isCustom of [true, false]) {
+    const renderResult = (id, saved, pending) => renderToStaticMarkup(createElement(Cooking, {
+      isCustom, recipe, generatedRecipe: { ...recipe, _historyId: id },
+      historyItem: id == null ? null : { id, is_favorite: saved }, favoritePending: pending,
+    }));
+    const pending = renderResult(12, false, true);
+    assert.match(pending, /Vegetable Bowl<\/h2><p role="status"[^>]*>.*?บันทึกในประวัติแล้ว<\/p>/s);
+    assert.match(pending, /aria-busy="true" aria-pressed="false"/);
+    assert.match(renderResult(12, true, false), /aria-busy="false" aria-pressed="true"/);
+    const fallback = renderResult(null, false, false);
+    assert.match(fallback, /สูตรนี้ยังไม่ได้บันทึกในประวัติ/);
+    assert.doesNotMatch(fallback, /บันทึกในประวัติแล้ว/);
+  }
+});
+
 test("all nine base menus have Thai descriptions, all 55 ingredient names and every step", () => {
   assert.equal(baseMenus.length, 9);
   assert.equal(new Set(baseMenus.flatMap(menu => menu.ingredients)).size, 55);

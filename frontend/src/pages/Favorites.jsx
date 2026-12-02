@@ -2,7 +2,8 @@ import PageShell from "../components/PageShell";
 import { useLocale } from "../context/LocaleContext";
 import NotificationBell from "../components/NotificationBell";
 import { useState } from "react";
-import { ChevronLeft, Heart, Plus, Sparkles, Star } from "lucide-react";
+import { ChevronLeft, Plus, Sparkles, Star } from "lucide-react";
+import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
 import RecipeSearchBar from "../components/RecipeSearchBar";
 import { matchesRecipeFilters } from "../utils/recipeFilters";
 import { BiSolidFoodMenu } from "react-icons/bi";
@@ -16,6 +17,8 @@ export default function Favorites({
     categories,
     favoriteRecipeIds,
     toggleFavorite,
+    isBaseFavoritePending,
+    isHistoryFavoritePending,
     onBack,
     onSelectRecipe,
     activeTab,
@@ -49,7 +52,7 @@ export default function Favorites({
           )
         : categoryFilteredRecipes;
 
-    const [pendingHistoryIds, setPendingHistoryIds] = useState([]);
+    const [removedName, setRemovedName] = useState("");
 
     const query = searchQuery.trim().toLowerCase();
     const filteredHistory = historyFavorites.filter((item) => matchesRecipeFilters(item, recipeFilters));
@@ -59,14 +62,11 @@ export default function Favorites({
           )
         : filteredHistory;
 
-    const unfavoriteHistory = async (historyId) => {
-        if (pendingHistoryIds.includes(historyId)) return;
-        setPendingHistoryIds((prev) => [...prev, historyId]);
-        try {
-            await onToggleHistoryFavorite?.(historyId);
-        } finally {
-            setPendingHistoryIds((prev) => prev.filter((id) => id !== historyId));
-        }
+    const removeFavorite = async (toggle, id, name) => {
+        setRemovedName("");
+        const success = await toggle?.(id);
+        if (success) setRemovedName(name);
+        return success;
     };
 
     const HISTORY_PLACEHOLDER = "/images/No-image-available.png";
@@ -98,6 +98,7 @@ export default function Favorites({
                             {tab === "base" ? favoriteRecipes.length : myRecipes.length} {t("Items")}</span>
                     </div>
 
+                    <p role="status" className="sr-only">{removedName && t("นำ {name} ออกจากสูตรที่ชอบแล้ว", { name: removedName })}</p>
                     <div className="px-5 mb-4 flex gap-2">
                         {[
                             { key: "base", label: "เมนูพื้นฐาน" },
@@ -164,15 +165,9 @@ export default function Favorites({
                                     className="bg-white border border-gray-100 rounded-3xl p-3 shadow-sm relative group cursor-pointer"
                                     onClick={() => onSelectRecipe(recipe)}
                                 >
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            toggleFavorite(recipe.id);
-                                        }}
-                                        className="absolute top-4 right-4 text-red-500 hover:text-gray-300 z-10"
-                                    >
-                                        <Heart className="w-6 h-6 fill-current" />
-                                    </button>
+                                    <RecipeFavoriteButton name={t(recipe.name)} saved pending={isBaseFavoritePending?.(recipe.id)}
+                                        onToggle={() => removeFavorite(toggleFavorite, recipe.id, t(recipe.name))}
+                                        className="absolute top-2 right-2 z-10" />
                                     <div className="w-full aspect-square bg-gray-100 rounded-full mb-3 overflow-hidden">
                                         <img
                                             src={recipe.image}
@@ -227,17 +222,9 @@ export default function Favorites({
                                         <span className="absolute top-4 left-4 z-10 bg-white/90 text-[#EF5A3A] text-xs font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
                                             <Sparkles className="w-3 h-3" /> AI
                                         </span>
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                unfavoriteHistory(item.id);
-                                            }}
-                                            disabled={pendingHistoryIds.includes(item.id)}
-                                            aria-label={t("เอาออกจากสูตรที่ชอบ")}
-                                            className="absolute top-4 right-4 text-red-500 hover:text-gray-300 z-10 disabled:opacity-40"
-                                        >
-                                            <Heart className="w-6 h-6 fill-current" />
-                                        </button>
+                                        <RecipeFavoriteButton name={item.recipe_name} saved pending={isHistoryFavoritePending?.(item.id)}
+                                            onToggle={() => removeFavorite(onToggleHistoryFavorite, item.id, item.recipe_name)}
+                                            className="absolute top-2 right-2 z-10" />
                                         <div className="w-full aspect-square bg-gray-100 rounded-full mb-3 overflow-hidden">
                                             <img
                                                 src={item.image || HISTORY_PLACEHOLDER}

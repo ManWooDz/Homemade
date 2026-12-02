@@ -81,7 +81,7 @@ class PublicImageUrlTests(unittest.TestCase):
         from fridge_repository import _public_ingredient
         original = "http://localhost:8000/images/ingredients/old.png"
         row = SimpleNamespace(id=1, name="demo", category="Other", image=original,
-                              expiry_date=None, nutrition_data=None, quantity_amount=None, quantity_unit=None)
+                              expiry_date=None, expiry_time=None, nutrition_data=None, quantity_amount=None, quantity_unit=None)
         self.assertEqual(_public_ingredient(row)["image"], "/images/ingredients/old.png")
         self.assertEqual(row.image, original)
 

@@ -444,6 +444,8 @@ QuantityUnit = Literal[
     "ชิ้น", "กรัม", "กก.", "มล.", "ลิตร", "ขวด", "ถุง", "แพ็ค", "ฟอง", "หัว", "ลูก", "ห่อ",
 ]
 BarcodeCode = Annotated[str, Field(strict=True, pattern=r"^[0-9]{8,14}$")]
+ExpiryTime = Annotated[str, Field(strict=True, min_length=5, max_length=5,
+                                  pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 
 
 class UserIngredientCreate(BaseModel):
@@ -451,6 +453,7 @@ class UserIngredientCreate(BaseModel):
     category: str = "Other"
     image: str = "/images/No-image-available.png"
     expiry_date: Optional[date] = None
+    expiry_time: ExpiryTime | None = None
     nutrition_data: Optional[NutritionData] = None
     barcode_code: BarcodeCode | None = None
     # Real, user-entered quantity — distinct from the legacy `quantity`
@@ -462,7 +465,9 @@ class UserIngredientCreate(BaseModel):
     quantity_unit: Optional[QuantityUnit] = None
 
     @model_validator(mode="after")
-    def _quantity_unit_requires_amount(self):
+    def _validate_ingredient_fields(self):
+        if self.expiry_time is not None and self.expiry_date is None:
+            raise ValueError("expiry_time requires expiry_date")
         if self.quantity_unit is not None and self.quantity_amount is None:
             raise ValueError("quantity_unit requires quantity_amount")
         return self
@@ -472,6 +477,7 @@ class UserIngredientUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=200, strict=True)
     category: Literal["Meat & poultry", "Vegetables", "Fruits", "Other"]
     expiry_date: Optional[date]
+    expiry_time: ExpiryTime | None = None
     quantity_amount: Optional[float] = Field(gt=0, le=100000, allow_inf_nan=False, strict=True)
     quantity_unit: Optional[QuantityUnit]
     barcode_code: BarcodeCode | None = None
@@ -485,7 +491,9 @@ class UserIngredientUpdate(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def _quantity_unit_requires_amount(self):
+    def _validate_ingredient_fields(self):
+        if self.expiry_time is not None and self.expiry_date is None:
+            raise ValueError("expiry_time requires expiry_date")
         if self.quantity_unit is not None and self.quantity_amount is None:
             raise ValueError("quantity_unit requires quantity_amount")
         return self
@@ -653,7 +661,7 @@ async def get_user_ingredients(
 ):
     try:
         ingredients = list_user_ingredients(db, current_user.id)
-        return {"status": "success", "data": ingredients}
+        return {"status": "success", "data": ingredients, "supports_expiry_time": True}
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
@@ -679,6 +687,7 @@ async def add_user_ingredient(
             category=ingredient.category,
             image=ingredient.image,
             expiry_date=ingredient.expiry_date,
+            expiry_time=ingredient.expiry_time,
             nutrition_data=display_nutrition,
             barcode_binding=binding,
             quantity_amount=ingredient.quantity_amount,
@@ -712,7 +721,7 @@ async def edit_user_ingredient(
             raise HTTPException(status_code=404, detail="Ingredient not found")
         db.close()
         binding = await _confirm_barcode_product(ingredient.barcode_code)
-    values = ingredient.model_dump(exclude={"barcode_code"}) if isinstance(ingredient, UserIngredientUpdate) else None
+    values = ingredient.model_dump(exclude={"barcode_code"}, exclude_unset=True) if isinstance(ingredient, UserIngredientUpdate) else None
     try:
         updated = update_user_ingredient(
             db, user_id=user_id, ingredient_id=ingredient_id, values=values,

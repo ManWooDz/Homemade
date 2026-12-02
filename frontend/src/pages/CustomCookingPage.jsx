@@ -88,7 +88,7 @@ export default function CustomCookingPage({
                             <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3">
                                 {userIngredients.map((ing) => {
                                     const isSelected = isSelectedFridgeIngredient(selectedIngredients, ing);
-                                    const expiry = expiryBadgeLabel(ing.expiry_date, locale);
+                                    const expiry = expiryBadgeLabel(ing.expiry_date, locale, ing.expiry_time);
                                     return (
                                         <button key={ing.id} type="button" aria-pressed={isSelected}
                                             onClick={() => toggleIngredient(ing)}

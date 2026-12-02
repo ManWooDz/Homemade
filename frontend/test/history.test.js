@@ -33,16 +33,16 @@ function handler(source, name, context) {
 
 for (const currentView of ["home", "user-ingredients", "add-ingredient", "barcode-scan", "ingredient-detail", "favorites", "profile"]) {
     test(`Cooking navigation opens ingredient selection from ${currentView}`, () => {
-        const state = { activeTab: "home", currentView, selectedRecipe: { id: 1 }, openedFromNotification: true };
+        const state = { activeTab: "home", currentView, selectedRecipe: { id: 1 }, notificationDetailReturnView: "notifications" };
         const changeTab = handler(appSource, "handleTabChange", {
             currentView,
-            setOpenedFromNotification: value => { state.openedFromNotification = value; },
+            setNotificationDetailReturnView: value => { state.notificationDetailReturnView = value; },
             setActiveTab: value => { state.activeTab = value; },
             setCurrentView: value => { state.currentView = value; },
             setSelectedRecipe: value => { state.selectedRecipe = value; },
         });
         changeTab("cooking");
-        assert.deepEqual(state, { activeTab: "cooking", currentView: "custom-cooking", selectedRecipe: null, openedFromNotification: false });
+        assert.deepEqual(state, { activeTab: "cooking", currentView: "custom-cooking", selectedRecipe: null, notificationDetailReturnView: null });
     });
 }
 
