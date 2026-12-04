@@ -50,6 +50,50 @@ test("product label evidence shows its basis, converted quantity, and generic fa
 });
 
 for (const locale of ["th", "en"]) {
+    test(`manual label evidence identifies its source, basis and recipe contribution in ${locale}`, () => {
+        setLocale(locale);
+        const html = render({
+            nutrition: macros,
+            computed_nutrition: macros,
+            nutrition_partially_estimated: true,
+            nutrition_ingredient_evidence: [
+                {
+                    ingredient: "powder", product_name: "Powder A", source: "manual_product_label",
+                    label_source: "manual_entry", status: "calculated", reason: "manual_label_unverified",
+                    basis: { kind: "serving", quantity: 30, unit: "g" },
+                    converted_quantity: { amount: 15, unit: "g" },
+                    contribution: { calories: 60, protein_g: 2, carbs_g: 8, fat_g: 0 },
+                    source_ref: "private-reference", revision: "private-revision",
+                },
+                { ingredient: "milk", source: "manual_product_label", status: "calculated",
+                    basis: { kind: "100ml", quantity: 100, unit: "ml" } },
+                { ingredient: "rice", source: "manual_product_label", status: "calculated",
+                    basis: { kind: "100g", quantity: 100, unit: "g" } },
+            ],
+            protein_target_result: { target_g_per_serving: 25, computed_g_per_serving: 2,
+                difference_g_per_serving: -23, status: "estimated" },
+        });
+        const isEnglish = locale === "en";
+        assert.ok(html.includes(isEnglish ? "Label you entered" : "ฉลากที่คุณกรอก"));
+        assert.ok(html.includes("Powder A"));
+        assert.ok(html.includes(isEnglish ? "Label per serving (30 g)" : "ฉลากต่อหนึ่งหน่วยบริโภค (30 กรัม)"));
+        assert.ok(html.includes(isEnglish ? "Label per 100 mL" : "ฉลากต่อ 100 มล."));
+        assert.ok(html.includes(isEnglish ? "Label per 100 g" : "ฉลากต่อ 100 กรัม"));
+        assert.ok(html.includes(isEnglish ? "Recipe quantity 15 g" : "ปริมาณในสูตร 15 กรัม"));
+        const contributionHeading = isEnglish ? "Contribution to the recipe" : "สารอาหารที่วัตถุดิบนี้ให้กับสูตร";
+        const [, contribution] = html.split(contributionHeading + "</p>");
+        assert.ok(contribution);
+        assert.match(contribution, /<dt>.*?<\/dt><dd[^>]*>60 kcal<\/dd>/);
+        assert.match(contribution, isEnglish ? /<dt>Fat<\/dt><dd[^>]*>0 g<\/dd>/ : /<dt>ไขมัน<\/dt><dd[^>]*>0 กรัม<\/dd>/);
+        assert.ok(contribution.includes(isEnglish ? "The data on the label you entered has not been verified"
+            : "ข้อมูลจากฉลากที่คุณกรอกยังไม่ได้รับการตรวจยืนยัน"));
+        assert.ok(html.includes(isEnglish ? "Includes estimates" : "ยังมีค่าประมาณ"));
+        assert.ok(html.includes(isEnglish ? "The calculation details include unverified labels you entered."
+            : "รายละเอียดการคำนวณรวมฉลากที่คุณกรอกซึ่งยังไม่ได้ตรวจยืนยัน"));
+        assert.ok(html.includes(isEnglish ? "Estimated protein: 2 g" : "โปรตีนโดยประมาณ: 2 กรัม"));
+        assert.doesNotMatch(html, /private-reference|private-revision|manual_entry/);
+    });
+
     test(`base-menu time shows an approximate total range and rejects invalid values in ${locale}`, () => {
         setLocale(locale);
         const renderDetail = time => renderToStaticMarkup(createElement(RecipeDetail, { recipe: {
@@ -105,6 +149,23 @@ for (const locale of ["th", "en"]) {
         assert.ok(empty.includes(locale === "en" ? "Quantity basis unavailable" : "ไม่ระบุฐานปริมาณ"));
     });
 }
+
+test("fallback evidence keeps the actual source and explains why a manual label was skipped once", () => {
+    setLocale("en");
+    const html = render({ nutrition: macros, nutrition_partially_estimated: true, nutrition_ingredient_evidence: [
+        { ingredient: "milk", source: "product_label", status: "calculated", manual_label_reason: "manual_label_incomplete" },
+        { ingredient: "sauce", source: "USDA", status: "calculated", reason: "manual_label_unit_mismatch", manual_label_reason: "manual_label_unit_mismatch" },
+        { ingredient: "oil", source: "llm_estimate", status: "estimated", reason: "composition_estimated", manual_label_reason: "manual_label_quantity_unresolved" },
+        { ingredient: "powder", source: "unresolved", status: "incomplete", reason: "product_relink_required", manual_label_reason: "manual_label_reconfirm" },
+    ] });
+    const [, milk, sauce, oil, powder] = html.split("<li ");
+    assert.match(milk, /Product label · Calculated.*The label you entered is missing required nutrient values/);
+    assert.match(sauce, /USDA · Calculated.*The recipe quantity and the label you entered use incompatible units/);
+    assert.equal(sauce.match(/use incompatible units/g)?.length, 1);
+    assert.match(oil, /Uses AI-estimated ingredient nutrition.*The recipe quantity is too ambiguous to use the label you entered/);
+    assert.match(powder, /Scan again to confirm this product/);
+    assert.match(powder, /Confirm the label you entered again in My Fridge/);
+});
 
 test("the actual shared recipe body displays partial status for cooking/history callers", () => {
     setLocale("en");

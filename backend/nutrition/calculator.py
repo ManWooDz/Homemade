@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from barcode_nutrition import product_contribution
+from manual_nutrition import manual_label_contribution
 from nutrition.curated_aliases import ZERO_NUTRITION_CONSTANTS
 from nutrition.evidence import qualify_match
 from nutrition.lookup import MacroValues, match_ingredient, match_ingredient_id
@@ -23,6 +24,14 @@ class NutritionResult:
     partially_estimated_reasons: list[str]
     ingredient_evidence: list[dict] = field(default_factory=list)
     protein_status: Literal["calculated", "estimated", "insufficient_data"] = "insufficient_data"
+
+
+@dataclass(frozen=True)
+class FridgeNutritionContext:
+    barcode: dict | None = None
+    fallback: str | None = None
+    manual_label: dict | None = None
+    item_name: str | None = None
 
 
 def _has_deep_fry(instructions: list[str]) -> bool:
@@ -81,10 +90,24 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
     if not adjusted_ingredients:
         reasons.append("no ingredient evidence: empty ingredient list")
     for raw in adjusted_ingredients:
-        binding, fallback = (fridge_context or {}).get(raw, (None, None))
+        selected = (fridge_context or {}).get(raw)
         item = parse_ingredient_string(raw)
         trace = {"ingredient": item.name, "raw": raw, "source": "unresolved", "status": "incomplete"}
         ingredient_evidence.append(trace)
+        manual_failure = None
+        if selected and selected.manual_label is not None:
+            label, manual_failure = manual_label_contribution(selected.manual_label, item.quantity, item.unit)
+            if label:
+                _accumulate_macros(totals, MacroValues(**label["contribution"]), 1)
+                trace.update(label, product_name=selected.item_name, status="calculated", reason="manual_label_unverified")
+                reasons.append(f"manual_label_unverified: {item.name}")
+                protein_contributors += 1
+                protein_estimated = True
+                continue
+            trace["manual_label_reason"] = manual_failure
+
+        binding = selected.barcode if selected else None
+        fallback = selected.fallback if selected else None
         if binding:
             trace.update(barcode=binding["barcode"], product_name=binding["product_name"])
             if fallback is None:
@@ -94,6 +117,7 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
                     trace.update(label, status="calculated")
                     protein_contributors += 1
                     continue
+        fallback = fallback or manual_failure
         if fallback:
             trace["reason"] = fallback
             reasons.append(f"{fallback}: {item.name}")

@@ -195,7 +195,8 @@ export default function IngredientDetail({
                         className="w-full mt-6 min-h-12 flex items-center justify-center gap-2 rounded-full bg-[#B93E25] text-white font-semibold hover:bg-[#9F351F] transition-colors disabled:opacity-50"
                     ><PenLine className="w-5 h-5" />{t("แก้ไขวัตถุดิบ")}</button>}
 
-                    {!editing && ingredient.nutrition_data && <section className="mt-8" aria-label={t("Nutrition")}>
+                    {!editing && (ingredient.manual_nutrition || ingredient.nutrition_data) && <section className="mt-8 space-y-3" aria-label={t("Nutrition")}>
+                        <NutritionBox nutrition={ingredient.manual_nutrition} manual />
                         <NutritionBox nutrition={ingredient.nutrition_data} />
                     </section>}
 

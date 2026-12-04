@@ -36,6 +36,38 @@ test("a confirmed barcode is sent as a string including its leading zero", () =>
   assert.equal(Object.hasOwn(toUserIngredientCreate({ ...input, barcodeCode: null }), "barcode_code"), false);
 });
 
+test("recipe selection sends the current label revision and refreshes when the binding changes", () => {
+  const item = {
+    id: 11,
+    name: "Milk",
+    barcode_product: { revision: "barcode-revision" },
+    nutrition_binding_revision: "manual-and-barcode-revision",
+  };
+  const selected = ingredientPayload.selectFridgeIngredient([], item);
+  const fromBaseMenu = ingredientPayload.recipeSelection(
+    [{ id: 1, name: "Milk", catalog_ingredient_id: 8 }],
+    [],
+    { 8: item },
+  );
+  const expected = [{ name: "Milk", fridge_ingredient_id: 11, fridge_binding_revision: "manual-and-barcode-revision" }];
+  assert.deepEqual(toPresenceIngredients(selected), expected);
+  assert.deepEqual(toPresenceIngredients(fromBaseMenu), expected);
+  assert.deepEqual(toPresenceIngredients(ingredientPayload.selectFridgeIngredient([], {
+    ...item, barcode_product: null,
+  })), expected);
+  assert.equal(ingredientPayload.isSelectedFridgeIngredient(selected, item), true);
+  assert.equal(ingredientPayload.isSelectedFridgeIngredient(selected, {
+    ...item, nutrition_binding_revision: "changed",
+  }), false);
+  const barcodeOnly = { ...item, nutrition_binding_revision: null };
+  assert.equal(ingredientPayload.isSelectedFridgeIngredient(selected, barcodeOnly), false);
+  const refreshed = ingredientPayload.selectFridgeIngredient(selected, barcodeOnly);
+  assert.deepEqual(toPresenceIngredients(refreshed), [
+    { name: "Milk", fridge_ingredient_id: 11, fridge_binding_revision: "barcode-revision" },
+  ]);
+  assert.equal(ingredientPayload.isSelectedFridgeIngredient(refreshed, barcodeOnly), true);
+});
+
 test("catalog matching requires a reviewed recipe row and prefers the fridge record's explicit link", () => {
   const reviewed = { catalog_ingredient_id: 3, catalog_names: ["ซีอิ๊วขาว", "Soy sauce"] };
   const stocks = [

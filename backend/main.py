@@ -57,14 +57,15 @@ from catalog_repository import (
 )
 from database.db import get_db, SessionLocal
 from database.models import BaseRecipe, BaseRecipeFavorite, BaseRecipeRevision, CatalogIngredient, RefreshToken, User, UserPreference
-from nutrition.calculator import compute_recipe_nutrition
+from nutrition.calculator import FridgeNutritionContext, compute_recipe_nutrition
+from manual_nutrition import ManualNutrition
 from nutrition.llm_fallback import NutritionLLMEstimator
 from email_sender import send_otp_email, validate_email_config
 import otp
 import registration
 from fridge_repository import (
     barcode_binding, delete_user_ingredient, insert_user_ingredient,
-    list_user_ingredients, load_owned_fridge_items, update_user_ingredient,
+    list_user_ingredients, load_owned_fridge_items, manual_label, nutrition_binding_revision, update_user_ingredient,
 )
 from recipe_contracts import ingredient_names, validate_generated_recipe_shape
 from image_urls import public_image_url
@@ -438,6 +439,7 @@ class UserIngredientCreate(BaseModel):
     expiry_date: Optional[date] = None
     expiry_time: ExpiryTime | None = None
     nutrition_data: Optional[NutritionData] = None
+    manual_nutrition: ManualNutrition | None = None
     barcode_code: BarcodeCode | None = None
     catalog_ingredient_id: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)] | None = None
     # Real, user-entered quantity — distinct from the legacy `quantity`
@@ -465,6 +467,9 @@ class UserIngredientUpdate(BaseModel):
     quantity_amount: Optional[float] = Field(gt=0, le=100000, allow_inf_nan=False, strict=True)
     quantity_unit: Optional[QuantityUnit]
     barcode_code: BarcodeCode | None = None
+    manual_nutrition: ManualNutrition | None = None
+    expected_manual_nutrition_revision: Annotated[str, Field(strict=True, pattern=r"^[a-f0-9]{32}$")] | None = None
+    expected_manual_nutrition_identity: Annotated[str, Field(strict=True, pattern=r"^[a-f0-9]{64}$")] | None = None
     catalog_ingredient_id: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)] | None = None
 
     @field_validator("name")
@@ -481,6 +486,10 @@ class UserIngredientUpdate(BaseModel):
             raise ValueError("expiry_time requires expiry_date")
         if self.quantity_unit is not None and self.quantity_amount is None:
             raise ValueError("quantity_unit requires quantity_amount")
+        label_fields = {"manual_nutrition", "expected_manual_nutrition_revision", "expected_manual_nutrition_identity"}
+        supplied = label_fields.intersection(self.model_fields_set)
+        if supplied and (supplied != label_fields or self.expected_manual_nutrition_identity is None):
+            raise ValueError("manual_nutrition requires its expected revision and product identity")
         return self
 
 
@@ -680,6 +689,7 @@ def _save_new_ingredient(db, user_id, ingredient, binding, display_nutrition):
             expiry_time=ingredient.expiry_time,
             nutrition_data=display_nutrition,
             barcode_binding=binding,
+            manual_nutrition=ingredient.manual_nutrition.model_dump() if ingredient.manual_nutrition is not None else None,
             quantity_amount=ingredient.quantity_amount,
             quantity_unit=ingredient.quantity_unit,
             catalog_ingredient_id=ingredient.catalog_ingredient_id,
@@ -717,7 +727,11 @@ async def edit_user_ingredient(
             raise HTTPException(status_code=404, detail="Ingredient not found")
         db.close()
         binding = await _confirm_barcode_product(ingredient.barcode_code)
-    values = ingredient.model_dump(exclude={"barcode_code"}, exclude_unset=True) if isinstance(ingredient, UserIngredientUpdate) else None
+    values = None
+    if isinstance(ingredient, UserIngredientUpdate):
+        values = ingredient.model_dump(exclude={"barcode_code", "manual_nutrition"}, exclude_unset=True)
+        if "manual_nutrition" in ingredient.model_fields_set:
+            values["manual_nutrition"] = ingredient.manual_nutrition.model_dump() if ingredient.manual_nutrition else None
     db.close()
     return await run_in_threadpool(_save_ingredient_edit, db, user_id, ingredient_id, values, binding)
 
@@ -1301,12 +1315,20 @@ def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=Fals
         fallback_names = unique_catalog_names(
             db, [row.name for row in rows.values() if getattr(row, "catalog_ingredient_id", None) is None]
         ) if resolve_aliases else {}
-        owned = {
-            item_id: (row.name.strip(), barcode_binding(row), bool(row.nutrition_data),
-                      catalog_names.get(getattr(row, "catalog_ingredient_id", None),
-                                        fallback_names.get(catalog_key(row.name), row.name.strip())))
-            for item_id, row in rows.items()
-        }
+        owned = {}
+        for item_id, row in rows.items():
+            name = row.name.strip()
+            binding = barcode_binding(row)
+            label = manual_label(row)
+            fallback = None
+            if binding and not binding["active"]:
+                fallback = "product_relink_required"
+            elif binding is None and label is None and row.nutrition_data:
+                fallback = "product_legacy_basis"
+            canonical_name = catalog_names.get(getattr(row, "catalog_ingredient_id", None),
+                                               fallback_names.get(catalog_key(name), name))
+            context = FridgeNutritionContext(barcode=binding, fallback=fallback, manual_label=label, item_name=name)
+            owned[item_id] = (name, canonical_name, nutrition_binding_revision(row), context)
     finally:
         db.close()
     canonical_names = list(names)
@@ -1314,24 +1336,19 @@ def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=Fals
         snapshot = owned.get(item["fridge_ingredient_id"])
         if snapshot is None or snapshot[0] != names[index]:
             return {}, "fridge_selection_stale", names
-        _, binding, _, canonical_name = snapshot
-        if item.get("fridge_binding_revision") != (binding["revision"] if binding else None):
+        _, canonical_name, revision, _ = snapshot
+        if item.get("fridge_binding_revision") != revision:
             return {}, "fridge_selection_stale", names
         canonical_names[index] = canonical_name
     identities = [ingredient_identity(name) for name in canonical_names]
     counts = Counter(identities)
     bindings = {}
     for index, item in selected:
-        _, binding, has_display_nutrition, _ = owned[item["fridge_ingredient_id"]]
         identity = identities[index]
         if counts[identity] != 1:
             return {}, "fridge_selection_conflict", names
-        reason = None
-        if binding and not binding["active"]:
-            reason = "product_relink_required"
-        elif binding is None and has_display_nutrition:
-            reason = "product_legacy_basis"
-        bindings[identity] = (binding, reason)
+        _, _, _, context = owned[item["fridge_ingredient_id"]]
+        bindings[identity] = context
     return bindings, None, canonical_names
 
 

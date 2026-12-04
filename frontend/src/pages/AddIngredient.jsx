@@ -5,11 +5,13 @@ import { ChevronLeft, Search, Upload, Loader2 } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import NutritionBox from "../components/NutritionBox";
+import ManualNutritionFields from "../components/ManualNutritionFields";
 import ExpiryTimeField from "../components/ExpiryTimeField";
 import FridgeCatalogPicker from "../components/FridgeCatalogPicker";
 import AvatarCropper from "../components/AvatarCropper";
 import { profileImageError, profileErrorKey } from "../utils/profileValidation";
 import { toUserIngredientCreate } from "../utils/ingredientPayload";
+import { manualNutritionDraft, parseManualNutrition } from "../utils/manualNutrition";
 import { hasIncompleteExpiryTime, INCOMPLETE_EXPIRY_TIME_MESSAGE, sortByExpiry } from "../utils/expiry";
 import { QUANTITY_UNITS, ENGLISH_QUANTITY_LABELS } from "../utils/quantityUnits";
 import { useAuth } from "../context/AuthContext";
@@ -52,6 +54,8 @@ export default function AddIngredient({
     const [quantityAmount, setQuantityAmount] = useState("");
     const [quantityUnit, setQuantityUnit] = useState("");
     const [saveError, setSaveError] = useState("");
+    const [manualDraft, setManualDraft] = useState(() => manualNutritionDraft(null));
+    const [manualError, setManualError] = useState("");
     const [confirmedName, setConfirmedName] = useState(null);
     const [barcodeLinkFailed, setBarcodeLinkFailed] = useState(false);
     const fileInputRef = useRef(null);
@@ -191,6 +195,11 @@ export default function AddIngredient({
                 return;
             }
         }
+        const manual = parseManualNutrition(manualDraft);
+        if (manual.error) {
+            setManualError(manual.error);
+            return;
+        }
         setIsSaving(true);
         try {
             const response = await apiFetch(
@@ -198,8 +207,8 @@ export default function AddIngredient({
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(
-                        toUserIngredientCreate({
+                    body: JSON.stringify({
+                        ...toUserIngredientCreate({
                             name,
                             category,
                             image: selectedImage,
@@ -211,7 +220,8 @@ export default function AddIngredient({
                             barcodeCode: withoutBarcode ? null : barcodeCode,
                             catalogIngredientId: catalogItem?.id,
                         }),
-                    ),
+                        ...(manual.value ? { manual_nutrition: manual.value } : {}),
+                    }),
                 },
             );
             const result = await response.json();
@@ -460,6 +470,12 @@ export default function AddIngredient({
 
                         {expiryTimeEnabled && expiryDate && <ExpiryTimeField value={expiryTime}
                             onChange={changeExpiryTime} inputClass={inputClass} />}
+
+                        <ManualNutritionFields draft={manualDraft} error={manualError} disabled={isSaving}
+                            onChange={(field, value) => {
+                                setManualDraft(current => ({ ...current, [field]: value }));
+                                setManualError("");
+                            }} />
 
                         {/* Nutrition (read-only, from Open Food Facts scan) */}
                         <NutritionBox nutrition={prefill?.nutrition_data} />

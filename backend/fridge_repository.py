@@ -1,6 +1,9 @@
 from datetime import time
+from hashlib import sha256
+import json
 from uuid import uuid4
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,15 +13,35 @@ from image_urls import public_image_url
 from notification_repository import lock_notification_owner, withdraw_ingredient_notifications
 
 _BARCODE_BINDING_KEY = "_barcode_product"
+_MANUAL_LABEL_KEY = "_manual_label"
 
 
 def barcode_binding(row: UserIngredient):
     return (row.nutrition_data or {}).get(_BARCODE_BINDING_KEY)
 
 
+def manual_label(row: UserIngredient):
+    return (row.nutrition_data or {}).get(_MANUAL_LABEL_KEY)
+
+
+def manual_nutrition_identity(row: UserIngredient):
+    barcode = barcode_binding(row)
+    identity = (row.name, getattr(row, "catalog_ingredient_id", None), barcode["revision"] if barcode else None)
+    return sha256(json.dumps(identity, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def nutrition_binding_revision(row: UserIngredient):
+    barcode = barcode_binding(row)
+    barcode_revision = barcode["revision"] if barcode else None
+    label = manual_label(row)
+    if label is not None:
+        return f"{label['revision']}.{barcode_revision}" if barcode_revision else label["revision"]
+    return barcode_revision
+
+
 def _display_nutrition(row: UserIngredient):
     return {key: value for key, value in (row.nutrition_data or {}).items()
-            if key != _BARCODE_BINDING_KEY} or None
+            if key not in (_BARCODE_BINDING_KEY, _MANUAL_LABEL_KEY)} or None
 
 
 def _with_barcode_binding(nutrition_data, binding, *, active=True):
@@ -26,6 +49,15 @@ def _with_barcode_binding(nutrition_data, binding, *, active=True):
         **(nutrition_data or {}),
         _BARCODE_BINDING_KEY: {**binding, "active": active, "revision": uuid4().hex},
     }
+
+
+def _set_manual_label(nutrition_data, label, *, active=True):
+    data = dict(nutrition_data or {})
+    if label is None:
+        data.pop(_MANUAL_LABEL_KEY, None)
+    else:
+        data[_MANUAL_LABEL_KEY] = {**label, "active": active, "revision": uuid4().hex}
+    return data or None
 
 
 def _public_ingredient(row: UserIngredient):
@@ -41,6 +73,7 @@ def _public_ingredient(row: UserIngredient):
         "quantity_amount": row.quantity_amount,
         "quantity_unit": row.quantity_unit,
         "catalog_ingredient_id": getattr(row, "catalog_ingredient_id", None),
+        "manual_nutrition_identity": manual_nutrition_identity(row),
     }
     if binding := barcode_binding(row):
         result["barcode_product"] = {
@@ -49,6 +82,9 @@ def _public_ingredient(row: UserIngredient):
             "revision": binding["revision"],
             "active": binding["active"],
         }
+    if label := manual_label(row):
+        result["manual_nutrition"] = label
+        result["nutrition_binding_revision"] = nutrition_binding_revision(row)
     return result
 
 
@@ -83,11 +119,16 @@ def insert_user_ingredient(
     expiry_time=None,
     nutrition_data=None,
     barcode_binding=None,
+    manual_nutrition=None,
     quantity_amount=None,
     quantity_unit=None,
     catalog_ingredient_id=None,
 ):
     require_active_catalog_link(catalog_ingredient_id, lock_catalog_entry(db, catalog_ingredient_id))
+    if barcode_binding:
+        nutrition_data = _with_barcode_binding(nutrition_data, barcode_binding)
+    if manual_nutrition is not None:
+        nutrition_data = _set_manual_label(nutrition_data, manual_nutrition)
     row = UserIngredient(
         user_id=user_id,
         name=name,
@@ -96,7 +137,7 @@ def insert_user_ingredient(
         image=image,
         expiry_date=expiry_date,
         expiry_time=time.fromisoformat(expiry_time) if expiry_time is not None else None,
-        nutrition_data=_with_barcode_binding(nutrition_data, barcode_binding) if barcode_binding else nutrition_data,
+        nutrition_data=nutrition_data,
         quantity_amount=quantity_amount,
         quantity_unit=quantity_unit,
         catalog_ingredient_id=catalog_ingredient_id,
@@ -131,18 +172,36 @@ def update_user_ingredient(db: Session, *, user_id: int, ingredient_id: int, val
     row = load_owned_fridge_items(db, user_id, [ingredient_id]).get(ingredient_id)
     if row is None:
         return None
-    if values is not None and "catalog_ingredient_id" in values:
-        if catalog_id != row.catalog_ingredient_id:
-            require_active_catalog_link(catalog_id, catalog_entry)
-            row.catalog_ingredient_id = catalog_id
+    catalog_changed = values is not None and "catalog_ingredient_id" in values and catalog_id != row.catalog_ingredient_id
+    name_changed = values is not None and row.name != values["name"]
+    label_changed = values is not None and "manual_nutrition" in values
+    old_label = manual_label(row)
+    if label_changed:
+        current_revision = old_label["revision"] if old_label else None
+        if (current_revision != values["expected_manual_nutrition_revision"]
+                or manual_nutrition_identity(row) != values["expected_manual_nutrition_identity"]):
+            raise HTTPException(409, detail={"code": "manual_nutrition_changed"})
+    if catalog_changed:
+        require_active_catalog_link(catalog_id, catalog_entry)
+        row.catalog_ingredient_id = catalog_id
     old_binding = barcode_binding(row)
+    barcode_changed = new_binding is not None and (
+        old_binding is None or old_binding["barcode"] != new_binding["barcode"]
+    )
     if new_binding:
         display = barcode_nutrition_data
         if display is None and old_binding and old_binding["barcode"] == new_binding["barcode"]:
             display = _display_nutrition(row)
         row.nutrition_data = _with_barcode_binding(display, new_binding)
-    elif old_binding and values is not None and row.name != values["name"]:
+    elif old_binding and name_changed:
         row.nutrition_data = _with_barcode_binding(_display_nutrition(row), old_binding, active=False)
+    if label_changed:
+        row.nutrition_data = _set_manual_label(row.nutrition_data, values["manual_nutrition"])
+    elif old_label is not None:
+        if name_changed or catalog_changed or barcode_changed:
+            row.nutrition_data = _set_manual_label(row.nutrition_data, old_label, active=False)
+        elif new_binding:
+            row.nutrition_data = {**row.nutrition_data, _MANUAL_LABEL_KEY: old_label}
     if values is not None:
         date_changed = row.expiry_date != values["expiry_date"]
         # Older editors omit the time. Carry it only when they keep the same date.

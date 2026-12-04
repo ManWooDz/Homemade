@@ -85,9 +85,11 @@ docs/data-contracts/*
 !docs/data-contracts/admin-catalog.md
 !docs/data-contracts/recipe-reports.md
 !docs/data-contracts/food-blog.md
+!docs/data-contracts/manual-fridge-nutrition.md
 !docs/superpowers/
 docs/superpowers/*
 !docs/superpowers/plans/
 docs/superpowers/plans/*
 !docs/superpowers/plans/2026-12-03-admin.md
+!docs/superpowers/plans/2026-12-04-manual-fridge-nutrition.md
 start-homemade.ps1

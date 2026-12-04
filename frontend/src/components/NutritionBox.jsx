@@ -1,35 +1,41 @@
 import { useLocale } from "../context/LocaleContext";
-// Read-only display of raw Open Food Facts nutrition data — separate from
-// (never fed into) the app's own nutrition engine, hence the explicit
-// source label. Missing individual macros (real OFF data is often partial)
-// render as "-" rather than hiding the whole box.
-export default function NutritionBox({ nutrition }) {
-    const { t } = useLocale();
+import { manualNutrients, manualNutritionCopy } from "../utils/manualNutrition";
+
+export default function NutritionBox({ nutrition, manual = false }) {
+    const { t, locale } = useLocale();
     if (!nutrition) return null;
 
-    const rows = [
-        ["แคลอรี่", nutrition.calories, "kcal"],
-        ["โปรตีน", nutrition.protein_g, "g"],
-        ["คาร์โบไฮเดรต", nutrition.carbs_g, "g"],
-        ["ไขมัน", nutrition.fat_g, "g"],
+    const copy = manualNutritionCopy[locale];
+    const rows = manual ? manualNutrients.map(key => [copy[key], nutrition[key], ""]) : [
+        [t("แคลอรี่"), nutrition.calories, "kcal"],
+        [t("โปรตีน"), nutrition.protein_g, "g"],
+        [t("คาร์โบไฮเดรต"), nutrition.carbs_g, "g"],
+        [t("ไขมัน"), nutrition.fat_g, "g"],
     ];
+    const basis = nutrition.basis;
+    const basisLabel = manual && (basis.kind === "serving"
+        ? copy.servingBasis(basis.quantity, copy[basis.unit])
+        : copy[basis.kind]);
 
     return (
         <div className="bg-gray-50 border border-gray-200 rounded-2xl p-4">
-            <h3 className="text-sm font-bold text-gray-700 mb-2">{t("โภชนาการต่อ 100 ก./มล. (จาก Open Food Facts)")}</h3>
-            <div className="flex flex-col gap-1">
+            <h3 className="mb-2 text-sm font-bold text-gray-700">{manual ? copy.source : t("โภชนาการต่อ 100 ก./มล. (จาก Open Food Facts)")}</h3>
+            {manual && <p className="mb-2 text-sm font-medium text-gray-700">{basisLabel}</p>}
+            <dl className="flex flex-col gap-1">
                 {rows.map(([label, value, unit]) => (
                     <div
                         key={label}
-                        className="flex justify-between text-sm text-gray-600"
+                        className="flex justify-between gap-3 text-sm text-gray-600"
                     >
-                        <span>{t(label)}</span>
-                        <span className="font-medium text-gray-800">
-                            {value != null ? `${value} ${t(unit)}` : "-"}
-                        </span>
+                        <dt>{label}</dt>
+                        <dd className="shrink-0 text-right font-medium text-gray-800">
+                            {value == null ? (manual ? copy.missing : "-") : (unit ? `${value} ${unit}` : value)}
+                        </dd>
                     </div>
                 ))}
-            </div>
+            </dl>
+            {manual && nutrition.active === false && <p className="mt-2 text-sm text-amber-900">{copy.pending}</p>}
+            {manual && rows.some(([, value]) => value == null) && <p className="mt-2 text-sm text-gray-700">{copy.partial}</p>}
         </div>
     );
 }

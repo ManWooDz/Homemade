@@ -6,7 +6,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from database.models import Base, IngredientNutrition, IngredientNutritionAlias
-from nutrition.calculator import compute_from_quantities, compute_quantities_nutrition, compute_recipe_nutrition
+from nutrition.calculator import (
+    FridgeNutritionContext, compute_from_quantities, compute_quantities_nutrition, compute_recipe_nutrition,
+)
 from nutrition.lookup import MacroValues, NutritionMatch
 from nutrition.curated_aliases import apply_curated_aliases
 from nutrition.seed_usda import USDA_PROXY_NOTES
@@ -41,7 +43,8 @@ class ComputeRecipeNutritionTests(unittest.TestCase):
         label = {"barcode": "8859568700769", "product_name": "Synthetic cucumber fixture", "sets": [{
             "label_source": "packaging", "carbohydrate_kind": "total", "basis": {"quantity": 100, "unit": "g"},
             "macros": {"calories": 20, "protein_g": 1, "carbs_g": 3, "fat_g": 0}}]}
-        selected = compute_recipe_nutrition(self.db, [raw], [], 1, self.no_op_estimator, fridge_context={raw: (label, None)})
+        selected = compute_recipe_nutrition(self.db, [raw], [], 1, self.no_op_estimator,
+                                            fridge_context={raw: FridgeNutritionContext(barcode=label)})
         self.assertEqual(selected.nutrition["calories"], 20)
         self.assertEqual(selected.ingredient_evidence[0]["source"], "product_label")
         self.no_op_estimator.estimate.assert_not_called()
@@ -64,7 +67,8 @@ class ComputeRecipeNutritionTests(unittest.TestCase):
         label = {"barcode": "8859568700769", "product_name": "Synthetic parser fixture", "sets": [{
             "label_source": "packaging", "carbohydrate_kind": "total", "basis": {"quantity": 100, "unit": "g"},
             "macros": {"calories": 200, "protein_g": 20, "carbs_g": 24, "fat_g": 4}}]}
-        selected = compute_recipe_nutrition(self.db, [raw], [], 1, self.no_op_estimator, fridge_context={raw: (label, None)})
+        selected = compute_recipe_nutrition(self.db, [raw], [], 1, self.no_op_estimator,
+                                            fridge_context={raw: FridgeNutritionContext(barcode=label)})
         self.assertEqual(selected.nutrition["calories"], 120)
         self.assertEqual(selected.nutrition["protein_g"], 12)
         self.assertEqual(selected.protein_status, "calculated")
@@ -91,7 +95,8 @@ class ComputeRecipeNutritionTests(unittest.TestCase):
         label = {"barcode": "8859568700769", "product_name": "Synthetic fixture", "sets": [{
             "label_source": "packaging", "carbohydrate_kind": "total", "basis": {"quantity": 100, "unit": "g"},
             "macros": {"calories": 60, "protein_g": 3, "carbs_g": 6, "fat_g": 2}}]}
-        selected = compute_recipe_nutrition(self.db, [raw], [], 1, self.no_op_estimator, fridge_context={raw: (label, None)})
+        selected = compute_recipe_nutrition(self.db, [raw], [], 1, self.no_op_estimator,
+                                            fridge_context={raw: FridgeNutritionContext(barcode=label)})
         self.assertEqual(selected.nutrition["calories"], 60)
         self.assertEqual(selected.protein_status, "calculated")
         self.assertEqual(selected.ingredient_evidence[0]["source"], "product_label")
@@ -175,7 +180,7 @@ class ComputeRecipeNutritionTests(unittest.TestCase):
         for raw in ("นมจืด 200 mL", "นมจืด 0.2 L", "นมจืด 2 dL", "นมจืด 20 cL"):
             with self.subTest(raw=raw):
                 result = compute_recipe_nutrition(self.db, [raw], [], 2, self.no_op_estimator,
-                                                  fridge_context={raw: (label, None)})
+                                                  fridge_context={raw: FridgeNutritionContext(barcode=label)})
                 self.assertEqual(result.nutrition["calories"], 60)
                 self.assertFalse(result.partially_estimated)
                 evidence, = result.ingredient_evidence
@@ -188,7 +193,7 @@ class ComputeRecipeNutritionTests(unittest.TestCase):
         label = {"barcode": "8859568700769", "product_name": "Fixture product", "sets": []}
         self.no_op_estimator.estimate.return_value = [MacroValues(40, None, None, 0)]
         result = compute_recipe_nutrition(self.db, [raw], [], 1, self.no_op_estimator,
-                                          fridge_context={raw: (label, None)})
+                                          fridge_context={raw: FridgeNutritionContext(barcode=label)})
         self.assertEqual(result.nutrition, {"basis": "per_serving", "calories": 20, "protein_g": None,
                                             "carbs_g": None, "fat_g": 0})
         self.assertTrue(result.partially_estimated)

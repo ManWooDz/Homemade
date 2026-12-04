@@ -24,7 +24,8 @@ const CATALOG_REASONS = {
     macro_incomplete: "ข้อมูลสารอาหารหลักของ {name} ยังไม่ครบ",
 };
 const INGREDIENT_SOURCES = {
-    product_label: "ฉลากสินค้า", llm_estimate: "ค่าประมาณจาก AI", unresolved: "ยังหาแหล่งข้อมูลไม่ได้",
+    product_label: "ฉลากสินค้า", manual_product_label: "ฉลากที่คุณกรอก",
+    llm_estimate: "ค่าประมาณจาก AI", unresolved: "ยังหาแหล่งข้อมูลไม่ได้",
     hardcoded_zero: "ค่าคงที่โดยประมาณ", INMU: "INMU", USDA: "USDA",
 };
 const INGREDIENT_STATUSES = { calculated: "คำนวณแล้ว", estimated: "ยังมีค่าประมาณ", incomplete: "ข้อมูลไม่ครบ" };
@@ -44,6 +45,11 @@ const INGREDIENT_REASONS = {
     product_label_conflict: "ข้อมูลฉลากของสินค้านี้ขัดกัน",
     product_legacy_basis: "ข้อมูลบาร์โค้ดเดิมไม่ได้ระบุฐานปริมาณชัดเจน",
     product_relink_required: "ต้องสแกนยืนยันสินค้านี้อีกครั้ง",
+    manual_label_incomplete: "สารอาหารบนฉลากที่คุณกรอกยังไม่ครบ",
+    manual_label_unit_mismatch: "หน่วยปริมาณในสูตรเทียบกับหน่วยของฉลากที่คุณกรอกไม่ได้",
+    manual_label_quantity_unresolved: "ปริมาณในสูตรไม่ชัดเจนพอที่จะใช้ฉลากที่คุณกรอก",
+    manual_label_reconfirm: "ยืนยันฉลากที่คุณกรอกอีกครั้งใน My Fridge",
+    manual_label_unverified: "ข้อมูลจากฉลากที่คุณกรอกยังไม่ได้รับการตรวจยืนยัน",
 };
 const quantityLabel = (unit, locale) => unit === "ml" ? (locale === "en" ? "mL" : "มล.") : (locale === "en" ? "g" : "กรัม");
 
@@ -53,9 +59,6 @@ export default function RecipeNutrition({ recipe, compact = false }) {
     const computed = recipe.computed_nutrition;
     const estimate = recipe.llm_estimated_nutrition;
     const target = recipe.protein_target_result;
-    const targetRows = [["protein_g", "โปรตีน"], ["carbs_g", "คาร์โบไฮเดรต"], ["fat_g", "ไขมัน"]]
-        .map(([key, label]) => [key, label, recipe.macro_target_results?.[key] ?? (key === "protein_g" ? target : null)])
-        .filter(([, , result]) => hasValue(result?.target_g_per_serving));
     const ingredientEvidence = Array.isArray(recipe.nutrition_ingredient_evidence)
         ? recipe.nutrition_ingredient_evidence.filter((item) => item && typeof item === "object") : [];
     const baseCalculation = recipe.nutrition_origin === "base_calculation";
@@ -70,6 +73,9 @@ export default function RecipeNutrition({ recipe, compact = false }) {
     });
     const unavailable = baseCalculation && !computed;
     const partial = recipe.nutrition_partially_estimated === true;
+    const partialExplanation = ingredientEvidence.some(({ source }) => source === "manual_product_label")
+        ? "ตัวเลขหลักเป็นค่าประมาณของ AI รายละเอียดการคำนวณรวมฉลากที่คุณกรอกซึ่งยังไม่ได้ตรวจยืนยัน"
+        : "ตัวเลขหลักเป็นค่าประมาณของ AI ผลคำนวณยังไม่ผ่านเงื่อนไขข้อมูลครบถ้วน";
     const calculated = recipe.nutrition_partially_estimated === false && computed && MACROS.every(([key]) => hasValue(computed[key]));
     const hasProductLabel = ingredientEvidence.some(({ source }) => source === "product_label");
     const hasOtherSource = ingredientEvidence.some(({ source }) => source !== "product_label");
@@ -109,7 +115,7 @@ export default function RecipeNutrition({ recipe, compact = false }) {
                     : calculated
                     ? "ใช้ผลคำนวณจากวัตถุดิบและปริมาณในสูตร ค่าจริงอาจต่างตามวิธีปรุง"
                     : partial
-                        ? "ตัวเลขหลักเป็นค่าประมาณของ AI ผลคำนวณยังไม่ผ่านเงื่อนไขข้อมูลครบถ้วน"
+                        ? partialExplanation
                         : "รายการนี้ไม่มีสถานะยืนยันแหล่งคำนวณ จึงยังยืนยันความครบถ้วนไม่ได้")}</p>
                 {!compact && <p className="mt-2 font-medium">{basis(nutrition)}</p>}
                 {baseCalculation && namedReasons.filter(({ code }) => code === "quantity_to_taste").map(({ code, reason, name }) => (
@@ -155,22 +161,39 @@ export default function RecipeNutrition({ recipe, compact = false }) {
                     </> : ingredientEvidence.length ? <div>
                         <h4 className="font-semibold text-gray-900">{t("แหล่งข้อมูลรายวัตถุดิบ")}</h4>
                         <ul className="divide-y divide-gray-200">
-                            {ingredientEvidence.map((item, index) => <li key={index} className="py-2 wrap-anywhere">
-                                <p className="font-medium text-gray-900">{item.raw || item.ingredient}</p>
-                                <p>{t(Object.hasOwn(INGREDIENT_SOURCES, item.source) ? INGREDIENT_SOURCES[item.source] : "แหล่งข้อมูลทั่วไป")}
-                                    {Object.hasOwn(INGREDIENT_STATUSES, item.status) && ` · ${t(INGREDIENT_STATUSES[item.status])}`}</p>
-                                {typeof item.source_ref === "string" && <p>{item.source_ref}</p>}
-                                {item.product_name && <p>{item.product_name}</p>}
-                                {item.source === "product_label" && <>
-                                    {item.label_source === "manufacturer" && <p>{t("ข้อมูลจากผู้ผลิต")}</p>}
-                                    {hasValue(item.basis?.quantity) && <p>{t("ฉลากต่อ {quantity}", { quantity: `${item.basis.quantity} ${quantityLabel(item.basis.unit, locale)}` })}</p>}
-                                    {hasValue(item.converted_quantity?.amount) && <p>{t("ปริมาณในสูตร {quantity}", { quantity: `${item.converted_quantity.amount} ${quantityLabel(item.converted_quantity.unit, locale)}` })}</p>}
-                                    {item.method === "reviewed_product_conversion" && <p>{t("แปลงหน่วยตามหลักฐานของสินค้า")}</p>}
-                                    {typeof item.conversion_evidence?.source_url === "string" && item.conversion_evidence.source_url.startsWith("https://") &&
-                                        <a href={item.conversion_evidence.source_url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{t("แหล่งอ้างอิงการแปลงหน่วย")}</a>}
-                                </>}
-                                {Object.hasOwn(INGREDIENT_REASONS, item.reason) && <p>{t(INGREDIENT_REASONS[item.reason])}</p>}
-                            </li>)}
+                            {ingredientEvidence.map((item, index) => {
+                                const manualLabel = item.source === "manual_product_label";
+                                const productLabel = item.source === "product_label";
+                                const labelBasis = manualLabel && item.basis?.kind === "serving"
+                                    ? "ฉลากต่อหนึ่งหน่วยบริโภค ({quantity})" : "ฉลากต่อ {quantity}";
+                                return <li key={index} className="py-2 wrap-anywhere">
+                                    <p className="font-medium text-gray-900">{item.raw || item.ingredient}</p>
+                                    <p>{t(Object.hasOwn(INGREDIENT_SOURCES, item.source) ? INGREDIENT_SOURCES[item.source] : "แหล่งข้อมูลทั่วไป")}
+                                        {Object.hasOwn(INGREDIENT_STATUSES, item.status) && ` · ${t(INGREDIENT_STATUSES[item.status])}`}</p>
+                                    {!manualLabel && typeof item.source_ref === "string" && <p>{item.source_ref}</p>}
+                                    {item.product_name && <p>{item.product_name}</p>}
+                                    {productLabel && item.label_source === "manufacturer" && <p>{t("ข้อมูลจากผู้ผลิต")}</p>}
+                                    {(manualLabel || productLabel) && <>
+                                        {hasValue(item.basis?.quantity) && <p>{t(labelBasis, { quantity: `${item.basis.quantity} ${quantityLabel(item.basis.unit, locale)}` })}</p>}
+                                        {hasValue(item.converted_quantity?.amount) && <p>{t("ปริมาณในสูตร {quantity}", { quantity: `${item.converted_quantity.amount} ${quantityLabel(item.converted_quantity.unit, locale)}` })}</p>}
+                                    </>}
+                                    {productLabel && <>
+                                        {item.method === "reviewed_product_conversion" && <p>{t("แปลงหน่วยตามหลักฐานของสินค้า")}</p>}
+                                        {typeof item.conversion_evidence?.source_url === "string" && item.conversion_evidence.source_url.startsWith("https://") &&
+                                            <a href={item.conversion_evidence.source_url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{t("แหล่งอ้างอิงการแปลงหน่วย")}</a>}
+                                    </>}
+                                    {manualLabel && MACROS.some(([key]) => hasValue(item.contribution?.[key])) && <>
+                                        <p className="mt-2 font-medium">{t("สารอาหารที่วัตถุดิบนี้ให้กับสูตร")}</p>
+                                        <dl className="space-y-1">{MACROS.map(([key, label, unit]) =>
+                                            <div key={key} className="flex justify-between gap-3">
+                                                <dt>{t(label)}</dt><dd className="tabular-nums">{format(item.contribution[key], unit)}</dd>
+                                            </div>
+                                        )}</dl>
+                                    </>}
+                                    {[...new Set([item.reason, item.manual_label_reason])].filter(reason => Object.hasOwn(INGREDIENT_REASONS, reason))
+                                        .map(reason => <p key={reason}>{t(INGREDIENT_REASONS[reason])}</p>)}
+                                </li>;
+                            })}
                         </ul>
                     </div> : <p>{t("ระบบไม่ได้บันทึกเหตุผลหรือแหล่งข้อมูลรายวัตถุดิบไว้ในรายการนี้")}</p>}
                 </div>

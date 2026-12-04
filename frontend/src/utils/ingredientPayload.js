@@ -19,12 +19,16 @@ export function selectFridgeIngredient(items, item) {
   return [...items.slice(0, index), selected, ...items.slice(index + 1).filter((candidate) => !replaces(candidate))];
 }
 
+function fridgeBindingRevision(item) {
+  return item.nutrition_binding_revision ?? item.barcode_product?.revision ?? null;
+}
+
 function asFridgeIngredient(item, slot) {
   return {
     ...item,
     id: `fridge-${item.id}`,
     fridge_ingredient_id: item.id,
-    fridge_binding_revision: item.barcode_product?.revision ?? null,
+    fridge_binding_revision: fridgeBindingRevision(item),
     catalog_ingredient_id: slot?.catalog_ingredient_id ?? item.catalog_ingredient_id,
   };
 }
@@ -58,7 +62,7 @@ export function recipeSelection(rows, unchecked, products) {
 
 export function isSelectedFridgeIngredient(items, item) {
   return items.some((selected) => selected.fridge_ingredient_id === item.id
-    && selected.name === item.name && selected.fridge_binding_revision === (item.barcode_product?.revision ?? null));
+    && selected.name === item.name && selected.fridge_binding_revision === fridgeBindingRevision(item));
 }
 
 export function barcodeProductDescription(product) {
