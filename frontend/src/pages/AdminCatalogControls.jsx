@@ -1,20 +1,6 @@
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { AdminSearchInput, AdminStatus } from "./AdminLayout";
 import { button, field, errorText, useAdminResource } from "./adminCatalogApi";
-
-export function AdminNavigation({ copy }) {
-    return <nav aria-label={copy("เมนูจัดการระบบ", "Administration")}
-        className="flex flex-wrap gap-x-2 gap-y-1 border-b border-gray-200 pb-3">
-        {[["/admin", "บัญชีผู้ใช้", "User accounts"], ["/admin/ingredients", "วัตถุดิบกลาง", "Ingredients"],
-            ["/admin/base-recipes", "เมนูต้นแบบ", "Base menus"],
-            ["/admin/recipe-reports", "รายงานปัญหาสูตร", "Recipe reports"],
-            ["/admin/food-blog", "บทความอาหาร", "Food blog"]].map(([to, th, en]) => (
-            <NavLink end key={to} to={to} className={({ isActive }) => `inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-semibold ${
-                isActive ? "bg-[#FDECE5] text-[#9F351F]" : "text-gray-700 hover:bg-white"
-            }`}>{copy(th, en)}</NavLink>
-        ))}
-    </nav>;
-}
 
 export function CatalogStatus({ status, copy }) {
     const labels = {
@@ -23,9 +9,9 @@ export function CatalogStatus({ status, copy }) {
         published: ["เผยแพร่แล้ว", "Published"], disabled: ["ปิดใช้งานแล้ว", "Disabled"],
         verified: ["ยืนยันแล้ว", "Verified"], review: ["รอตรวจ", "Needs review"],
     };
-    const color = ["active", "published", "verified"].includes(status) ? "bg-green-50 text-green-800"
-        : ["pending_retirement", "review"].includes(status) ? "bg-amber-50 text-amber-900" : "bg-gray-100 text-gray-700";
-    return <span className={`inline-flex max-w-full rounded-full px-3 py-1 text-xs font-semibold ${color}`}>{copy(...(labels[status] ?? [status, status]))}</span>;
+    const tone = ["active", "published", "verified"].includes(status) ? "success"
+        : ["pending_retirement", "review"].includes(status) ? "warning" : "neutral";
+    return <AdminStatus tone={tone}>{copy(...(labels[status] ?? [status, status]))}</AdminStatus>;
 }
 
 export function Field({ label, children }) {
@@ -46,12 +32,16 @@ export function ResourceFeedback({ resource, copy }) {
 
 export function SearchForm({ label, copy, onSearch }) {
     const [query, setQuery] = useState("");
-    return <div className="space-y-1.5">
-        <Field label={label}>
-            <input type="search" maxLength={200} className={field} value={query} onChange={event => setQuery(event.target.value)}
-                onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); onSearch(query.trim()); } }} />
-        </Field>
-        <button type="button" className={button} onClick={() => onSearch(query.trim())}>{copy("ค้นหา", "Search")}</button>
+    return <div className="admin-search-form">
+        <div className="admin-search-actions">
+            <div className="min-w-0 flex-1">
+                <Field label={label}>
+                    <AdminSearchInput maxLength={200} className={field} value={query} onChange={event => setQuery(event.target.value)}
+                        onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); onSearch(query.trim()); } }} />
+                </Field>
+            </div>
+            <button type="button" className={button} onClick={() => onSearch(query.trim())}>{copy("ค้นหา", "Search")}</button>
+        </div>
     </div>;
 }
 

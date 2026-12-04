@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLocale } from "../context/LocaleContext";
-import { AdminNavigation, Field, ResourceFeedback } from "./AdminCatalogControls";
+import { Field, ResourceFeedback } from "./AdminCatalogControls";
+import AdminLayout, { AdminEmpty, AdminRow, AdminStatus } from "./AdminLayout";
 import { button, card, field, primary, useAdminMutation, useAdminResource } from "./adminCatalogApi";
 
 const reportPath = "/recipe-reports";
@@ -38,11 +39,8 @@ function label(options, value, copy) {
 }
 
 function ReportStatus({ value, copy }) {
-    const color = value === "received" ? "bg-orange-50 text-[#9F351F]"
-        : value === "reviewing" ? "bg-amber-50 text-amber-900" : "bg-gray-100 text-gray-700";
-    return <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${color}`}>
-        {label(statuses, value, copy)}
-    </span>;
+    const tone = value === "received" ? "accent" : value === "reviewing" ? "warning" : "neutral";
+    return <AdminStatus tone={tone}>{label(statuses, value, copy)}</AdminStatus>;
 }
 
 function ReportTime({ value, locale }) {
@@ -64,15 +62,15 @@ function ReportQueue({ copy, locale, source, status, cursor, onSource, onStatus,
     const items = resource.data?.items ?? [];
 
     return <section className="space-y-4" aria-label={copy("คิวรายงาน", "Report queue")}>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="admin-panel grid gap-3 sm:grid-cols-2">
             <Field label={copy("สถานะรายงาน", "Report status")}>
-                <select className={field} value={status} onChange={event => onStatus(event.target.value)}>
+                <select className={field} aria-label={copy("สถานะรายงาน", "Report status")} value={status} onChange={event => onStatus(event.target.value)}>
                     <option value="">{copy("ทุกสถานะ", "All statuses")}</option>
                     {Object.entries(statuses).map(([value, names]) => <option key={value} value={value}>{copy(...names)}</option>)}
                 </select>
             </Field>
             <Field label={copy("ประเภทสูตร", "Recipe source")}>
-                <select className={field} value={source} onChange={event => onSource(event.target.value)}>
+                <select className={field} aria-label={copy("ประเภทสูตร", "Recipe source")} value={source} onChange={event => onSource(event.target.value)}>
                     <option value="">{copy("ทุกประเภทสูตร", "All recipe types")}</option>
                     {Object.entries(sources).map(([value, names]) => <option key={value} value={value}>{copy(...names)}</option>)}
                 </select>
@@ -80,22 +78,16 @@ function ReportQueue({ copy, locale, source, status, cursor, onSource, onStatus,
         </div>
         <ResourceFeedback resource={resource} copy={copy} />
         {!resource.pending && !resource.error && items.length === 0 && (
-            <p className={`${card} text-sm text-gray-700`}>{copy("ยังไม่มีรายงานในมุมมองนี้", "No reports in this view.")}</p>
+            <AdminEmpty>{copy("ยังไม่มีรายงานในมุมมองนี้", "No reports in this view.")}</AdminEmpty>
         )}
-        {items.length > 0 && <ul className="divide-y divide-gray-200 rounded-2xl border border-gray-200 bg-white">
-            {items.map(report => <li key={report.id}>
-                <button type="button" className="flex min-h-11 w-full flex-wrap items-start justify-between gap-2 px-4 py-3 text-left hover:bg-gray-50"
-                    onClick={() => onSelect(report.id)}>
-                    <span className="min-w-0 space-y-1">
-                        <span className="block font-semibold wrap-anywhere">{report.recipe_name}</span>
-                        <span className="block text-sm text-gray-700">
-                            {[label(sources, report.source, copy), label(categories, report.category, copy)].filter(Boolean).join(" · ")}
-                        </span>
-                        <ReportTime value={report.created_at} locale={locale} />
-                    </span>
-                    <ReportStatus value={report.status} copy={copy} />
-                </button>
-            </li>)}
+        {items.length > 0 && <ul className="admin-list">
+            {items.map(report => <AdminRow key={report.id} title={report.recipe_name} onClick={() => onSelect(report.id)}
+                aside={<ReportStatus value={report.status} copy={copy} />}>
+                <span className="admin-row-meta">
+                    {[label(sources, report.source, copy), label(categories, report.category, copy)].filter(Boolean).join(" · ")}
+                </span>
+                <ReportTime value={report.created_at} locale={locale} />
+            </AdminRow>)}
         </ul>}
         {(cursor || resource.data?.next_before_id != null) && <div className="flex flex-wrap gap-2">
             {cursor && <button type="button" className={button} onClick={onPrevious}>
@@ -308,20 +300,13 @@ export default function AdminRecipeReports() {
 
     const id = search.get("report");
     const selectedId = id && /^\d+$/.test(id) ? id : null;
-    return <main className="min-h-dvh bg-gray-50 text-gray-900">
-        <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-8">
-            <Link to="/home" className="inline-flex min-h-11 items-center font-medium text-[#9F351F] underline underline-offset-4">
-                {copy("กลับหน้า Home", "Back to Home")}
-            </Link>
-            <AdminNavigation copy={copy} />
-            <h1 className="text-2xl font-bold">{copy("รายงานปัญหาสูตร", "Recipe reports")}</h1>
-            {selectedId ? <ReportDetail key={selectedId} id={selectedId} copy={copy} locale={locale} goBack={() => setSearch({})} />
-                : <ReportQueue copy={copy} locale={locale} source={source} status={status} cursor={cursors.at(-1)}
-                    onSource={value => { setSource(value); setCursors([]); }}
-                    onStatus={value => { setStatus(value); setCursors([]); }}
-                    onSelect={report => setSearch({ report })}
-                    onNext={cursor => setCursors(current => [...current, cursor])}
-                    onPrevious={() => setCursors(current => current.slice(0, -1))} />}
-        </div>
-    </main>;
+    return <AdminLayout copy={copy} title={copy("รายงานปัญหาสูตร", "Recipe reports")}>
+        {selectedId ? <ReportDetail key={selectedId} id={selectedId} copy={copy} locale={locale} goBack={() => setSearch({})} />
+            : <ReportQueue copy={copy} locale={locale} source={source} status={status} cursor={cursors.at(-1)}
+                onSource={value => { setSource(value); setCursors([]); }}
+                onStatus={value => { setStatus(value); setCursors([]); }}
+                onSelect={report => setSearch({ report })}
+                onNext={cursor => setCursors(current => [...current, cursor])}
+                onPrevious={() => setCursors(current => current.slice(0, -1))} />}
+    </AdminLayout>;
 }

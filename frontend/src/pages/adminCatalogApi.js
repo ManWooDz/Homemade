@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 
-export const button = "inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50";
-export const primary = "inline-flex min-h-11 items-center justify-center rounded-xl bg-[#B93E25] px-4 py-2 text-sm font-semibold text-white hover:bg-[#9F351F] disabled:opacity-50";
-export const field = "w-full min-h-11 rounded-xl border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-[#B93E25] focus:outline-none focus:ring-1 focus:ring-[#B93E25] disabled:bg-gray-100";
-export const card = "min-w-0 space-y-4 rounded-2xl border border-gray-200 bg-white p-4 sm:p-6";
+export const button = "admin-button";
+export const primary = "admin-button admin-button--primary";
+export const field = "admin-field";
+export const card = "admin-panel space-y-4";
 
 export async function requestAdmin(apiFetch, path, { method, body, signal } = {}) {
     const response = await apiFetch(`/api/admin${path}`, {

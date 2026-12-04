@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLocale } from "../context/LocaleContext";
-import { AdminNavigation, Field, ResourceFeedback } from "./AdminCatalogControls";
+import { Field, ResourceFeedback } from "./AdminCatalogControls";
+import AdminLayout, { AdminEmpty, AdminRow, AdminSearchInput, AdminStatus } from "./AdminLayout";
 import { button, card, field, primary, useAdminMutation, useAdminResource } from "./adminCatalogApi";
 
 const blogPath = "/food-blog";
@@ -19,9 +21,7 @@ const quiet = "text-sm text-gray-600";
 const link = "inline-flex min-h-11 items-center font-semibold text-[#9F351F] underline underline-offset-4";
 
 function Status({ value, copy }) {
-    return <span className={`inline-flex shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
-        value === "published" ? "bg-green-50 text-green-800" : "bg-gray-100 text-gray-700"
-    }`}>{copy(...statuses[value])}</span>;
+    return <AdminStatus tone={value === "published" ? "success" : "neutral"}>{copy(...statuses[value])}</AdminStatus>;
 }
 
 function ErrorMessage({ error, copy }) {
@@ -38,12 +38,12 @@ function ErrorMessage({ error, copy }) {
     </p>;
 }
 
-function SearchArticles({ copy, children, onSearch }) {
+function SearchArticles({ copy, children, onSearch, panel = false }) {
     const [query, setQuery] = useState("");
-    return <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); onSearch(query.trim()); }}>
-        <div className="min-w-48 grow">
+    return <form className={`admin-toolbar ${panel ? "admin-panel" : ""}`} onSubmit={event => { event.preventDefault(); onSearch(query.trim()); }}>
+        <div className="min-w-0 flex-[1_1_11rem]">
             <Field label={copy("ค้นหาบทความ", "Search articles")}>
-                <input className={field} type="search" maxLength={160} value={query} onChange={event => setQuery(event.target.value)} />
+                <AdminSearchInput className={field} maxLength={160} value={query} onChange={event => setQuery(event.target.value)} />
             </Field>
         </div>
         {children}
@@ -88,21 +88,21 @@ function Articles({ copy, onOpen }) {
         if (article) onOpen(article.id);
     }
 
-    return <>
-        <form className={`${card} flex flex-wrap items-end gap-3 space-y-0`} onSubmit={create}>
-            <div className="min-w-48 grow">
+    return <div className={layout}>
+        <form className="admin-panel admin-toolbar" onSubmit={create}>
+            <div className="min-w-0 flex-[1_1_14rem]">
                 <Field label={copy("ชื่อบทความใหม่", "New article title")}>
                     <input className={field} value={title} required maxLength={160} disabled={mutation.busy}
                         onChange={event => setTitle(event.target.value)} />
                 </Field>
             </div>
             <button className={primary} type="submit" disabled={mutation.busy || !title.trim()}>
-                {copy("สร้างฉบับร่าง", "Create draft")}
+                <Plus size={17} aria-hidden="true" />{copy("สร้างฉบับร่าง", "Create draft")}
             </button>
             {mutation.error && <div className="basis-full"><ErrorMessage error={mutation.error} copy={copy} /></div>}
         </form>
-        <section className={card} aria-label={copy("รายการบทความ", "Article list")}>
-            <SearchArticles copy={copy} onSearch={value => { setQuery(value); setCursors([]); }}>
+        <section className={layout} aria-label={copy("รายการบทความ", "Article list")}>
+            <SearchArticles copy={copy} panel onSearch={value => { setQuery(value); setCursors([]); }}>
                 <Field label={copy("สถานะ", "Status")}>
                     <select className={field} aria-label={copy("สถานะ", "Status")} value={status}
                         onChange={event => { setStatus(event.target.value); setCursors([]); }}>
@@ -112,24 +112,19 @@ function Articles({ copy, onOpen }) {
                 </Field>
             </SearchArticles>
             <ResourceFeedback resource={resource} copy={copy} />
-            {!resource.pending && !resource.error && !items.length && <p className={quiet}>{copy("ไม่พบบทความ", "No articles found.")}</p>}
-            {items.length > 0 && <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200">
-                {items.map(item => <li key={item.id}>
-                    <Link to={`?article=${item.id}`} className="flex min-h-11 flex-wrap items-start justify-between gap-2 px-4 py-3 hover:bg-gray-50">
-                        <span className="min-w-0 space-y-1">
-                            <span className="block font-semibold wrap-anywhere">{item.title}</span>
-                            {item.category && <span className={`block ${quiet} wrap-anywhere`}>{item.category.name}</span>}
-                            {item.draft_title && item.draft_title !== item.title && <span className={`block ${quiet} wrap-anywhere`}>
-                                {copy("ชื่อในร่าง", "Draft title")} · {item.draft_title}
-                            </span>}
-                        </span>
-                        <Status value={item.status} copy={copy} />
-                    </Link>
-                </li>)}
+            {!resource.pending && !resource.error && !items.length && <AdminEmpty>{copy("ไม่พบบทความ", "No articles found.")}</AdminEmpty>}
+            {items.length > 0 && <ul className="admin-list">
+                {items.map(item => <AdminRow key={item.id} title={item.title} to={`?article=${item.id}`}
+                    aside={<Status value={item.status} copy={copy} />}>
+                    {item.category && <span className="admin-row-meta">{item.category.name}</span>}
+                    {item.draft_title && item.draft_title !== item.title && <span className="admin-row-meta">
+                        {copy("ชื่อในร่าง", "Draft title")} · {item.draft_title}
+                    </span>}
+                </AdminRow>)}
             </ul>}
             <ArticlePages copy={copy} cursors={cursors} setCursors={setCursors} resource={resource} />
         </section>
-    </>;
+    </div>;
 }
 
 function Categories({ copy }) {
@@ -446,11 +441,11 @@ function HomeBanners({ initial, copy }) {
         }
     }
 
-    return <>
+    return <div className="admin-blog-home">
         <section className={card} aria-label={copy("ลำดับแบนเนอร์", "Banner order")}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-lg font-bold">{copy("ลำดับแบนเนอร์หน้า Home", "Home banner order")}</h2>
-                <span className="text-sm font-semibold">{selection.length} / 5</span>
+                <span className="text-sm font-semibold tabular-nums">{selection.length} / 5</span>
             </div>
             {!selection.length && <p className={quiet}>{copy("หากเว้นลำดับไว้ ระบบจะแสดงบทความที่เผยแพร่ล่าสุดเมื่อมีบทความ",
                 "Leave the order empty to show the latest published article when one is available.")}</p>}
@@ -458,10 +453,10 @@ function HomeBanners({ initial, copy }) {
                 {selection.map((item, index) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                     <span className="min-w-0 font-semibold wrap-anywhere">{index + 1}. {item.title}</span>
                     <div className="flex flex-wrap gap-2">
-                        <button className={button} type="button" disabled={mutation.busy || index === 0} onClick={() => reorder(index, -1)}
-                            aria-label={copy(`เลื่อน ${item.title} ขึ้น`, `Move ${item.title} up`)}>{copy("ขึ้น", "Up")}</button>
-                        <button className={button} type="button" disabled={mutation.busy || index === selection.length - 1} onClick={() => reorder(index, 1)}
-                            aria-label={copy(`เลื่อน ${item.title} ลง`, `Move ${item.title} down`)}>{copy("ลง", "Down")}</button>
+                        <button className={`${button} admin-icon-button`} type="button" disabled={mutation.busy || index === 0} onClick={() => reorder(index, -1)}
+                            aria-label={copy(`เลื่อน ${item.title} ขึ้น`, `Move ${item.title} up`)}><ArrowUp size={17} aria-hidden="true" /></button>
+                        <button className={`${button} admin-icon-button`} type="button" disabled={mutation.busy || index === selection.length - 1} onClick={() => reorder(index, 1)}
+                            aria-label={copy(`เลื่อน ${item.title} ลง`, `Move ${item.title} down`)}><ArrowDown size={17} aria-hidden="true" /></button>
                         <button className={button} type="button" disabled={mutation.busy} onClick={() => {
                             setSelection(current => current.filter(selected => selected.id !== item.id)); setNotice("");
                         }} aria-label={copy(`เอา ${item.title} ออก`, `Remove ${item.title}`)}>{copy("เอาออก", "Remove")}</button>
@@ -497,7 +492,7 @@ function HomeBanners({ initial, copy }) {
             </ul>}
             <ArticlePages copy={copy} cursors={cursors} setCursors={setCursors} resource={resource} />
         </section>
-    </>;
+    </div>;
 }
 
 function HomeBannerSettings({ copy }) {
@@ -519,20 +514,15 @@ export default function AdminFoodBlog() {
     const selectedId = id && /^\d+$/.test(id) ? id : null;
     const section = search.get("section");
     const current = section === "categories" || section === "home" ? section : "articles";
-    return <main className="min-h-dvh bg-gray-50 text-gray-900">
-        <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-8">
-            <Link to="/home" className={link}>{copy("กลับหน้า Home", "Back to Home")}</Link>
-            <AdminNavigation copy={copy} />
-            <h1 className="text-2xl font-bold">{copy("บทความเกี่ยวกับอาหาร", "Food blog")}</h1>
-            <nav className="flex flex-wrap gap-2" aria-label={copy("งานจัดการบทความ", "Food blog administration")}>
+    return <AdminLayout copy={copy} title={copy("บทความเกี่ยวกับอาหาร", "Food blog")}>
+            <nav className="admin-tabs" aria-label={copy("งานจัดการบทความ", "Food blog administration")}>
                 {[["articles", "บทความ", "Articles"], ["categories", "หมวดหมู่", "Categories"], ["home", "แบนเนอร์หน้า Home", "Home banners"]]
                     .map(([value, th, en]) => <Link key={value} to={value === "articles" ? "/admin/food-blog" : `?section=${value}`}
-                        className={current === value ? primary : button} aria-current={current === value ? "page" : undefined}>{copy(th, en)}</Link>)}
+                        className="admin-tab" aria-current={current === value ? "page" : undefined}>{copy(th, en)}</Link>)}
             </nav>
             {current === "categories" && <Categories copy={copy} />}
             {current === "home" && <HomeBannerSettings copy={copy} />}
             {current === "articles" && (selectedId ? <ArticleDetail key={selectedId} id={selectedId} copy={copy} />
                 : <Articles copy={copy} onOpen={article => setSearch({ article })} />)}
-        </div>
-    </main>;
+    </AdminLayout>;
 }

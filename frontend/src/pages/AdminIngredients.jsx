@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
     CatalogPicker, CatalogStatus, Field, NutritionFacts, QuantityFields, ResourceFeedback, SearchForm,
 } from "./AdminCatalogControls";
 import { button, card, errorText, field, listValues, primary, useAdminMutation, useAdminResource } from "./adminCatalogApi";
+import { AdminEmpty, AdminRow } from "./AdminLayout";
 
 function ingredientFields(item) {
     return {
@@ -273,26 +275,22 @@ export default function AdminIngredients({ copy }) {
         onSave={ingredient => { setCreating(false); setId(ingredient.id); }} />;
 
     return <div className="space-y-4">
-        <section className={card}>
+        <section className="admin-panel admin-toolbar">
             <SearchForm label={copy("ค้นด้วยชื่อหลักหรือชื่อเรียกอื่น", "Search by name or alias")} copy={copy} onSearch={setQuery} />
-            <button type="button" className={primary} onClick={() => setCreating(true)}>{copy("เพิ่มวัตถุดิบกลาง", "Add catalog ingredient")}</button>
+            <button type="button" className={primary} onClick={() => setCreating(true)}>
+                <Plus size={17} aria-hidden="true" />{copy("เพิ่มวัตถุดิบกลาง", "Add catalog ingredient")}
+            </button>
         </section>
         <ResourceFeedback resource={resource} copy={copy} />
-        {resource.data?.length === 0 && <p className="text-gray-600">{copy("ไม่พบวัตถุดิบ", "No ingredients found")}</p>}
-        {!!resource.data?.length && <ul className="divide-y divide-gray-200 rounded-2xl border border-gray-200 bg-white">
-            {resource.data.map(item => <li key={item.id}>
-                <button type="button" onClick={() => setId(item.id)}
-                    className="flex min-h-14 w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-gray-50">
-                    <span className="min-w-0">
-                        <span className="block font-semibold wrap-anywhere">{item.name}</span>
-                        <span className="block text-sm text-gray-600 wrap-anywhere">{item.category}</span>
-                    </span>
-                    <span className="flex flex-wrap items-center gap-2">
-                        <CatalogStatus status={item.status} copy={copy} />
-                        {item.status === "pending_retirement" && <span className="text-sm text-amber-900">{copy("เมนูค้าง", "Menus pending")} {item.pending_menu_count ?? 0}</span>}
-                    </span>
-                </button>
-            </li>)}
+        {resource.data?.length === 0 && <AdminEmpty>{copy("ไม่พบวัตถุดิบ", "No ingredients found")}</AdminEmpty>}
+        {!!resource.data?.length && <ul className="admin-list">
+            {resource.data.map(item => <AdminRow key={item.id} title={item.name} onClick={() => setId(item.id)}
+                aside={<CatalogStatus status={item.status} copy={copy} />}>
+                <span className="admin-row-meta">{item.category}</span>
+                {item.status === "pending_retirement" && <span className="admin-row-meta admin-row-meta--warning">
+                    {copy("เมนูค้าง", "Menus pending")} {item.pending_menu_count ?? 0}
+                </span>}
+            </AdminRow>)}
         </ul>}
     </div>;
 }

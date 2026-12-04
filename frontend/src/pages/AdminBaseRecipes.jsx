@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { Plus } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { CatalogPicker, CatalogStatus, Field, NutritionFacts, QuantityFields, ResourceFeedback, SearchForm } from "./AdminCatalogControls";
 import { button, card, errorText, field, listValues, primary, useAdminMutation, useAdminResource } from "./adminCatalogApi";
+import { AdminEmpty, AdminRow } from "./AdminLayout";
 
 const basePath = "/base-recipes";
 
@@ -351,13 +353,15 @@ export default function AdminBaseRecipes({ copy }) {
     const items = resource.data ?? [];
     const visible = pendingOnly ? items.filter(item => item.pending_ingredients?.length) : items;
     return <div className="space-y-4">
-        <section className={card}>
+        <section className="admin-panel admin-toolbar">
             <SearchForm label={copy("ค้นหาชื่อเมนูต้นแบบ", "Search base menus by name")} copy={copy} onSearch={setQuery} />
-            <label className="flex min-h-11 items-center gap-2">
+            <label className="admin-toolbar-check">
                 <input type="checkbox" className="size-5" checked={pendingOnly} onChange={event => setPendingOnly(event.target.checked)} />
                 {copy("รอเปลี่ยนวัตถุดิบ", "Awaiting ingredient replacement")}
             </label>
-            <button type="button" className={primary} aria-expanded={create} onClick={() => setCreate(current => !current)}>{copy("เพิ่มเมนูต้นแบบ", "Add base menu")}</button>
+            <button type="button" className={primary} aria-expanded={create} onClick={() => setCreate(current => !current)}>
+                <Plus size={17} aria-hidden="true" />{copy("เพิ่มเมนูต้นแบบ", "Add base menu")}
+            </button>
         </section>
         {create && <form onSubmit={submit} className={card}>
             <Field label={copy("ชื่อเมนู (จำเป็น)", "Menu name (required)")}><input className={field} required maxLength={200}
@@ -366,20 +370,14 @@ export default function AdminBaseRecipes({ copy }) {
             <button type="submit" className={primary} disabled={mutation.busy || !name.trim()}>{copy("สร้างฉบับร่าง", "Create draft")}</button>
         </form>}
         <ResourceFeedback resource={resource} copy={copy} />
-        {resource.data && visible.length === 0 && <p className="text-gray-600">{copy("ไม่พบเมนูต้นแบบ", "No base menus found")}</p>}
-        {visible.length > 0 && <ul className="divide-y divide-gray-200 rounded-2xl border border-gray-200 bg-white">
-            {visible.map(item => <li key={item.id}>
-                <button type="button" onClick={() => open(item)}
-                    className="flex min-h-14 w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-gray-50">
-                    <span className="min-w-0">
-                        <span className="block font-semibold wrap-anywhere">{item.name}</span>
-                        {!!item.pending_ingredients?.length && <span className="block text-sm text-amber-900 wrap-anywhere">
-                            {copy("รอเปลี่ยนวัตถุดิบ", "Awaiting ingredient replacement")}: {item.pending_ingredients.join(", ")}
-                        </span>}
-                    </span>
-                    <CatalogStatus status={item.status} copy={copy} />
-                </button>
-            </li>)}
+        {resource.data && visible.length === 0 && <AdminEmpty>{copy("ไม่พบเมนูต้นแบบ", "No base menus found")}</AdminEmpty>}
+        {visible.length > 0 && <ul className="admin-list">
+            {visible.map(item => <AdminRow key={item.id} title={item.name} onClick={() => open(item)}
+                aside={<CatalogStatus status={item.status} copy={copy} />}>
+                {!!item.pending_ingredients?.length && <span className="admin-row-meta admin-row-meta--warning">
+                    {copy("รอเปลี่ยนวัตถุดิบ", "Awaiting ingredient replacement")}: {item.pending_ingredients.join(", ")}
+                </span>}
+            </AdminRow>)}
         </ul>}
     </div>;
 }
