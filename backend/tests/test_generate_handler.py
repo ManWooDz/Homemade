@@ -46,7 +46,7 @@ VALID_RECIPE = {
     "safety_warning": "ระวังความร้อนขณะประกอบอาหาร",
 }
 
-TEST_USER = SimpleNamespace(id=7)
+TEST_USER = SimpleNamespace(id=7, account_status="active", session_version=0)
 TEST_DB = MagicMock()  # stands in for the request Session; handler calls db.close()
 
 
@@ -588,6 +588,7 @@ class GenerateRecipeHandlerTests(unittest.IsolatedAsyncioTestCase):
 class SaveGenerateHistoryTests(unittest.TestCase):
     def test_swallows_db_errors_and_logs_safely(self):
         db = MagicMock()
+        db.get.return_value = TEST_USER
         with patch("main.insert_generate_history", side_effect=RuntimeError("บันทึกไม่ได้ → 🌶️")), \
                 patch("main._print_safe") as print_safe:
             # request must have .recipe, so the failure comes from the insert,
@@ -598,13 +599,25 @@ class SaveGenerateHistoryTests(unittest.TestCase):
         print_safe.assert_called_once()
 
     def test_returns_inserted_id(self):
+        db = MagicMock()
+        db.get.return_value = TEST_USER
         with patch("main.insert_generate_history", return_value=55) as insert:
             request = SimpleNamespace(recipe={"id": 5})
-            result = save_generate_history(TEST_DB, TEST_USER, request, {"recipe_name": "X"})
+            result = save_generate_history(db, TEST_USER, request, {"recipe_name": "X"})
         self.assertEqual(result, 55)
         insert.assert_called_once_with(
-            TEST_DB, user_id=7, request_recipe={"id": 5}, final_output={"recipe_name": "X"}
+            db, user_id=7, request_recipe={"id": 5}, final_output={"recipe_name": "X"}
         )
+
+    def test_rechecks_before_persisting_result_from_old_session(self):
+        from fastapi import HTTPException
+
+        db = MagicMock()
+        db.get.return_value = SimpleNamespace(id=7, account_status="active", session_version=2)
+        with patch("main.insert_generate_history") as insert, self.assertRaises(HTTPException) as raised:
+            save_generate_history(db, TEST_USER, SimpleNamespace(recipe={}), {"recipe_name": "X"})
+        self.assertEqual(raised.exception.status_code, 401)
+        insert.assert_not_called()
 
 
 if __name__ == "__main__":

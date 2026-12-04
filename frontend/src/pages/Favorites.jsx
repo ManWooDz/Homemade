@@ -2,7 +2,7 @@ import PageShell from "../components/PageShell";
 import { useLocale } from "../context/LocaleContext";
 import NotificationBell from "../components/NotificationBell";
 import { useState } from "react";
-import { ChevronLeft, Plus, Sparkles, Star } from "lucide-react";
+import { BookOpen, ChevronLeft, Plus, Sparkles, Star } from "lucide-react";
 import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
 import RecipeSearchBar from "../components/RecipeSearchBar";
 import { matchesRecipeFilters } from "../utils/recipeFilters";
@@ -14,6 +14,7 @@ import { getTagColor } from "../utils/tagColors";
 
 export default function Favorites({
     recipes,
+    baseFavoritesLoading = false,
     categories,
     favoriteRecipeIds,
     toggleFavorite,
@@ -144,7 +145,9 @@ export default function Favorites({
                         ))}
                     </DragScrollRow>
 
-                    {allFavoriteRecipes.length === 0 ? (
+                    {allFavoriteRecipes.length === 0 && baseFavoritesLoading ? (
+                        <p role="status" className="text-center mt-10 text-gray-600">{t("กำลังโหลดเมนูโปรด")}</p>
+                    ) : allFavoriteRecipes.length === 0 ? (
                         <div className="flex flex-col items-center text-center text-gray-400 mt-10">
                             <BiSolidFoodMenu className="w-12 h-12 mb-3" />
                             <p>{t("Add your favorite menus to get started")}</p>
@@ -159,7 +162,9 @@ export default function Favorites({
                         </div>
                     ) : (
                         <div className="grid grid-cols-2 gap-4 px-5">
-                            {favoriteRecipes.map((recipe) => (
+                            {favoriteRecipes.map(recipe => {
+                                const readOnly = recipe.availability === "read_only";
+                                return (
                                 <div
                                     key={recipe.id}
                                     className="bg-white border border-gray-100 rounded-3xl p-3 shadow-sm relative group cursor-pointer"
@@ -172,12 +177,13 @@ export default function Favorites({
                                         <img
                                             src={recipe.image}
                                             alt={t(recipe.name)}
-                                            className="w-full h-full object-cover"
+                                            className={`w-full h-full object-cover ${readOnly ? "grayscale" : ""}`}
                                         />
                                     </div>
                                     <h4 className="font-bold text-gray-800 mb-2 truncate">
                                         {t(recipe.name)}
                                     </h4>
+                                    {readOnly && <span className="inline-block rounded-full bg-gray-100 text-gray-700 font-semibold text-xs px-2 py-1 mb-2">{t("ปิดใช้งานแล้ว")}</span>}
                                     <div className="flex flex-col gap-1 mb-4">
                                         {recipe.tags &&
                                             recipe.tags
@@ -191,11 +197,14 @@ export default function Favorites({
                                                     </span>
                                                 ))}
                                     </div>
-                                    <button className="absolute bottom-3 right-3 bg-gray-900 text-white p-2 rounded-full shadow-md">
-                                        <Plus className="w-5 h-5" />
+                                    <button type="button" aria-label={t("เปิดเมนู {name}", { name: t(recipe.name) })}
+                                        className="absolute bottom-3 right-3 bg-gray-900 text-white p-2 rounded-full shadow-md"
+                                        onClick={event => { event.stopPropagation(); onSelectRecipe(recipe); }}>
+                                        {readOnly ? <BookOpen aria-hidden="true" className="w-5 h-5" /> : <Plus aria-hidden="true" className="w-5 h-5" />}
                                     </button>
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                     </>

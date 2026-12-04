@@ -78,5 +78,16 @@ backend/nutrition/data/accepted_c2_records.json
 backend/nutrition/data/accepted_herb_records.json
 backend/nutrition/data/accepted_n3_total_records.json
 tmp/
-docs/
+docs/*
+!docs/data-contracts/
+docs/data-contracts/*
+!docs/data-contracts/admin-accounts.md
+!docs/data-contracts/admin-catalog.md
+!docs/data-contracts/recipe-reports.md
+!docs/data-contracts/food-blog.md
+!docs/superpowers/
+docs/superpowers/*
+!docs/superpowers/plans/
+docs/superpowers/plans/*
+!docs/superpowers/plans/2026-12-03-admin.md
 start-homemade.ps1

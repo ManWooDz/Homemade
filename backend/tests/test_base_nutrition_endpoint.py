@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 from sqlalchemy.exc import IntegrityError
 
 from database.db import get_db
-from database.models import Base, BaseRecipe, IngredientNutrition, IngredientNutritionAlias, RecipeIngredientImage
+from database.models import Base, BaseRecipe, BaseRecipeIngredientLink, IngredientNutrition, IngredientNutritionAlias, RecipeIngredientImage
 from main import app, GenerateRecipeTextRequest
 from generators.prompts import build_recipe_prompt
 from nutrition.calculator import compute_quantities_nutrition
@@ -19,7 +19,9 @@ from test_nutrition_evidence import synthetic_match
 class BaseNutritionEndpointTests(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-        Base.metadata.create_all(self.engine, tables=[model.__table__ for model in (BaseRecipe, IngredientNutrition, IngredientNutritionAlias, RecipeIngredientImage)])
+        Base.metadata.create_all(self.engine, tables=[model.__table__ for model in (
+            BaseRecipe, BaseRecipeIngredientLink, IngredientNutrition, IngredientNutritionAlias, RecipeIngredientImage
+        )])
         self.db = Session(self.engine, autoflush=False)
         food = IngredientNutrition(ingredient_name="kale", unit_basis="100g", source="USDA", source_ref="test", calories=100, protein_g=10, carbs_g=20, fat_g=5)
         self.db.add(food)

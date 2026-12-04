@@ -7,6 +7,12 @@ import {
 
 const AuthContext = createContext(null);
 
+async function readSuspension(response) {
+    if (response.status !== 403) return null;
+    const payload = await response.clone().json().catch(() => null);
+    return payload?.detail?.code === "account_suspended" ? payload.detail : null;
+}
+
 function readPendingRegistration() {
     try {
         const saved = JSON.parse(sessionStorage.getItem("homemade:registration"));
@@ -58,8 +64,10 @@ export function AuthProvider({ children }) {
     const [pendingResetEmail, setPendingResetEmail] = useState(null);
     const [resetTicket, setResetTicket] = useState(null);
     const [pendingRegistration, setPendingRegistration] = useState(readPendingRegistration);
+    const [suspension, setSuspension] = useState(null);
 
     const refreshInFlightRef = useRef(null);
+    const authGeneration = useRef(0);
     const otpRequestInFlightRef = useRef(null);
     const registrationInFlightRef = useRef(false);
 
@@ -85,9 +93,9 @@ export function AuthProvider({ children }) {
         const promise = (async () => {
             try {
                 const res = await fetch("/api/auth/refresh", { method: "POST" });
-                return res.ok;
+                return res;
             } catch {
-                return false;
+                return null;
             }
         })();
         refreshInFlightRef.current = promise;
@@ -106,17 +114,23 @@ export function AuthProvider({ children }) {
     // an actual 401 response clears auth state.
     const apiFetch = useCallback(
         async (path, options) => {
+            const generation = authGeneration.current;
             let res = await fetch(path, options);
+            if (generation !== authGeneration.current) return res;
             if (res.status === 401) {
                 const refreshed = await sharedRefresh();
-                if (!refreshed) {
-                    clearAuthState();
-                    return res;
-                }
-                res = await fetch(path, options);
-                if (res.status === 401) {
-                    clearAuthState();
-                }
+                if (generation !== authGeneration.current) return res;
+                if (refreshed?.ok) res = await fetch(path, options);
+                else if (refreshed && await readSuspension(refreshed)) res = refreshed.clone();
+            }
+            const blocked = await readSuspension(res);
+            if (generation !== authGeneration.current) return res;
+            if (blocked) {
+                const action = options?.method && !["GET", "HEAD"].includes(options.method.toUpperCase());
+                setSuspension(previous => ({ ...blocked, action: action || previous?.action }));
+                clearAuthState();
+            } else if (res.status === 401) {
+                clearAuthState();
             }
             return res;
         },
@@ -127,6 +141,8 @@ export function AuthProvider({ children }) {
         if (!isValidEmail(email) || !password) {
             return { success: false, error: "Enter a valid email and password" };
         }
+        authGeneration.current += 1;
+        await refreshInFlightRef.current;
         const body = new URLSearchParams({ username: email.trim(), password });
         const { response, networkError } = await safeFetch("/api/auth/login", {
             method: "POST",
@@ -137,6 +153,9 @@ export function AuthProvider({ children }) {
             return { success: false, error: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองอีกครั้ง" };
         }
         if (!response.ok) {
+            const blocked = await readSuspension(response);
+            setSuspension(blocked);
+            if (blocked) return { success: false };
             return { success: false, error: "Enter a valid email and password" };
         }
         let payload;
@@ -145,6 +164,8 @@ export function AuthProvider({ children }) {
         } catch {
             return { success: false, error: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองอีกครั้ง" };
         }
+        authGeneration.current += 1;
+        setSuspension(null);
         setIsAuthenticated(true);
         setUser(payload.data);
         return { success: true };
@@ -194,6 +215,8 @@ export function AuthProvider({ children }) {
             if (!result.data?.id || result.data.email !== pendingRegistration.email) {
                 return { success: false, error: "Could not create account" };
             }
+            authGeneration.current += 1;
+            setSuspension(null);
             setIsAuthenticated(true);
             setUser(result.data);
             savePendingRegistration(null);
@@ -314,6 +337,8 @@ export function AuthProvider({ children }) {
     );
 
     const logout = useCallback(async () => {
+        authGeneration.current += 1;
+        await refreshInFlightRef.current;
         const { response, networkError } = await safeFetch("/api/auth/logout", { method: "POST" });
         if (networkError || !response.ok) {
             return {
@@ -322,14 +347,18 @@ export function AuthProvider({ children }) {
             };
         }
         clearAuthState();
+        setSuspension(null);
         return { success: true };
     }, [clearAuthState]);
 
     const bootstrap = useCallback(async () => {
+        const generation = authGeneration.current;
         try {
             const res = await apiFetch("/api/auth/me");
+            if (generation !== authGeneration.current) return;
             if (res.ok) {
                 const payload = await res.json();
+                if (generation !== authGeneration.current) return;
                 setIsAuthenticated(true);
                 setUser(payload.data);
             } else if (res.status === 401) {
@@ -375,6 +404,7 @@ export function AuthProvider({ children }) {
         isAuthenticated,
         authLoading,
         user,
+        suspension,
         pendingResetEmail,
         pendingRegistration,
         verifyRegistration,

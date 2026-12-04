@@ -16,6 +16,13 @@ const BASE_REASONS = {
     derived_macros: "สารอาหารบางค่าได้จากการคำนวณเพิ่มเติมในชุดข้อมูล",
     constant_unverified: "วัตถุดิบบางรายการใช้ค่าคงที่ที่ยังไม่ยืนยันแหล่งข้อมูล",
 };
+const CATALOG_REASONS = {
+    quantity_to_taste: "ผลคำนวณยังไม่รวม {name} ที่เติมตามชอบ",
+    quantity_unresolved: "ยังใช้ปริมาณของ {name} คำนวณไม่ได้",
+    composition_unavailable: "ยังไม่มีข้อมูลโภชนาการอ้างอิงสำหรับ {name}",
+    portion_unverified: "การแปลงหน่วยของ {name} ยังใช้ค่าประมาณ",
+    macro_incomplete: "ข้อมูลสารอาหารหลักของ {name} ยังไม่ครบ",
+};
 const INGREDIENT_SOURCES = {
     product_label: "ฉลากสินค้า", llm_estimate: "ค่าประมาณจาก AI", unresolved: "ยังหาแหล่งข้อมูลไม่ได้",
     hardcoded_zero: "ค่าคงที่โดยประมาณ", INMU: "INMU", USDA: "USDA",
@@ -46,9 +53,21 @@ export default function RecipeNutrition({ recipe, compact = false }) {
     const computed = recipe.computed_nutrition;
     const estimate = recipe.llm_estimated_nutrition;
     const target = recipe.protein_target_result;
+    const targetRows = [["protein_g", "โปรตีน"], ["carbs_g", "คาร์โบไฮเดรต"], ["fat_g", "ไขมัน"]]
+        .map(([key, label]) => [key, label, recipe.macro_target_results?.[key] ?? (key === "protein_g" ? target : null)])
+        .filter(([, , result]) => hasValue(result?.target_g_per_serving));
     const ingredientEvidence = Array.isArray(recipe.nutrition_ingredient_evidence)
         ? recipe.nutrition_ingredient_evidence.filter((item) => item && typeof item === "object") : [];
     const baseCalculation = recipe.nutrition_origin === "base_calculation";
+    const baseReasons = Array.isArray(recipe.nutrition_calculation_reasons)
+        ? [...new Set(recipe.nutrition_calculation_reasons)].filter(reason => typeof reason === "string") : [];
+    const namedReasons = baseReasons.flatMap(reason => {
+        const separator = reason.indexOf(": ");
+        if (separator === -1) return [];
+        const code = reason.slice(0, separator);
+        return Object.hasOwn(CATALOG_REASONS, code)
+            ? [{ code, reason, name: reason.slice(separator + 2) }] : [];
+    });
     const unavailable = baseCalculation && !computed;
     const partial = recipe.nutrition_partially_estimated === true;
     const calculated = recipe.nutrition_partially_estimated === false && computed && MACROS.every(([key]) => hasValue(computed[key]));
@@ -93,6 +112,9 @@ export default function RecipeNutrition({ recipe, compact = false }) {
                         ? "ตัวเลขหลักเป็นค่าประมาณของ AI ผลคำนวณยังไม่ผ่านเงื่อนไขข้อมูลครบถ้วน"
                         : "รายการนี้ไม่มีสถานะยืนยันแหล่งคำนวณ จึงยังยืนยันความครบถ้วนไม่ได้")}</p>
                 {!compact && <p className="mt-2 font-medium">{basis(nutrition)}</p>}
+                {baseCalculation && namedReasons.filter(({ code }) => code === "quantity_to_taste").map(({ code, reason, name }) => (
+                    <p className="mt-1" key={reason}>{t(CATALOG_REASONS[code], { name })}</p>
+                ))}
                 {MACROS.some(([key]) => !hasValue(nutrition?.[key])) && <p className="mt-1">{t("เครื่องหมาย — หมายถึงไม่มีข้อมูล ไม่ใช่ศูนย์")}</p>}
             </div>
             <div className="recipe-calorie-summary bg-[#FFF6F2] rounded-3xl p-5 mb-3">
@@ -125,7 +147,10 @@ export default function RecipeNutrition({ recipe, compact = false }) {
                     ))}
                     {!computed && <p>{t("ไม่มีผลคำนวณจากฐานข้อมูลให้เปรียบเทียบ")}</p>}
                     {baseCalculation ? <>
-                        {Array.isArray(recipe.nutrition_calculation_reasons) && recipe.nutrition_calculation_reasons.length > 0 && <ul className="list-disc pl-5 space-y-1">{[...new Set(recipe.nutrition_calculation_reasons)].filter(code => Object.hasOwn(BASE_REASONS, code)).map(code => <li key={code}>{t(BASE_REASONS[code])}</li>)}</ul>}
+                        {baseReasons.length > 0 && <ul className="list-disc pl-5 space-y-1">
+                            {baseReasons.filter(code => Object.hasOwn(BASE_REASONS, code)).map(code => <li key={code}>{t(BASE_REASONS[code])}</li>)}
+                            {namedReasons.filter(({ code }) => code !== "quantity_to_taste").map(({ code, reason, name }) => <li key={reason}>{t(CATALOG_REASONS[code], { name })}</li>)}
+                        </ul>}
                         <p>{t("เป็นผลรวมสารอาหารจากวัตถุดิบ ยังไม่ปรับการสูญเสียจากการปรุงหรือการดูดซับน้ำมัน")}</p>
                     </> : ingredientEvidence.length ? <div>
                         <h4 className="font-semibold text-gray-900">{t("แหล่งข้อมูลรายวัตถุดิบ")}</h4>

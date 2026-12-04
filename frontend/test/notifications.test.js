@@ -23,6 +23,8 @@ const module = { exports: {} };
 new Function("require", "module", "exports", result.outputFiles[0].text)(require, module, module.exports);
 const { Notifications, Bell, Toast, setLocale } = module.exports;
 const record = { id: 1, kind: "expiry_near", target_type: "ingredient", target_id: 1, payload: { name: "ไข่ไก่ขนาดใหญ่ที่บันทึกไว้สำหรับทำอาหารหลายมื้อ", expiry_date: "2026-10-18" }, created_at: "2026-10-15T03:00:00+00:00", read_at: null };
+const reportResult = { ...record, kind: "recipe_report_result", target_type: "recipe_report",
+    payload: { name: "Soup", outcome: "escalated", message: "We confirmed the issue." } };
 
 const appSource = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 const ast = require("@babel/parser").parse(appSource, { sourceType: "module", plugins: ["jsx"] });
@@ -147,6 +149,36 @@ test("the expiry CTA opens one ingredient directly or locates the first unread m
     assert.equal(context.notificationArrivalRef.current, null);
 });
 const openHandler = appComponent.body.body.flatMap(node => node.declarations || []).find(node => node.id.name === "openNotificationTarget").init;
+test("opening a recipe report result marks it read without opening another recipe", async () => {
+    const requests = [];
+    const context = {
+        notificationReadRef: { current: false }, notificationOwnerRef: { current: 1 }, notificationLoadRef: { current: 1 },
+        notificationTabRef: { current: "unread" }, user: { id: 1 },
+        setNotificationPending() {}, setNotificationLoading() {}, setNotificationCount() {},
+        setNotificationItems: update => assert.deepEqual(update([reportResult]), []),
+        setToastQueue() {}, setNotificationError: error => assert.fail(error),
+        apiFetch: async path => {
+            requests.push(path);
+            return { ok: true, json: async () => ({ status: "success", data: reportResult, unread_count: 0 }) };
+        },
+    };
+    const open = new Function(...Object.keys(context), `return ${appSource.slice(openHandler.start, openHandler.end)}`)(...Object.values(context));
+    await open(reportResult);
+    assert.deepEqual(requests, ["/api/notifications/1/read"]);
+});
+
+test("the inbox renders the actual report result and keeps it filterable", () => {
+    for (const locale of ["th", "en"]) {
+        setLocale(locale);
+        const html = renderToStaticMarkup(createElement(Notifications, { items: [reportResult], tab: "unread",
+            kindFilter: "recipe_report_result" }));
+        assert.ok(html.includes(translate("ส่งให้ทีมตรวจต่อแล้ว", locale)));
+        assert.ok(html.includes(translate("ผลรายงานปัญหาสูตร", locale)));
+        assert.ok(html.includes("We confirmed the issue."));
+        assert.ok(html.includes("lucide-clipboard-check"));
+    }
+});
+
 test("opening a confirmed notification retains loaded pages and uses the authoritative unread count", async () => {
     let items = Array.from({ length: 25 }, (_, index) => ({ ...record, id: 25 - index }));
     const requested = [], counts = [], views = [];
@@ -185,7 +217,7 @@ for (const [index, handler] of generateHandlers.entries()) {
             const context = {
                 apiFetch: async () => ({ ok: scenario !== "http-failed", json: async () => ({ status: "success", data: { history_id: saved ? 1 : null }, notification: scenario === "saved" ? { ...record, kind: "recipe_history_saved" } : null }) }),
                 validateAllergyPreferences: async () => null, toPresenceIngredients: items => items,
-                selectedRecipe: { name: "Omelet" }, selectedIngredients: [], locale: "th",
+                selectedRecipe: { name: "Omelet" }, selectedIngredients: [], locale: "th", recipeNavigationSerial: { current: 0 },
                 setCurrentView: () => {}, setCookingSource: () => {}, setGenerateError: () => {}, setIsGenerating: () => {},
                 setGeneratedRecipe: value => generated.push(value), setCookingHistory: () => {},
                 enqueueNotification: value => notices.push(value), loadNotifications: tab => refreshed.push(tab), notificationTabRef: { current: "unread" },

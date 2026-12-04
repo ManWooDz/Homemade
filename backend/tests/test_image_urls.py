@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from database.db import get_db
-from database.models import Base, BaseRecipe, RecipeIngredientImage
+from database.models import Base, BaseRecipe, BaseRecipeIngredientLink, RecipeIngredientImage
 from main import app
 
 
@@ -22,7 +22,9 @@ class RecipesEndpointImageRegressionTests(unittest.TestCase):
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
-        Base.metadata.create_all(engine, tables=[BaseRecipe.__table__, RecipeIngredientImage.__table__])
+        Base.metadata.create_all(engine, tables=[model.__table__ for model in (
+            BaseRecipe, BaseRecipeIngredientLink, RecipeIngredientImage
+        )])
         session_local = sessionmaker(bind=engine, autoflush=False, autocommit=False)
         db = session_local()
         db.add_all([

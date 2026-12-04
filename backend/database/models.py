@@ -45,10 +45,39 @@ class User(Base):
     locale: Mapped[str] = mapped_column(String(2), nullable=False, server_default="th")
     avatar_bytes: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     has_avatar: Mapped[bool] = column_property(avatar_bytes.is_not(None))
+    account_status: Mapped[str] = mapped_column(
+        String(9), CheckConstraint("account_status IN ('active', 'suspended')", name="ck_users_account_status"),
+        server_default="active", nullable=False,
+    )
+    session_version: Mapped[int] = mapped_column(
+        Integer, CheckConstraint("session_version >= 0", name="ck_users_session_version"),
+        server_default="0", nullable=False,
+    )
 
     __table_args__ = (
         CheckConstraint("locale IN ('th', 'en')", name="ck_users_locale"),
         CheckConstraint("avatar_bytes IS NULL OR length(avatar_bytes) <= 262144", name="ck_users_avatar_size"),
+    )
+
+
+class AccountStatusEvent(Base):
+    __tablename__ = "account_status_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    target_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    actor_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    previous_status: Mapped[str] = mapped_column(String(9), nullable=False)
+    new_status: Mapped[str] = mapped_column(String(9), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "(previous_status = 'active' AND new_status = 'suspended') OR "
+            "(previous_status = 'suspended' AND new_status = 'active')", name="ck_account_event_transition",
+        ),
+        CheckConstraint("length(trim(reason)) BETWEEN 1 AND 500", name="ck_account_event_reason"),
+        Index("ix_account_status_events_target_id", "target_user_id", "id"),
     )
 
 
@@ -69,8 +98,8 @@ class Notification(Base):
 
     __table_args__ = (
         UniqueConstraint("user_id", "event_key", name="uq_notifications_event"),
-        CheckConstraint("kind IN ('expiry_near','expiry_today','expiry_passed','recipe_history_saved','recipe_favorite_added')", name="ck_notifications_kind"),
-        CheckConstraint("target_type IN ('ingredient','history','base_recipe') AND target_id > 0", name="ck_notifications_target"),
+        CheckConstraint("kind IN ('expiry_near','expiry_today','expiry_passed','recipe_history_saved','recipe_favorite_added','recipe_report_result')", name="ck_notifications_kind"),
+        CheckConstraint("target_type IN ('ingredient','history','base_recipe','recipe_report') AND target_id > 0", name="ck_notifications_target"),
         Index("ix_notifications_feed", "user_id", "withdrawn_at", "read_at", "id"),
         {"sqlite_autoincrement": True},
     )
@@ -90,12 +119,122 @@ class NotificationPreference(Base):
     )
 
 
+class RecipeReport(Base):
+    __tablename__ = "recipe_reports"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reporter_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    client_report_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    request_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    source_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    snapshot_origin: Mapped[str] = mapped_column(String(20), nullable=False)
+    recipe_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    recipe_snapshot: Mapped[dict] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), nullable=False)
+    displayed_snapshot: Mapped[dict | None] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), nullable=True)
+    category: Mapped[str] = mapped_column(String(16), nullable=False)
+    description: Mapped[str] = mapped_column(String(2000), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), server_default="received", nullable=False)
+    outcome: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    public_message: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    internal_note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    reviewer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, server_default="1", nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("reporter_id", "client_report_id", name="uq_recipe_reports_client_request"),
+        CheckConstraint(
+            "(source = 'base_recipe' AND source_id IS NOT NULL AND source_revision IS NOT NULL "
+            "AND source_id > 0 AND source_revision > 0 AND snapshot_origin = 'base_revision') OR "
+            "(source = 'generated_recipe' AND source_revision IS NULL AND "
+            "((source_id IS NOT NULL AND source_id > 0 AND snapshot_origin = 'generated_history') OR "
+            "(source_id IS NULL AND snapshot_origin = 'user_snapshot')))",
+            name="ck_recipe_reports_source",
+        ),
+        CheckConstraint("category IN ('ingredients','amount','instructions','nutrition','other')",
+                        name="ck_recipe_reports_category"),
+        CheckConstraint(
+            "(status IN ('received','reviewing') AND outcome IS NULL AND public_message IS NULL) OR "
+            "(status = 'closed' AND outcome IS NOT NULL AND outcome IN ('fixed','escalated','no_issue') "
+            "AND reviewer_id IS NOT NULL AND reviewed_at IS NOT NULL)",
+            name="ck_recipe_reports_review",
+        ),
+        CheckConstraint("version > 0", name="ck_recipe_reports_version"),
+        Index("ix_recipe_reports_queue", "status", "source", "id"),
+    )
+
+
+class FoodBlogCategory(Base):
+    __tablename__ = "food_blog_categories"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    name_key: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, server_default="1", nullable=False)
+
+
+class FoodBlogImage(Base):
+    __tablename__ = "food_blog_images"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
+
+    __table_args__ = (CheckConstraint("length(content) BETWEEN 1 AND 2097152", name="ck_food_blog_image_size"),)
+
+
+class FoodBlogArticle(Base):
+    __tablename__ = "food_blog_articles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[str] = mapped_column(String(9), server_default="draft", nullable=False)
+    version: Mapped[int] = mapped_column(Integer, server_default="1", nullable=False)
+    draft_version: Mapped[int] = mapped_column(Integer, server_default="1", nullable=False)
+    draft_title: Mapped[str] = mapped_column(String(160), nullable=False)
+    draft_body: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    draft_category_id: Mapped[int | None] = mapped_column(ForeignKey("food_blog_categories.id"), nullable=True)
+    draft_cover_id: Mapped[int | None] = mapped_column(ForeignKey("food_blog_images.id"), nullable=True)
+    draft_banner_id: Mapped[int | None] = mapped_column(ForeignKey("food_blog_images.id"), nullable=True)
+    published_title: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    published_body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    published_category_id: Mapped[int | None] = mapped_column(ForeignKey("food_blog_categories.id"), nullable=True)
+    published_cover_id: Mapped[int | None] = mapped_column(ForeignKey("food_blog_images.id"), nullable=True)
+    published_banner_id: Mapped[int | None] = mapped_column(ForeignKey("food_blog_images.id"), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "(status = 'draft' AND published_at IS NULL) OR "
+            "(status IN ('published','hidden') AND published_at IS NOT NULL AND published_title IS NOT NULL "
+            "AND published_body IS NOT NULL AND published_category_id IS NOT NULL)",
+            name="ck_food_blog_articles_publication",
+        ),
+        CheckConstraint("version > 0 AND draft_version > 0", name="ck_food_blog_articles_versions"),
+        Index("ix_food_blog_articles_published", "status", "published_at", "id"),
+    )
+
+
+class FoodBlogHome(Base):
+    __tablename__ = "food_blog_home"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    version: Mapped[int] = mapped_column(Integer, server_default="1", nullable=False)
+    article_ids: Mapped[list] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), nullable=False, default=list)
+
+    __table_args__ = (CheckConstraint("id = 1", name="ck_food_blog_home_single_row"),)
+
+
 class UserIngredient(Base):
     __tablename__ = "user_ingredients"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    catalog_ingredient_id: Mapped[int | None] = mapped_column(
+        ForeignKey("catalog_ingredients.id", name="fk_user_ingredients_catalog_ingredient_id"), nullable=True,
+    )
     category: Mapped[str] = mapped_column(String, default="Other")
     # nullable: "presence" tracking, not quantity tracking — a new row is
     # inserted with quantity=None on purpose (see fridge_repository.py)
@@ -125,7 +264,7 @@ class UserIngredient(Base):
 
 
 class BaseRecipe(Base):
-    """Mirrors backend/database/setup_db.py's mock-recipe shape."""
+    """Stable identity and current published fields for a base menu."""
 
     __tablename__ = "base_recipes"
 
@@ -147,8 +286,19 @@ class BaseRecipe(Base):
     instructions: Mapped[list] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), default=list)
     total_time_min_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_time_max_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(9), CheckConstraint("status IN ('draft', 'published', 'disabled')", name="ck_base_recipes_status"),
+        server_default="published", nullable=False,
+    )
+    revision: Mapped[int] = mapped_column(
+        Integer, CheckConstraint("revision >= 0", name="ck_base_recipes_revision"),
+        server_default="1", nullable=False,
+    )
+    seed_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    source_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (
+        Index("uq_base_recipes_seed_key", "seed_key", unique=True),
         CheckConstraint(
             "(total_time_min_minutes IS NULL AND total_time_max_minutes IS NULL) OR "
             "(total_time_min_minutes IS NOT NULL AND total_time_max_minutes IS NOT NULL "
@@ -177,6 +327,88 @@ class IngredientNutrition(Base):
     portion_grams: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     derivation: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CatalogIngredient(Base):
+    __tablename__ = "catalog_ingredients"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    image: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category: Mapped[str | None] = mapped_column(String, nullable=True)
+    units: Mapped[list] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), default=list, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(18), CheckConstraint(
+            "status IN ('active', 'pending_retirement', 'inactive')", name="ck_catalog_ingredients_status",
+        ), server_default="active", nullable=False,
+    )
+    source_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    nutrition_id: Mapped[int | None] = mapped_column(ForeignKey("ingredient_nutrition.id"), nullable=True)
+    version: Mapped[int] = mapped_column(
+        Integer, CheckConstraint("version >= 1", name="ck_catalog_ingredients_version"),
+        server_default="1", nullable=False,
+    )
+
+
+class CatalogIngredientName(Base):
+    __tablename__ = "catalog_ingredient_names"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ingredient_id: Mapped[int] = mapped_column(ForeignKey("catalog_ingredients.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    normalized_name: Mapped[str] = mapped_column(String, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("ingredient_id", "normalized_name", name="uq_catalog_ingredient_names_per_ingredient"),
+        Index("ix_catalog_ingredient_names_normalized", "normalized_name"),
+    )
+
+
+class BaseRecipeIngredientLink(Base):
+    __tablename__ = "base_recipe_ingredient_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    base_recipe_id: Mapped[int] = mapped_column(ForeignKey("base_recipes.id"), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    original_name: Mapped[str] = mapped_column(Text, nullable=False)
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    unit: Mapped[str | None] = mapped_column(String, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    catalog_ingredient_id: Mapped[int | None] = mapped_column(ForeignKey("catalog_ingredients.id"), nullable=True)
+    confirmed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("base_recipe_id", "position", name="uq_base_recipe_ingredient_links_position"),
+        CheckConstraint("position >= 0", name="ck_base_recipe_ingredient_links_position"),
+        CheckConstraint(
+            "(amount IS NULL AND unit IS NULL) OR (amount IS NOT NULL AND unit IS NOT NULL AND amount > 0)",
+            name="ck_base_recipe_ingredient_links_amount",
+        ),
+        Index("ix_base_recipe_ingredient_links_catalog", "catalog_ingredient_id"),
+    )
+
+
+class BaseRecipeDraft(Base):
+    __tablename__ = "base_recipe_drafts"
+
+    base_recipe_id: Mapped[int] = mapped_column(ForeignKey("base_recipes.id"), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), nullable=False)
+    base_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    version: Mapped[int] = mapped_column(
+        Integer, CheckConstraint("version >= 1", name="ck_base_recipe_drafts_version"),
+        server_default="1", nullable=False,
+    )
+
+
+class BaseRecipeRevision(Base):
+    __tablename__ = "base_recipe_revisions"
+
+    base_recipe_id: Mapped[int] = mapped_column(ForeignKey("base_recipes.id"), primary_key=True)
+    revision: Mapped[int] = mapped_column(
+        Integer, CheckConstraint("revision >= 1", name="ck_base_recipe_revisions_revision"), primary_key=True,
+    )
+    data: Mapped[dict] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), nullable=False)
 
 
 class IngredientNutritionAlias(Base):

@@ -11,7 +11,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from database.db import get_db
-from database.models import RefreshToken, User
+from database.models import AccountStatusEvent, RefreshToken, User
 
 load_dotenv()
 
@@ -51,11 +51,27 @@ def hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
-def _create_token(user_id: int, token_type: str, expires_delta: timedelta) -> str:
+def admin_user_ids() -> frozenset[int]:
+    configured = os.getenv("ADMIN_USER_IDS", "").strip()
+    if not configured:
+        return frozenset()
+    ids = [item.strip() for item in configured.split(",")]
+    if any(not item.isascii() or not item.isdecimal() or len(item) > 10
+           or not 1 <= int(item) <= 2147483647 for item in ids):
+        raise RuntimeError("ADMIN_USER_IDS must contain positive database IDs")
+    return frozenset(map(int, ids))
+
+
+def is_admin_user(user_id: int) -> bool:
+    return user_id in admin_user_ids()
+
+
+def _create_token(user_id: int, token_type: str, expires_delta: timedelta, session_version: int) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
         "type": token_type,
+        "sv": session_version,
         "iat": now,
         "exp": now + expires_delta,
         "jti": uuid4().hex,
@@ -63,16 +79,16 @@ def _create_token(user_id: int, token_type: str, expires_delta: timedelta) -> st
     return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
 
 
-def create_access_token(user_id: int) -> str:
-    return _create_token(user_id, "access", timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+def create_access_token(user_id: int, session_version: int = 0) -> str:
+    return _create_token(user_id, "access", timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES), session_version)
 
 
-def create_refresh_token(user_id: int) -> str:
-    return _create_token(user_id, "refresh", timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS))
+def create_refresh_token(user_id: int, session_version: int = 0) -> str:
+    return _create_token(user_id, "refresh", timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS), session_version)
 
 
 def _decode_token(token: str, expected_type: str) -> dict | None:
-    """Decode + validate a JWT. Returns {"user_id": int, "jti": str} on
+    """Decode and validate a JWT. Returns the subject, JTI and session version on
     success, or None on ANY validation failure — never raises, so callers
     turn every failure into a 401 uniformly."""
     try:
@@ -88,7 +104,30 @@ def _decode_token(token: str, expected_type: str) -> dict | None:
         user_id = int(payload.get("sub"))
     except (TypeError, ValueError):
         return None
-    return {"user_id": user_id, "jti": jti}
+    version = payload.get("sv", 0)
+    if type(version) is not int or version < 0:
+        return None
+    return {"user_id": user_id, "jti": jti, "session_version": version}
+
+
+def _latest_suspension(db: Session, user_id: int) -> AccountStatusEvent | None:
+    return (db.query(AccountStatusEvent).filter_by(target_user_id=user_id, new_status="suspended")
+            .order_by(AccountStatusEvent.id.desc()).first())
+
+
+def _suspended_account(reason: str | None) -> HTTPException:
+    return HTTPException(403, detail={"code": "account_suspended", "reason": reason},
+                         headers={"Cache-Control": "no-store"})
+
+
+def check_account_session(db: Session, user: User | None, version: int) -> None:
+    if user is not None and user.account_status == "suspended" and version in (
+        user.session_version, user.session_version - 1
+    ):
+        event = _latest_suspension(db, user.id)
+        raise _suspended_account(event.reason if event else None)
+    if user is None or user.account_status != "active" or user.session_version != version:
+        raise HTTPException(401, detail="Could not validate credentials")
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -103,8 +142,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     if claims is None:
         raise unauthorized
     user = db.get(User, claims["user_id"])
-    if user is None:
-        raise unauthorized
+    check_account_session(db, user, claims["session_version"])
     return user
 
 
@@ -144,12 +182,31 @@ def rotate_refresh_token(db: Session, raw_refresh_token: str) -> tuple[str, str]
     if claims is None:
         return None
 
+    user = db.get(User, claims["user_id"], with_for_update=True, populate_existing=True)
+    if user is not None and user.account_status == "suspended" and claims["session_version"] == user.session_version - 1:
+        event = _latest_suspension(db, user.id)
+        # The status transition timestamps its event and outstanding refresh tokens together.
+        revoked_by_suspension = event is not None and db.query(RefreshToken.id).filter(
+            RefreshToken.user_id == user.id,
+            RefreshToken.token_hash == hash_token(raw_refresh_token),
+            RefreshToken.expires_at > datetime.now(timezone.utc),
+            RefreshToken.revoked_at == event.created_at,
+        ).first() is not None
+        error = _suspended_account(event.reason) if revoked_by_suspension else None
+        db.rollback()
+        if error is not None:
+            raise error
+        return None
+    if user is None or user.account_status != "active" or user.session_version != claims["session_version"]:
+        db.rollback()
+        return None
     now = datetime.now(timezone.utc)
     token_hash = hash_token(raw_refresh_token)
     result = db.execute(
         update(RefreshToken)
         .where(
             RefreshToken.token_hash == token_hash,
+            RefreshToken.user_id == user.id,
             RefreshToken.revoked_at.is_(None),
             RefreshToken.expires_at > now,
         )
@@ -162,8 +219,8 @@ def rotate_refresh_token(db: Session, raw_refresh_token: str) -> tuple[str, str]
         return None
 
     user_id = row[0]
-    new_access = create_access_token(user_id)
-    new_refresh = create_refresh_token(user_id)
+    new_access = create_access_token(user_id, user.session_version)
+    new_refresh = create_refresh_token(user_id, user.session_version)
     db.add(
         RefreshToken(
             user_id=user_id,

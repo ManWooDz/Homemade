@@ -16,7 +16,7 @@ def list_base_favorite_ids(db: Session, user_id: int) -> list[int]:
 
 
 def set_base_favorite(db: Session, *, user_id: int, base_recipe_id: int, favorite: bool, notifications=None) -> bool:
-    """Returns False only when favoriting a base recipe that does not exist."""
+    """Returns False when the recipe cannot receive a new favorite."""
     if not favorite:
         # Single atomic DELETE (mirrors history_repository.set_favorite): racing
         # double-DELETEs both succeed. No recipe-existence check on removal.
@@ -28,8 +28,8 @@ def set_base_favorite(db: Session, *, user_id: int, base_recipe_id: int, favorit
         )
         db.commit()
         return True
-    recipe = db.get(BaseRecipe, base_recipe_id)
-    if recipe is None:
+    recipe = db.get(BaseRecipe, base_recipe_id, with_for_update=True, populate_existing=True)
+    if recipe is None or recipe.status != "published":
         return False
     existing = db.execute(
         select(BaseRecipeFavorite).where(

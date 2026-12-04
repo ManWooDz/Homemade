@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from database.db import SessionLocal
-from database.models import BaseRecipe, RecipeIngredientImage, User
+from database.models import BaseRecipe, BaseRecipeIngredientLink, BaseRecipeRevision, RecipeIngredientImage, User
 from nutrition.calculator import compute_from_quantities
 
 DEV_USER_EMAIL = "dev@local"
@@ -22,6 +22,7 @@ DEV_USER_EMAIL = "dev@local"
 # not cited from any specific real source recipe.
 MOCK_RECIPES = [
     {
+        "seed_key": "superfood-veggie",
         "name": "Superfood Veggie",
         "total_time_min_minutes": 25, "total_time_max_minutes": 35,
         "short_description": "A vibrant bowl packed with nutrient-dense vegetables and grains.",
@@ -42,6 +43,7 @@ MOCK_RECIPES = [
         "instructions": ["1. Cook quinoa according to package.", "2. Massage kale with olive oil and lemon juice.", "3. Chop avocado and tomatoes.", "4. Combine all ingredients in a bowl.", "5. Top with pumpkin seeds and desired dressing."],
     },
     {
+        "seed_key": "fresh-power-salad",
         "name": "Fresh Power Salad",
         "total_time_min_minutes": 10, "total_time_max_minutes": 15,
         "short_description": "Crisp greens topped with crunchy vegetables and a zesty vinaigrette.",
@@ -63,6 +65,7 @@ MOCK_RECIPES = [
         "instructions": ["1. Wash and dry spinach.", "2. Dice cucumber and bell pepper.", "3. Thinly slice the red onion.", "4. Toss greens and veggies together.", "5. Sprinkle with feta and dress before serving."],
     },
     {
+        "seed_key": "rainbow-healthy",
         "name": "Rainbow Healthy",
         "total_time_min_minutes": 15, "total_time_max_minutes": 20,
         "short_description": "Eat the rainbow with this colorful and energizing vegetable mix.",
@@ -84,6 +87,7 @@ MOCK_RECIPES = [
         "instructions": ["1. Shred the purple cabbage.", "2. Julienne or grate the carrots.", "3. Slice the yellow bell pepper and halve the tomatoes.", "4. Arrange vegetables by color in a bowl.", "5. Drizzle with sesame dressing and toss."],
     },
     {
+        "seed_key": "chashu-ramen",
         "name": "Chashu Ramen",
         "total_time_min_minutes": 15, "total_time_max_minutes": 20,
         "short_description": "Rich pork bone broth served with tender pork belly, noodles, and a soft-boiled egg.",
@@ -106,6 +110,7 @@ MOCK_RECIPES = [
         "instructions": ["1. Heat the tonkotsu broth until simmering.", "2. Boil ramen noodles according to package instructions.", "3. Slice the chashu pork belly and warm slightly.", "4. Place cooked noodles in a bowl and pour hot broth over.", "5. Top with chashu, halved egg, green onions, and nori."],
     },
     {
+        "seed_key": "padthai-with-shrimps",
         "name": "Padthai with shrimps",
         "total_time_min_minutes": 30, "total_time_max_minutes": 45,
         "short_description": "Classic Thai stir-fried rice noodles with fresh shrimp, peanuts, and tamarind sauce.",
@@ -131,6 +136,7 @@ MOCK_RECIPES = [
         "instructions": ["1. Soak rice noodles until pliable.", "2. Mix tamarind, fish sauce, and palm sugar for the sauce.", "3. Stir-fry shrimp and tofu, then push to the side and scramble the egg.", "4. Add noodles and sauce, stir-frying until absorbed.", "5. Toss in bean sprouts and chives, then serve with crushed peanuts."],
     },
     {
+        "seed_key": "stir-fried-basil-with-pork",
         "name": "Stir-Fried Basil with pork",
         "total_time_min_minutes": 15, "total_time_max_minutes": 25,
         "short_description": "Spicy minced pork stir-fried with holy basil, garlic, and chilies (Pad Kra Pao).",
@@ -155,6 +161,7 @@ MOCK_RECIPES = [
         "instructions": ["1. Pound garlic and chilies in a mortar.", "2. Heat oil in a wok and fry the garlic-chili mixture until fragrant.", "3. Add minced pork and stir-fry until almost cooked.", "4. Season with oyster sauce, soy sauce, fish sauce, and sugar.", "5. Toss in holy basil leaves, stir quickly, and remove from heat."],
     },
     {
+        "seed_key": "greek-salad",
         "name": "Greek Salad",
         "total_time_min_minutes": 10, "total_time_max_minutes": 15,
         "short_description": "A refreshing traditional Mediterranean salad with feta and olives.",
@@ -177,6 +184,7 @@ MOCK_RECIPES = [
         "instructions": ["1. Chop cucumber, tomatoes, and red onion.", "2. Combine in a bowl with olives.", "3. Top with blocks of feta cheese.", "4. Drizzle generously with olive oil and sprinkle with oregano."],
     },
     {
+        "seed_key": "grilled-steak",
         "name": "Grilled Steak",
         "total_time_min_minutes": 20, "total_time_max_minutes": 30,
         "short_description": "Juicy and tender beef steak seared to perfection with garlic butter.",
@@ -199,6 +207,7 @@ MOCK_RECIPES = [
         "instructions": ["1. Pat steak dry and season generously with salt and black pepper.", "2. Heat olive oil in a skillet over high heat.", "3. Sear steak for a few minutes on each side.", "4. Add butter, garlic, and rosemary to the pan.", "5. Baste the steak with melted butter until cooked to desired doneness.", "6. Rest for 5 minutes before slicing."],
     },
     {
+        "seed_key": "tom-yum-kung",
         "name": "Tom Yum Kung",
         "total_time_min_minutes": 25, "total_time_max_minutes": 35,
         "short_description": "Spicy, sour, and aromatic Thai shrimp soup with fresh herbs.",
@@ -239,6 +248,28 @@ def image_path(name: str) -> str:
     return f"images/ingredients/{name}.jpg"
 
 
+def _insert_recipe(db, recipe, nutrition):
+    data = {**recipe, "nutrition": nutrition}
+    row = BaseRecipe(**data)
+    db.add(row)
+    db.flush()
+    links = [
+        BaseRecipeIngredientLink(base_recipe_id=row.id, position=position, original_name=quantity["name"],
+                                 amount=quantity["quantity_g"], unit="g")
+        for position, quantity in enumerate(recipe["ingredient_quantities"])
+    ]
+    db.add_all(links)
+    db.flush()
+    db.add(BaseRecipeRevision(base_recipe_id=row.id, revision=row.revision, data={
+        **data, "id": row.id, "status": row.status, "revision": row.revision, "source_ref": row.source_ref,
+        "ingredient_links": [
+            {"row_id": link.id, "position": link.position, "original_name": link.original_name, "amount": link.amount,
+             "unit": link.unit, "note": None, "catalog_ingredient_id": None}
+            for link in links
+        ],
+    }))
+
+
 def seed():
     db = SessionLocal()
     try:
@@ -249,7 +280,13 @@ def seed():
         db.commit()
 
         fallback_recipes: list[str] = []
+        present_keys = {key for key, in db.query(BaseRecipe.seed_key)}
         for recipe in MOCK_RECIPES:
+            if present_keys:
+                # An unmatched recipe may have been renamed or held for review by the migration.
+                if recipe["seed_key"] not in present_keys:
+                    print(f"[seed] WARNING: recipe '{recipe['seed_key']}' left for review in the existing catalog")
+                continue
             try:
                 nutrition = compute_from_quantities(db, recipe["ingredient_quantities"], recipe["servings"])
             except ValueError as e:
@@ -262,19 +299,7 @@ def seed():
                 )
                 nutrition = recipe["nutrition"]
                 fallback_recipes.append(recipe["name"])
-            existing = db.query(BaseRecipe).filter_by(name=recipe["name"]).first()
-            if existing:
-                existing.servings = recipe["servings"]
-                existing.ingredient_quantities = recipe["ingredient_quantities"]
-                existing.nutrition = nutrition
-                if (existing.ingredients == recipe["ingredients"] and existing.instructions == recipe["instructions"]
-                        and existing.total_time_min_minutes is None and existing.total_time_max_minutes is None):
-                    existing.total_time_min_minutes = recipe["total_time_min_minutes"]
-                    existing.total_time_max_minutes = recipe["total_time_max_minutes"]
-            else:
-                recipe_data = dict(recipe)
-                recipe_data["nutrition"] = nutrition
-                db.add(BaseRecipe(**recipe_data))
+            _insert_recipe(db, recipe, nutrition)
 
         unique_ingredients = {
             ing.strip().lower() for recipe in MOCK_RECIPES for ing in recipe["ingredients"]
@@ -284,7 +309,8 @@ def seed():
             db.add(RecipeIngredientImage(name=ingredient, image=image_path(ingredient)))
 
         db.commit()
-        print(f"seeded: dev user, {len(MOCK_RECIPES)} base_recipes, {len(unique_ingredients)} recipe_ingredient_images")
+        created = 0 if present_keys else len(MOCK_RECIPES)
+        print(f"seeded: dev user, {created} new base_recipes, {len(unique_ingredients)} recipe_ingredient_images available")
         if fallback_recipes:
             print(
                 f"[seed] WARNING: {len(fallback_recipes)} of {len(MOCK_RECIPES)} base_recipes use the "

@@ -53,8 +53,11 @@ STUB_NUTRITION = NutritionResult(
 
 
 def request(*, recipe_name="Custom Recipe from Fridge", taste="เผ็ด"):
+    recipe = {"name": recipe_name, "servings": 2}
+    if recipe_name != "Custom Recipe from Fridge":
+        recipe["id"] = 12
     return GenerateRecipeTextRequest(
-        recipe={"id": 12, "name": recipe_name, "servings": 2},
+        recipe=recipe,
         ingredients=[
             {"id": 1, "name": "minced pork", "quantity": 1},
             {"id": 2, "name": "holy basil leaves", "quantity": 1},
@@ -377,6 +380,7 @@ class PersonalizationGenerationHandlerTests(unittest.IsolatedAsyncioTestCase):
         if writer is None:
             writer = MagicMock(return_value=101)
         with patch("main.get_personalization_for_request", new=AsyncMock(return_value=context)) as seam, \
+                patch("main.load_generation_base", return_value=body.recipe), \
                 patch("main.resolve_blocks_for_request", return_value={}), \
                 patch("main.call_agentic_llm", generator), \
                 patch("main.compute_recipe_nutrition", return_value=STUB_NUTRITION), \
@@ -405,9 +409,14 @@ class PersonalizationGenerationHandlerTests(unittest.IsolatedAsyncioTestCase):
             close_counts.append(self.db.close.call_count)
             return deepcopy(VALID_RECIPE)
 
+        async def threadpool(function, *args):
+            if function == main.save_generation_result:
+                return function(*args)
+            return [[1.0] + [0.0] * 767]
+
         with patch.dict(os.environ, {"PERSONALIZATION_ENABLED": "1"}), \
                 patch("main.count_embedded_signals", return_value=3), \
-                patch("main.run_in_threadpool", new=AsyncMock(return_value=[[1.0] + [0.0] * 767])), \
+                patch("main.run_in_threadpool", side_effect=threadpool), \
                 patch("main.build_personalization_context", return_value=self.context), \
                 patch("main.resolve_blocks_for_request", return_value={}), \
                 patch("main.call_agentic_llm", side_effect=generator), \

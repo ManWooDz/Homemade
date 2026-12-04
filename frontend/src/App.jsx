@@ -1,4 +1,5 @@
 import PageShell from "./components/PageShell";
+import FoodBlogBanner from "./components/FoodBlogBanner";
 import RecipeSearchBar from "./components/RecipeSearchBar";
 import RecipeFavoriteButton from "./components/RecipeFavoriteButton";
 import { matchesRecipeFilters, recipeIngredients } from "./utils/recipeFilters";
@@ -40,6 +41,7 @@ import { useAuth } from "./context/AuthContext";
 
 const toHistoryItem = (row) => ({
     ...row.recipe_data,
+    recipe_name: row.recipe_data?.recipe_name ?? row.recipe_name,
     id: row.id,
     image: row.image,
     created_at: row.created_at,
@@ -52,6 +54,9 @@ const toHistoryItem = (row) => ({
 function App() {
     const { t, locale } = useLocale();
     const { apiFetch, user } = useAuth();
+    const reportFetch = useCallback((path, options) => apiFetch(path, {
+        ...options, headers: { ...options.headers, "X-Homemade-Account": String(user?.id) },
+    }), [apiFetch, user?.id]);
 
     const [activeTab, setActiveTab] = useState("home");
     const [currentView, setCurrentView] = useState("home"); // "home" | "recipe-detail" | "create-recipe" | "cooking-page" | "user-ingredients" | "custom-cooking"
@@ -61,7 +66,15 @@ function App() {
     const [, setExpiryClock] = useState(0);
     const expiryDeadlines = useRef([]);
     const [selectedRecipe, setSelectedRecipe] = useState(null);
+    const [baseRecipeReturnView, setBaseRecipeReturnView] = useState("home");
+    const [recipeSelectionDraft, setRecipeSelectionDraft] = useState(null);
+    const [recipeFridgeContext, setRecipeFridgeContext] = useState(null);
+    const [recipeFocusIngredient, setRecipeFocusIngredient] = useState(null);
+    const [recipeAddedStockId, setRecipeAddedStockId] = useState(null);
+    const [baseRecipeNotice, setBaseRecipeNotice] = useState(null);
+    const recipeNavigationSerial = useRef(0);
     const [favoriteRecipeIds, setFavoriteRecipeIds] = useState([]);
+    const [favoriteSnapshots, setFavoriteSnapshots] = useState({ ids: null, items: [] });
     const [selectedHistoryItem, setSelectedHistoryItem] = useState(null);
     const [historyReturnView, setHistoryReturnView] = useState("profile");
     const [favoritesTab, setFavoritesTab] = useState("base"); // "base" | "mine"
@@ -411,6 +424,7 @@ function App() {
                 const items = batch.items.filter(item => item.id !== notice.id);
                 return items.length ? [{ ...batch, items }] : [];
             }));
+            if (notice.target_type === "recipe_report") return;
             const url = notice.target_type === "ingredient" ? "/api/user-ingredients" : notice.target_type === "history" ? "/api/history" : "/api/recipes";
             const response = await apiFetch(url);
             const result = await response.json();
@@ -428,8 +442,7 @@ function App() {
                 setHistoryReturnView("notifications");
                 setCurrentView("history-detail");
             } else {
-                setSelectedRecipe(source);
-                setCurrentView("recipe-detail");
+                openBaseRecipe(source, "notifications");
             }
         } catch { if (notificationOwnerRef.current === user?.id) setNotificationError(readConfirmed ? "รายการนี้เปลี่ยนแปลงหรือไม่พร้อมใช้งานแล้ว" : "บันทึกสถานะอ่านไม่สำเร็จ กรุณาลองอีกครั้ง"); }
         finally { notificationReadRef.current = false; if (notificationOwnerRef.current === user?.id) setNotificationPending(false); }
@@ -599,6 +612,30 @@ function App() {
         fetchBaseFavorites();
     }, [apiFetch]);
 
+    const loadFavoriteRecipe = useCallback(async (id, signal) => {
+        try {
+            const response = await apiFetch(`/api/base-favorites/${id}/recipe`, { signal });
+            const result = await response.json();
+            return response.ok && result.status === "success" ? result.data : null;
+        } catch {
+            return null;
+        }
+    }, [apiFetch]);
+
+    useEffect(() => {
+        if (currentView !== "favorites" || favoritesTab !== "base" || !favoriteRecipeIds.length) return;
+        const controller = new AbortController();
+        Promise.all(favoriteRecipeIds.map(id => loadFavoriteRecipe(id, controller.signal))).then(items => {
+            if (!controller.signal.aborted) setFavoriteSnapshots({ ids: favoriteRecipeIds, items: items.filter(Boolean) });
+        });
+        return () => controller.abort();
+    }, [currentView, favoritesTab, favoriteRecipeIds, loadFavoriteRecipe]);
+
+    const baseFavorites = useMemo(() => {
+        const byId = new Map([...recipes, ...favoriteSnapshots.items].map(recipe => [recipe.id, recipe]));
+        return favoriteRecipeIds.map(id => byId.get(id)).filter(Boolean);
+    }, [favoriteRecipeIds, recipes, favoriteSnapshots.items]);
+
     const FILTER_TABS = [
         { key: "ingredient", label: "Ingredient" },
         { key: "mealType", label: "Meal Type" },
@@ -638,8 +675,8 @@ function App() {
 
     const filterRecipes = useMemo(() => currentView === "favorites"
         ? favoritesTab === "mine" ? cookingHistory.filter((item) => item.is_favorite)
-            : recipes.filter((recipe) => favoriteRecipeIds.includes(recipe.id))
-        : recipes, [currentView, favoritesTab, cookingHistory, recipes, favoriteRecipeIds]);
+            : baseFavorites
+        : recipes, [currentView, favoritesTab, cookingHistory, recipes, baseFavorites]);
 
     const allIngredients = useMemo(() => {
         const map = new Map();
@@ -738,6 +775,8 @@ function App() {
     });
 
     const handleTabChange = (tab) => {
+        recipeNavigationSerial.current += 1;
+        setRecipeFridgeContext(null);
         setNotificationDetailReturnView(null);
         setActiveTab(tab);
         if (tab === "home") {
@@ -756,6 +795,59 @@ function App() {
         ].includes(currentView)) {
             setSelectedRecipe(null);
             setCurrentView("custom-cooking");
+        }
+    };
+
+    const openBaseRecipe = (recipe, returnView) => {
+        recipeNavigationSerial.current += 1;
+        setSelectedRecipe(recipe);
+        setBaseRecipeReturnView(returnView);
+        setRecipeSelectionDraft(null);
+        setRecipeFocusIngredient(null);
+        setRecipeAddedStockId(null);
+        setRecipeFridgeContext(null);
+        setBaseRecipeNotice(null);
+        setActiveTab("cooking");
+        setCurrentView("recipe-detail");
+    };
+
+    const selectFavoriteRecipe = async recipe => {
+        const serial = ++recipeNavigationSerial.current;
+        const latest = await loadFavoriteRecipe(recipe.id);
+        if (serial === recipeNavigationSerial.current) openBaseRecipe(latest ?? recipe, "favorites");
+    };
+
+    const returnToRecipeAfterAdd = item => {
+        if (recipeFridgeContext.serial !== recipeNavigationSerial.current) return;
+        setRecipeFocusIngredient(recipeFridgeContext.rowId);
+        setRecipeAddedStockId(item?.id ?? null);
+        setRecipeFridgeContext(null);
+        setCurrentView("recipe-detail");
+    };
+
+    const refreshBaseRecipe = async (id, serial, code) => {
+        let latest = null;
+        try {
+            const response = await apiFetch("/api/recipes");
+            const result = await response.json();
+            if (response.ok && result.status === "success" && Array.isArray(result.data)) {
+                setRecipes(result.data);
+                setCategories([...new Set(["All", ...result.data.flatMap(recipe => recipe.tags ?? [])])]);
+                latest = result.data.find(recipe => recipe.id === id);
+            }
+        } catch { /* Keep the recipe unavailable until discovery can be refreshed. */ }
+        if (!latest && favoriteRecipeIds.includes(id)) latest = await loadFavoriteRecipe(id);
+        if (serial !== recipeNavigationSerial.current) return;
+        const changed = code === "base_recipe_changed" && latest?.availability !== "read_only";
+        const message = changed
+            ? "เมนูต้นแบบมีการเปลี่ยนแปลง โปรดตรวจสอบและเลือกวัตถุดิบอีกครั้ง"
+            : "เมนูต้นแบบนี้ไม่พร้อมใช้งานแล้ว";
+        if (latest) {
+            openBaseRecipe(latest, baseRecipeReturnView);
+            setBaseRecipeNotice(message);
+        } else {
+            setCookingSource(baseRecipeReturnView);
+            setGenerateError(t(message));
         }
     };
 
@@ -992,18 +1084,42 @@ function App() {
     if (currentView === "recipe-detail") {
         return (
             <RecipeDetail
+                key={`${selectedRecipe?.id}:${selectedRecipe?.revision}:${selectedRecipe?.availability}`}
                 recipe={selectedRecipe}
+                reportFetch={reportFetch}
+                userIngredients={userIngredients}
+                savedSelection={recipeSelectionDraft}
+                focusIngredientId={recipeFocusIngredient}
+                addedStockId={recipeAddedStockId}
+                notice={baseRecipeNotice}
+                onAddFridgeItem={(ingredient, selection) => {
+                    setRecipeSelectionDraft(selection);
+                    setRecipeFridgeContext({
+                        id: ingredient.catalog_ingredient_id,
+                        name: ingredient.catalog_name ?? ingredient.name,
+                        image: ingredient.image,
+                        category: ingredient.catalog_category,
+                        rowId: ingredient.id,
+                        serial: recipeNavigationSerial.current,
+                    });
+                    setBarcodePrefill(null);
+                    setCurrentView("add-ingredient");
+                }}
                 isFavorite={favoriteRecipeIds.includes(selectedRecipe?.id)}
                 favoritePending={isBaseFavoritePending(selectedRecipe?.id)}
                 onToggleFavorite={toggleFavorite}
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
                 onBack={() => {
-                    setCurrentView(notificationDetailReturnView ?? "home");
-                    if (!notificationDetailReturnView) setActiveTab("home");
+                    const target = notificationDetailReturnView ?? baseRecipeReturnView;
+                    setCurrentView(target);
+                    if (!notificationDetailReturnView) setActiveTab(target);
                     setNotificationDetailReturnView(null);
                 }}
-                onConfirm={(ingredients) => {
+                onConfirm={(ingredients, selection) => {
+                    setRecipeSelectionDraft(selection);
+                    setRecipeFocusIngredient(null);
+                    setRecipeAddedStockId(null);
                     setSelectedIngredients(ingredients);
                     setCurrentView("create-recipe");
                     setActiveTab("cooking");
@@ -1022,8 +1138,10 @@ function App() {
                 setActiveTab={handleTabChange}
                 onBack={() => setCurrentView("recipe-detail")}
                 onGenerate={async (preferences, updatedIngredients, proteinTarget) => {
+                    const serial = recipeNavigationSerial.current;
                     const preferenceError = await validateAllergyPreferences(apiFetch, preferences);
                     if (preferenceError) return preferenceError;
+                    if (serial !== recipeNavigationSerial.current) return;
                     setCurrentView("cooking-page");
                     setCookingSource("create-recipe");
                     setGeneratedRecipe(null);
@@ -1035,6 +1153,7 @@ function App() {
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({
                                 recipe: selectedRecipe,
+                                ...(Number.isSafeInteger(selectedRecipe?.revision) && { base_recipe_revision: selectedRecipe.revision }),
                                 ingredients: toPresenceIngredients(
                                     updatedIngredients || selectedIngredients,
                                 ),
@@ -1062,6 +1181,11 @@ function App() {
                                 ]);
                             }
                         } else {
+                            const baseError = result.detail?.code;
+                            if (response.status === 409 && ["base_recipe_changed", "base_recipe_unavailable"].includes(baseError)) {
+                                await refreshBaseRecipe(selectedRecipe.id, serial, baseError);
+                                return;
+                            }
                             console.error("Failed to generate:", result.message);
                             const selectionError = toUserFacingFridgeSelectionError(result.code, locale);
                             if (selectionError) setGenerateError(selectionError);
@@ -1083,11 +1207,16 @@ function App() {
             <CookingPage
                 recipe={selectedRecipe}
                 generatedRecipe={generatedRecipe}
+                reportFetch={reportFetch}
                 generateError={generateError}
                 isGenerating={isGenerating}
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
-                onBack={() => setCurrentView(cookingSource)}
+                onBack={() => {
+                    recipeNavigationSerial.current += 1;
+                    setCurrentView(cookingSource);
+                    if (["home", "favorites"].includes(cookingSource)) setActiveTab(cookingSource);
+                }}
                 isCustom={cookingSource === "custom-cooking"}
                 onRateRecipe={rateRecipe}
                 historyItem={
@@ -1182,25 +1311,23 @@ function App() {
         return (
             <Favorites
                 notificationCount={notificationCount} onNotifications={openNotifications}
-                recipes={recipes}
+                recipes={baseFavorites}
+                baseFavoritesLoading={favoriteSnapshots.ids !== favoriteRecipeIds && favoriteRecipeIds.some(id => !baseFavorites.some(recipe => recipe.id === id))}
                 onOpenFilters={openFilterPanel} filtersOpen={showFilterPanel} searchBarRef={searchBarRef}
                 filtersActive={filtersActive}
                 recipeFilters={activeFilters}
-                categories={categories}
+                categories={[...new Set([...categories, ...baseFavorites.flatMap(recipe => recipe.tags ?? [])])]}
                 favoriteRecipeIds={favoriteRecipeIds}
                 toggleFavorite={toggleFavorite}
                 isBaseFavoritePending={isBaseFavoritePending} isHistoryFavoritePending={isHistoryFavoritePending}
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
                 onBack={() => {
+                    recipeNavigationSerial.current += 1;
                     setCurrentView("home");
                     setActiveTab("home");
                 }}
-                onSelectRecipe={(recipe) => {
-                    setSelectedRecipe(recipe);
-                    setActiveTab("cooking");
-                    setCurrentView("recipe-detail");
-                }}
+                onSelectRecipe={selectFavoriteRecipe}
                 tab={favoritesTab}
                 onTabChange={setFavoritesTab}
                 historyFavorites={cookingHistory.filter((item) => item.is_favorite)}
@@ -1222,7 +1349,9 @@ function App() {
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
                 prefill={barcodePrefill}
-                onBack={() => setCurrentView("user-ingredients")}
+                recipeIngredient={recipeFridgeContext}
+                onSaved={recipeFridgeContext ? returnToRecipeAfterAdd : undefined}
+                onBack={() => recipeFridgeContext ? returnToRecipeAfterAdd() : setCurrentView("user-ingredients")}
             />
         );
     }
@@ -1323,6 +1452,7 @@ function App() {
             <HistoryDetail
                 key={selectedHistoryItem?.id}
                 item={selectedHistoryItem}
+                reportFetch={reportFetch}
                 onRateRecipe={rateRecipe}
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
@@ -1354,20 +1484,7 @@ function App() {
                         containerRef={searchBarRef} filtersOpen={showFilterPanel}
                         filtersActive={filtersActive} />
 
-                    {/* Banner */}
-                    <div className="w-full h-48 bg-black rounded-3xl mb-6 relative overflow-hidden shadow-sm flex items-center">
-                        <img
-                            src="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80"
-                            alt={t("Cooking Banner")}
-                            className="absolute inset-0 w-full h-full object-cover opacity-60"
-                        />
-                        <div className="absolute inset-0 bg-linear-to-r from-black/80 to-transparent z-0"></div>
-                        <div className="relative z-10 text-white w-3/4 pl-6">
-                            <h2 className="text-[34px] font-black italic text-white leading-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)]">{t("TOP 10")}</h2>
-                            <h2 className="text-[34px] font-black italic text-yellow-400 leading-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)]">{t("COOKING")}</h2>
-                            <h2 className="text-[34px] font-black italic text-yellow-400 leading-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)]">{t("RECIPES")}</h2>
-                        </div>
-                    </div>
+                    <FoodBlogBanner />
 
                     {/* Categories */}
                     <h3 className="text-lg font-bold text-gray-900 mb-4">{t("Categories")}</h3>
@@ -1397,11 +1514,7 @@ function App() {
                             <div
                                 key={recipe.id}
                                 className="bg-white border border-gray-100 rounded-3xl p-3 shadow-sm relative group cursor-pointer"
-                                onClick={() => {
-                                    setSelectedRecipe(recipe);
-                                    setActiveTab("cooking");
-                                    setCurrentView("recipe-detail");
-                                }}
+                                onClick={() => openBaseRecipe(recipe, "home")}
                             >
                                 <RecipeFavoriteButton name={t(recipe.name)} saved={favoriteRecipeIds.includes(recipe.id)}
                                     pending={isBaseFavoritePending(recipe.id)}

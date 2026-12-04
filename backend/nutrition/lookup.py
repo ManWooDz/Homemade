@@ -32,7 +32,11 @@ def match_ingredient(db, name: str) -> NutritionMatch | None:
     if not alias_row:
         return None
 
-    row = db.get(IngredientNutrition, alias_row.ingredient_nutrition_id)
+    return match_ingredient_id(db, alias_row.ingredient_nutrition_id)
+
+
+def match_ingredient_id(db, ingredient_nutrition_id: int) -> NutritionMatch | None:
+    row = db.get(IngredientNutrition, ingredient_nutrition_id)
     if not row:
         return None
 

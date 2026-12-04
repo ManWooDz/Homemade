@@ -12,7 +12,7 @@ import useSavedCookingPreferences from "../hooks/useSavedCookingPreferences";
 import { cookingPreferenceError, generationPreferences, parseProteinTarget } from "../utils/cookingPreferences.js";
 import ProteinTargetField from "../components/ProteinTargetField";
 import { formatIngredientName } from "../utils/translations";
-import { barcodeProductDescription, isSelectedFridgeIngredient, selectFridgeIngredient } from "../utils/ingredientPayload";
+import { barcodeProductDescription, isSelectedFridgeIngredient, matchesCatalogStock, selectFridgeIngredient } from "../utils/ingredientPayload";
 
 export default function CreateRecipe({
   recipe,
@@ -39,6 +39,7 @@ export default function CreateRecipe({
   // local state for ingredients including those added from fridge
   const [currentIngredients, setCurrentIngredients] = useState([]);
   const [showFridge, setShowFridge] = useState(false);
+  const extraStock = (userIngredients ?? []).filter(item => !recipe?.ingredients?.some(slot => matchesCatalogStock(slot, item)));
 
   useEffect(() => {
     setCurrentIngredients(selectedIngredients || []);
@@ -131,9 +132,9 @@ export default function CreateRecipe({
             {showFridge && (
               <div id="create-recipe-fridge" className="bg-gray-50 rounded-2xl p-4 mt-4">
                 <h4 className="text-sm font-semibold text-gray-900 mb-3">{t("วัตถุดิบใน My Fridge")}</h4>
-                {userIngredients && userIngredients.length > 0 ? (
+                {extraStock.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
-                    {userIngredients.map(ing => {
+                    {extraStock.map(ing => {
                       const isSelected = isSelectedFridgeIngredient(currentIngredients, ing);
                       return <button key={ing.id} type="button" aria-pressed={isSelected} onClick={() => !isSelected && addFromFridge(ing)} disabled={isSelected}
                         className={`max-w-full min-h-11 px-3 py-2 rounded-xl flex items-center gap-2 text-left text-sm transition-colors ${isSelected ? "bg-gray-200 text-gray-600 cursor-not-allowed" : "bg-white border border-gray-300 text-gray-700 hover:border-[#B93E25] hover:text-[#B93E25]"}`}>
@@ -147,7 +148,9 @@ export default function CreateRecipe({
                       </button>;
                     })}
                   </div>
-                ) : <p className="text-sm leading-relaxed text-gray-600">{t("ไม่มีวัตถุดิบในตู้เย็น (คุณสามารถกดเพิ่มได้ที่แถบ My Fridge ด้านล่าง)")}</p>}
+                ) : <p className="text-sm leading-relaxed text-gray-600">{t(userIngredients?.length
+                    ? "ไม่มีวัตถุดิบเพิ่มเติมนอกเหนือจากเมนูต้นแบบใน My Fridge"
+                    : "ไม่มีวัตถุดิบในตู้เย็น (คุณสามารถกดเพิ่มได้ที่แถบ My Fridge ด้านล่าง)")}</p>}
               </div>
             )}
           </section>

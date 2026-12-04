@@ -8,10 +8,10 @@ from typing import Literal
 from barcode_nutrition import product_contribution
 from nutrition.curated_aliases import ZERO_NUTRITION_CONSTANTS
 from nutrition.evidence import qualify_match
-from nutrition.lookup import MacroValues, match_ingredient
+from nutrition.lookup import MacroValues, match_ingredient, match_ingredient_id
 from nutrition.parser import parse_ingredient_string
 from nutrition.text import normalize_alias
-from nutrition.units import is_nonnegative_finite, resolve_grams_detailed
+from nutrition.units import is_nonnegative_finite, resolve_grams_detailed, resolve_product_quantity
 
 _MACRO_KEYS = ("calories", "protein_g", "carbs_g", "fat_g")
 
@@ -296,3 +296,54 @@ def compute_quantities_nutrition(db, quantities: list[dict], servings: int) -> N
 
 def compute_from_quantities(db, quantities: list[dict], servings: int) -> dict:
     return compute_quantities_nutrition(db, quantities, servings).nutrition
+
+
+def compute_catalog_nutrition(db, links, ingredients, servings) -> NutritionResult:
+    """Calculate the usable subtotal from catalog-backed recipe rows."""
+    _check_servings(servings)
+    totals = dict.fromkeys(_MACRO_KEYS)
+    reasons = []
+    for link in links:
+        entry = ingredients.get(link.catalog_ingredient_id)
+        name = entry.name if entry else link.original_name
+        if link.amount is None:
+            reason = "quantity_to_taste" if link.note else "quantity_unresolved"
+            reasons.append(f"{reason}: {name}")
+            continue
+        if entry is None:
+            match = match_ingredient(db, name)
+        else:
+            match = match_ingredient_id(db, entry.nutrition_id) if entry.nutrition_id is not None else None
+        if match is None:
+            reasons.append(f"composition_unavailable: {name}")
+            continue
+        qualification = qualify_match(name, match)
+        quantity = resolve_product_quantity(link.amount, link.unit)
+        if match.unit_basis == "100ml":
+            amount = quantity[0] if quantity and quantity[1] == "ml" else None
+        elif match.unit_basis == "100g":
+            if quantity and quantity[1] == "g":
+                amount = quantity[0]
+            else:
+                resolution = resolve_grams_detailed(link.amount, link.unit, match.portion_grams,
+                                                    verified_portion_grams=qualification.verified_portion_grams)
+                amount = resolution.grams
+                if amount is not None and not resolution.source_backed:
+                    reasons.append(f"portion_unverified: {name}")
+        else:
+            amount = None
+        if amount is None:
+            reasons.append(f"quantity_unresolved: {name}")
+            continue
+        missing = _missing_macro_keys(match.macros)
+        if missing:
+            reasons.append(f"macro_incomplete: {name}")
+        if not (qualification.identity_verified and qualification.macros_verified):
+            reasons.append("source_unverified")
+        derivation = match.derivation if isinstance(match.derivation, dict) else {}
+        if "proxy" in derivation:
+            reasons.append("proxy_composition")
+        if "energy_kcal" in derivation or "carbs_g" in derivation:
+            reasons.append("derived_macros")
+        _accumulate_macros(totals, match.macros, amount / 100)
+    return NutritionResult(_per_serving_nutrition(totals, servings), bool(reasons), list(dict.fromkeys(reasons)))

@@ -14,6 +14,8 @@ from sqlalchemy.pool import StaticPool
 from database.models import (
     Base,
     BaseRecipe,
+    BaseRecipeIngredientLink,
+    BaseRecipeRevision,
     IngredientNutrition,
     IngredientNutritionAlias,
     RecipeIngredientImage,
@@ -117,7 +119,10 @@ class SeedResilienceTests(unittest.TestCase):
         )
         Base.metadata.create_all(
             engine,
-            tables=[t.__table__ for t in (User, BaseRecipe, RecipeIngredientImage, IngredientNutrition, IngredientNutritionAlias)],
+            tables=[model.__table__ for model in (
+                User, BaseRecipe, BaseRecipeIngredientLink, BaseRecipeRevision,
+                RecipeIngredientImage, IngredientNutrition, IngredientNutritionAlias,
+            )],
         )
         self.Session = sessionmaker(bind=engine)
         patcher = patch("database.seed_postgres.SessionLocal", self.Session)
@@ -127,7 +132,7 @@ class SeedResilienceTests(unittest.TestCase):
     def _computed(self, name):
         return {"basis": "per_serving", "calories": float(len(name)), "protein_g": 1.0, "carbs_g": 1.0, "fat_g": 1.0}
 
-    def test_seed_persists_times_and_only_fills_matching_empty_ranges(self):
+    def test_seed_persists_times_on_first_insert_and_preserves_later_edits(self):
         with patch("database.seed_postgres.compute_from_quantities", return_value=self._computed("x")), redirect_stdout(StringIO()):
             seed()
             with self.Session() as db:
@@ -142,7 +147,7 @@ class SeedResilienceTests(unittest.TestCase):
             seed()
         with self.Session() as db:
             rows = db.query(BaseRecipe).order_by(BaseRecipe.id).all()
-            self.assertEqual((rows[0].total_time_min_minutes, rows[0].total_time_max_minutes), (25, 35))
+            self.assertEqual((rows[0].total_time_min_minutes, rows[0].total_time_max_minutes), (None, None))
             self.assertEqual((rows[1].total_time_min_minutes, rows[1].total_time_max_minutes), (40, 50))
             self.assertIsNone(rows[2].total_time_min_minutes)
             self.assertEqual(rows[2].instructions, ["Changed procedure"])

@@ -3,14 +3,21 @@ import RecipeNutrition from "../components/RecipeNutrition";
 import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
 import RecipeSheet from "../components/RecipeSheet";
 import RecipeInstructions from "../components/RecipeInstructions";
+import RecipeReportAction from "../components/RecipeReportAction";
 import { useLocale } from "../context/LocaleContext";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Star, Clock } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 
 import BottomMenu from "../components/bottomMenu";
 import { getTagColor } from "../utils/tagColors";
 import { formatIngredientName } from "../utils/translations";
+import { barcodeProductDescription, matchesCatalogStock, recipeSelection } from "../utils/ingredientPayload.js";
+
+function stockLabel(item) {
+  const product = item.barcode_product;
+  return [item.name !== product?.name && item.name, barcodeProductDescription(product), item.expiry_date].filter(Boolean).join(" · ");
+}
 
 export default function RecipeDetail({
   recipe,
@@ -21,53 +28,40 @@ export default function RecipeDetail({
   isFavorite,
   favoritePending,
   onToggleFavorite,
+  userIngredients = [],
+  savedSelection,
+  onAddFridgeItem,
+  focusIngredientId,
+  addedStockId,
+  notice,
+  reportFetch,
 }) {
     const { t, locale } = useLocale();
   const time = recipe?.estimated_total_time;
   const hasTime = Number.isSafeInteger(time?.min_minutes) && Number.isSafeInteger(time?.max_minutes)
     && time.min_minutes > 0 && time.max_minutes >= time.min_minutes;
-  const [ingredients, setIngredients] = useState(() => {
-    if (recipe && recipe.ingredients) {
-      return recipe.ingredients.map((ing, index) => ({
-        id: index + 1,
-        name: ing.name || ing,
-        image:
-          ing.image ||
-          "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=150",
-        selected: true,
-      }));
-    }
-    return [
-      {
-        id: 1,
-        name: "Green Oak",
-        image:
-          "https://images.unsplash.com/photo-1622206151226-18ca2c9ab4a1?ixlib=rb-4.0.3&auto=format&fit=crop&w=150&q=80",
-        selected: true,
-      },
-      {
-        id: 2,
-        name: "Tomatoes",
-        image:
-          "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?ixlib=rb-4.0.3&auto=format&fit=crop&w=150&q=80",
-        selected: true,
-      },
-      {
-        id: 3,
-        name: "Purple cabbage",
-        image:
-          "https://images.unsplash.com/photo-1596484552834-6a58f8510a76?ixlib=rb-4.0.3&auto=format&fit=crop&w=150&q=80",
-        selected: true,
-      },
-    ];
-  });
+  const ingredients = (recipe?.ingredients ?? []).map((ingredient, index) => ({
+    ...(typeof ingredient === "string" ? { name: ingredient } : ingredient),
+    id: index + 1,
+    image: ingredient?.image || "/images/No-image-available.png",
+  }));
+  const [unchecked, setUnchecked] = useState(savedSelection?.unchecked ?? []);
+  const [products, setProducts] = useState(savedSelection?.products ?? {});
+  const focusIngredient = useRef(null);
+  const readOnly = recipe?.availability === "read_only";
 
-  const toggleIngredient = (id) => {
-    setIngredients(
-      ingredients.map((ing) =>
-        ing.id === id ? { ...ing, selected: !ing.selected } : ing,
-      ),
-    );
+  useEffect(() => {
+    if (!focusIngredientId) return;
+    focusIngredient.current?.focus({ preventScroll: true });
+    focusIngredient.current?.scrollIntoView({ block: "center" });
+  }, [focusIngredientId]);
+
+  const toggleIngredient = id => setUnchecked(previous =>
+    previous.includes(id) ? previous.filter(row => row !== id) : [...previous, id],
+  );
+  const chooseProduct = (ingredient, product) => {
+    setProducts(previous => ({ ...previous, [ingredient.catalog_ingredient_id]: product }));
+    if (product) setUnchecked(previous => previous.filter(id => id !== ingredient.id));
   };
 
   return (
@@ -83,7 +77,7 @@ export default function RecipeDetail({
             <ChevronLeft className="w-6 h-6" />
           </button>
           <RecipeFavoriteButton key={recipe?.id} name={t(recipe?.name)} saved={isFavorite}
-            pending={favoritePending} disabled={recipe?.id == null}
+            pending={favoritePending} disabled={recipe?.id == null || (readOnly && !isFavorite)}
             onToggle={() => onToggleFavorite?.(recipe.id)} className="relative" />
         </div>
 
@@ -110,6 +104,12 @@ export default function RecipeDetail({
             <h2 className="recipe-title">
               {t(recipe?.name || "Dishes Name")}
             </h2>
+            {notice && <p role="status" className="text-sm leading-relaxed text-gray-700 bg-orange-50 rounded-xl px-3 py-2 mb-3">{t(notice)}</p>}
+            {readOnly && <p className="text-sm leading-relaxed text-gray-800 bg-gray-100 rounded-xl px-3 py-2 mb-3">
+              {t("เมนูนี้ปิดใช้งานแล้ว คุณยังเปิดอ่านสูตรได้")}
+            </p>}
+            {reportFetch && <RecipeReportAction apiFetch={reportFetch} recipe={recipe} source="base_recipe"
+              sourceId={recipe?.id} sourceRevision={recipe?.revision} />}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-2">
               <div className="flex items-center gap-2">
                 <Star className="w-5 h-5 text-orange-400 fill-orange-400" />
@@ -157,40 +157,84 @@ export default function RecipeDetail({
             <RecipeNutrition recipe={recipe} compact />
 
             <h3 className="text-xl font-medium text-black mb-4">{t("Ingredient")}</h3>
-            <p id="recipe-ingredient-help" className="text-sm text-gray-600 leading-relaxed mb-3">
+            {!readOnly && <p id="recipe-ingredient-help" className="text-sm text-gray-600 leading-relaxed mb-3">
               {t("เลือกวัตถุดิบที่ต้องการใช้ในสูตร")}
-            </p>
-            <div className="flex flex-col gap-3">
-              {ingredients.map((ing) => (
-                <label
-                  key={ing.id}
-                  className="recipe-ingredient-choice"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-white rounded-full overflow-hidden p-1 shadow-sm">
-                      <img
-                        src={ing.image}
-                        alt={formatIngredientName(ing.name, locale)}
-                        className="w-full h-full object-cover rounded-full"
-                      />
-                    </div>
-                    <div className="flex flex-col justify-center">
-                      <span className="font-medium text-black text-base capitalize">
-                        {formatIngredientName(ing.name, locale)}
-                      </span>
-                    </div>
-                  </div>
-                  <input type="checkbox" checked={ing.selected} onChange={() => toggleIngredient(ing.id)} aria-label={formatIngredientName(ing.name, locale)} aria-describedby="recipe-ingredient-help" className="h-5 w-5 shrink-0 accent-[#B93E25]" />
-                </label>
-              ))}
-            </div>
-              <RecipeInstructions instructions={recipe?.instructions?.map(step => t(step))} compact />
-              <button
-                onClick={() =>
-                  onConfirm(ingredients.filter((ing) => ing.selected))
+            </p>}
+            <ul className="flex flex-col gap-3">
+              {ingredients.map(ing => {
+                const name = formatIngredientName(ing.name, locale);
+                const options = readOnly ? [] : userIngredients.filter(item => matchesCatalogStock(ing, item));
+                if (focusIngredientId === ing.id && addedStockId != null) {
+                  options.sort((first, second) => Number(second.id === addedStockId) - Number(first.id === addedStockId));
                 }
-                className="recipe-primary-action"
-              >{t("ดำเนินการต่อ")}</button>
+                const selected = !unchecked.includes(ing.id);
+                const product = selected ? products[ing.catalog_ingredient_id] : null;
+                const focused = focusIngredientId === ing.id;
+                const hasNewOption = focused && options.some(item => item.id === addedStockId);
+                const canAdd = !readOnly && ing.catalog_ingredient_id != null
+                  && ing.catalog_status === "active" && onAddFridgeItem;
+                const choice = item => {
+                  const isCurrent = product?.id === item.id
+                    && product?.barcode_product?.revision === item.barcode_product?.revision;
+                  return <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-3">
+                    <span className="min-w-0 text-sm text-gray-800 wrap-anywhere">{stockLabel(item)}</span>
+                    {focused && item.id === addedStockId && <span className="text-xs font-semibold text-green-800">{t("เพิ่งเพิ่ม")}</span>}
+                    <button type="button" aria-pressed={isCurrent}
+                      ref={focused && item.id === addedStockId ? focusIngredient : undefined}
+                      onClick={() => chooseProduct(ing, item)}
+                      className="min-h-11 rounded-xl px-2 text-sm font-semibold text-[#9F351F] underline underline-offset-2">
+                      {t(isCurrent ? "เลือกแล้ว" : "ใช้รายการนี้")}
+                    </button>
+                  </div>;
+                };
+                return (
+                  <li key={ing.id} className="rounded-2xl bg-[#eeeef0]">
+                      <label className={`recipe-ingredient-choice ${readOnly ? "cursor-default!" : ""}`}>
+                      <div className="flex items-center gap-4">
+                        <span className="w-12 h-12 shrink-0 bg-white rounded-full overflow-hidden p-1 shadow-sm">
+                          <img src={ing.image} alt="" className="w-full h-full object-cover rounded-full" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block font-medium text-black text-base wrap-anywhere">{name}</span>
+                          {(ing.amount != null || ing.note) && <span className="block text-sm text-gray-600">
+                            {[ing.amount, ing.unit && t(ing.unit), ing.note].filter(value => value != null && value !== "").join(" ")}
+                          </span>}
+                        </span>
+                      </div>
+                      {!readOnly && <input type="checkbox" checked={selected} onChange={() => toggleIngredient(ing.id)}
+                        aria-label={name} aria-describedby="recipe-ingredient-help" className="h-5 w-5 shrink-0 accent-[#B93E25]" />}
+                    </label>
+                    {(options.length > 0 || product || canAdd) && <div className="px-3 pb-2">
+                      {(options.length > 0 || product) && <span className="inline-block rounded-full bg-green-100 text-green-900 px-2.5 py-1 text-xs font-semibold">
+                        {t(product ? "ใช้จาก My Fridge" : "มีใน My Fridge")}
+                      </span>}
+                      {options.length === 1 && choice(options[0])}
+                      {options.length > 1 && <details open={focused || undefined} className="mt-1">
+                        <summary className="cursor-pointer min-h-11 py-3 text-sm font-semibold text-gray-800">
+                          {t("ตัวเลือกใน My Fridge ({count})", { count: options.length })}
+                        </summary>
+                        {options.map(choice)}
+                      </details>}
+                      {product && <div className="flex flex-wrap items-center gap-x-3">
+                        {options.length !== 1 && <span className="text-sm text-gray-800 wrap-anywhere">{stockLabel(product)}</span>}
+                        <button type="button" className="min-h-11 text-sm font-medium underline underline-offset-2"
+                          onClick={() => chooseProduct(ing, null)}>{t("ใช้ชื่อจากเมนูต้นแบบ")}</button>
+                      </div>}
+                      {canAdd && <button type="button" ref={focused && !hasNewOption ? focusIngredient : undefined}
+                        onClick={() => onAddFridgeItem(ing, { unchecked, products })}
+                        className="block min-h-11 text-sm font-medium underline underline-offset-2 text-[#9F351F]">
+                        {t("เพิ่มรายการใหม่")}
+                      </button>}
+                    </div>}
+                  </li>
+                );
+              })}
+            </ul>
+            <RecipeInstructions instructions={recipe?.instructions?.map(step => t(step))} compact />
+            {!readOnly && <button
+              onClick={() => onConfirm(recipeSelection(ingredients, unchecked, products), { unchecked, products })}
+              className="recipe-primary-action"
+            >{t("ดำเนินการต่อ")}</button>}
         </RecipeSheet>
 
         {/* === 🔘 Bottom Navigation === */}

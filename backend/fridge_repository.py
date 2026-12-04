@@ -4,6 +4,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from catalog_repository import lock_catalog_entry, require_active_catalog_link
 from database.models import UserIngredient
 from image_urls import public_image_url
 from notification_repository import lock_notification_owner, withdraw_ingredient_notifications
@@ -39,6 +40,7 @@ def _public_ingredient(row: UserIngredient):
         "nutrition_data": _display_nutrition(row),
         "quantity_amount": row.quantity_amount,
         "quantity_unit": row.quantity_unit,
+        "catalog_ingredient_id": getattr(row, "catalog_ingredient_id", None),
     }
     if binding := barcode_binding(row):
         result["barcode_product"] = {
@@ -83,7 +85,9 @@ def insert_user_ingredient(
     barcode_binding=None,
     quantity_amount=None,
     quantity_unit=None,
+    catalog_ingredient_id=None,
 ):
+    require_active_catalog_link(catalog_ingredient_id, lock_catalog_entry(db, catalog_ingredient_id))
     row = UserIngredient(
         user_id=user_id,
         name=name,
@@ -95,6 +99,7 @@ def insert_user_ingredient(
         nutrition_data=_with_barcode_binding(nutrition_data, barcode_binding) if barcode_binding else nutrition_data,
         quantity_amount=quantity_amount,
         quantity_unit=quantity_unit,
+        catalog_ingredient_id=catalog_ingredient_id,
     )
     db.add(row)
     db.commit()
@@ -119,10 +124,17 @@ def delete_user_ingredient(db: Session, *, user_id: int, ingredient_id: int):
 
 def update_user_ingredient(db: Session, *, user_id: int, ingredient_id: int, values: dict | None,
                            new_binding=None, barcode_nutrition_data=None):
+    # Match create and catalog publication: lock the catalog record before the account.
+    catalog_id = values.get("catalog_ingredient_id") if values is not None else None
+    catalog_entry = lock_catalog_entry(db, catalog_id)
     lock_notification_owner(db, user_id)
     row = load_owned_fridge_items(db, user_id, [ingredient_id]).get(ingredient_id)
     if row is None:
         return None
+    if values is not None and "catalog_ingredient_id" in values:
+        if catalog_id != row.catalog_ingredient_id:
+            require_active_catalog_link(catalog_id, catalog_entry)
+            row.catalog_ingredient_id = catalog_id
     old_binding = barcode_binding(row)
     if new_binding:
         display = barcode_nutrition_data

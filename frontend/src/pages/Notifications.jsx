@@ -5,7 +5,7 @@ import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import NotificationImage, { NotificationKindIcon } from "../components/NotificationImage";
 import { useLocale } from "../context/LocaleContext";
-import { expiryEventText, notificationDisplayKind, notificationTimestamp } from "../utils/notificationPresentation";
+import { expiryEventText, notificationDisplayKind, notificationTimestamp, reportOutcomeText } from "../utils/notificationPresentation";
 
 const filterLabels = {
     all: "ทุกประเภท",
@@ -14,12 +14,15 @@ const filterLabels = {
     expiry_passed: "หมดอายุแล้ว",
     recipe_history_saved: "ประวัติการทำอาหาร",
     recipe_favorite_added: "Favorites",
+    recipe_report_result: "ผลรายงานปัญหาสูตร",
 };
 
 export default function Notifications({ items, ingredients = [], count, tab, onTabChange, kindFilter = "all", onKindFilterChange, loading, pending, error,
     nextCursor, onLoadMore, onRetry, onReadAll, onOpen, onBack, activeTab, setActiveTab, getScroll, rememberScroll }) {
     const { t, locale } = useLocale();
     const [filtersOpen, setFiltersOpen] = useState(false);
+    const [reportResult, setReportResult] = useState(null);
+    const reportDialog = useRef(null);
     const filterTrigger = useRef(null);
     const filtered = kindFilter !== "all";
     const scrollKey = filtered ? `${tab}:${kindFilter}` : tab;
@@ -36,6 +39,9 @@ export default function Notifications({ items, ingredients = [], count, tab, onT
         window.addEventListener("scroll", remember, { passive: true });
         return () => window.removeEventListener("scroll", remember);
     }, [scrollKey, rememberScroll]);
+    useEffect(() => {
+        if (reportResult && reportDialog.current && !reportDialog.current.open) reportDialog.current.showModal();
+    }, [reportResult]);
     const titles = { recipe_history_saved: "สร้างสูตรและบันทึกในประวัติแล้ว", recipe_favorite_added: "บันทึกเป็นสูตรที่ชอบแล้ว" };
     const now = new Date();
     const visibleItems = filtered ? items.filter(item => notificationDisplayKind(item, now) === kindFilter) : items;
@@ -90,16 +96,23 @@ export default function Notifications({ items, ingredients = [], count, tab, onT
                 <ul className="divide-y divide-gray-200">
                     {visibleItems.map(item => {
                         const expiry = item.kind.startsWith("expiry_");
+                        const isReport = item.kind === "recipe_report_result";
                         const expiryText = expiry && expiryEventText(item, t, locale, now);
                         const notified = notificationTimestamp(item.created_at, t, locale, now);
-                        return <li key={item.id}><button type="button" id={`notification-${item.id}`} onClick={() => onOpen(item)} disabled={pending || loading}
+                        return <li key={item.id}><button type="button" id={`notification-${item.id}`} onClick={() => {
+                            if (isReport) setReportResult(item);
+                            if (!isReport || !item.read_at) onOpen(item);
+                        }} disabled={pending || loading}
                             className="w-full scroll-mt-28 scroll-mb-28 text-left py-4 flex gap-3 rounded-xl hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-[#B93E25] disabled:opacity-60">
                             <NotificationImage kind={notificationDisplayKind(item, now)} image={expiry && ingredients.find(ingredient => ingredient.id === item.target_id)?.image} />
                             <span className="min-w-0 flex-1">
                                 <span className="flex items-baseline gap-2"><strong className="min-w-0 break-words text-base font-semibold leading-snug text-gray-900">{item.payload.name}</strong>
                                     {!item.read_at && <span aria-label={t("ยังไม่อ่าน")} className="w-2 h-2 shrink-0 rounded-full bg-[#B93E25]" />}</span>
-                                <span className={`block mt-0.5 text-sm leading-relaxed ${expiry ? "font-semibold text-gray-900" : "text-gray-800"}`}>{expiry ? expiryText.headline : t(titles[item.kind])}</span>
+                                <span className={`block mt-0.5 text-sm leading-relaxed ${expiry ? "font-semibold text-gray-900" : "text-gray-800"}`}>
+                                    {expiry ? expiryText.headline : isReport ? reportOutcomeText(item.payload.outcome, t) : t(titles[item.kind])}
+                                </span>
                                 {expiry && <span className="block text-xs leading-relaxed text-gray-700">{expiryText.detail}</span>}
+                                {isReport && item.payload.message && <span className="mt-1 line-clamp-2 wrap-anywhere text-sm text-gray-700">{item.payload.message}</span>}
                                 <time dateTime={item.created_at} title={notified.full} className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-gray-600 tabular-nums">
                                     <Bell aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                                     <span>{notified.text}</span>
@@ -110,6 +123,18 @@ export default function Notifications({ items, ingredients = [], count, tab, onT
                 </ul>
                 {nextCursor && !seekingMatches && <button type="button" onClick={onLoadMore} disabled={loading || pending} className="w-full min-h-11 rounded-full border border-gray-300 text-sm font-semibold text-gray-700 my-4 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#B93E25]">{t(loading ? "กำลังโหลดแจ้งเตือน..." : "โหลดเพิ่มเติม")}</button>}
             </div>
+            <dialog ref={reportDialog} aria-labelledby="report-result-heading" onClose={() => setReportResult(null)}
+                className="m-auto max-h-[80dvh] w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white p-5 text-gray-900 shadow-xl backdrop:bg-gray-900/50">
+                {reportResult && <>
+                    <h2 id="report-result-heading" className="text-lg font-bold">{t("ผลรายงานปัญหาสูตร")}</h2>
+                    <p className="mt-2 font-semibold wrap-anywhere">{reportResult.payload.name}</p>
+                    <p className="mt-1">{reportOutcomeText(reportResult.payload.outcome, t)}</p>
+                    {reportResult.payload.message && <p className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm text-gray-700">{reportResult.payload.message}</p>}
+                    <form method="dialog" className="mt-4 flex justify-end">
+                        <button className="min-h-11 rounded-xl bg-[#B93E25] px-4 font-semibold text-white">{t("ปิด")}</button>
+                    </form>
+                </>}
+            </dialog>
             <BottomMenu activeTab={activeTab} setActiveTab={setActiveTab} />
 
     </PageShell>;

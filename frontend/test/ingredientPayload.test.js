@@ -36,6 +36,39 @@ test("a confirmed barcode is sent as a string including its leading zero", () =>
   assert.equal(Object.hasOwn(toUserIngredientCreate({ ...input, barcodeCode: null }), "barcode_code"), false);
 });
 
+test("catalog matching requires a reviewed recipe row and prefers the fridge record's explicit link", () => {
+  const reviewed = { catalog_ingredient_id: 3, catalog_names: ["ซีอิ๊วขาว", "Soy sauce"] };
+  const stocks = [
+    { id: 1, name: "ซีอิ๊วขาว สูตรหวาน" },
+    { id: 2, name: "ＳＯＹ　 SAUCE " },
+    { id: 3, name: "ซีอิ๊วขาว", catalog_ingredient_id: 9 },
+    { id: 4, name: "ขวด A", catalog_ingredient_id: 3 },
+  ];
+  assert.deepEqual(stocks.filter(item => ingredientPayload.matchesCatalogStock(reviewed, item)).map(item => item.id), [2, 4]);
+  assert.equal(ingredientPayload.matchesCatalogStock({ ...reviewed, catalog_ingredient_id: null }, stocks[1]), false);
+});
+
+test("a reviewed ingredient keeps its base source until a product is deliberately selected", () => {
+  const rows = [
+    { id: 1, name: "Milk", catalog_ingredient_id: 8 },
+    { id: 2, name: "Milk", catalog_ingredient_id: 8 },
+    { id: 3, name: "Egg" },
+  ];
+  assert.deepEqual(toPresenceIngredients(ingredientPayload.recipeSelection(rows, [], {})), [
+    { id: 1, name: "Milk" }, { id: 3, name: "Egg" },
+  ]);
+  const selected = { id: 11, name: "Milk A", barcode_product: { revision: "old" } };
+  assert.deepEqual(toPresenceIngredients(ingredientPayload.recipeSelection(rows, [1], { 8: selected })), [
+    { name: "Milk A", fridge_ingredient_id: 11, fridge_binding_revision: "old" }, { id: 3, name: "Egg" },
+  ]);
+});
+
+test("adding or clearing a catalog link preserves backward-compatible omitted fields", () => {
+  assert.equal(Object.hasOwn(toUserIngredientCreate({ name: "Egg" }), "catalog_ingredient_id"), false);
+  assert.equal(toUserIngredientCreate({ name: "Egg", catalogIngredientId: 5 }).catalog_ingredient_id, 5);
+  assert.equal(toUserIngredientCreate({ name: "Egg", catalogIngredientId: null }).catalog_ingredient_id, null);
+});
+
 test("fridge expiry can be date-only, timed to the minute, or cleared without an orphan time", () => {
   const input = { name: "Milk", expiryDate: "2026-12-01" };
   assert.equal(Object.hasOwn(toUserIngredientCreate(input), "expiry_time"), false);

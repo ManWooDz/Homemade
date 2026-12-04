@@ -4,11 +4,12 @@ import { ChevronLeft, Star } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import RecipeContent from "../components/RecipeContent";
+import RecipeReportAction from "../components/RecipeReportAction";
 import { useLocale } from "../context/LocaleContext";
 
 const RATING_TAGS = ["Delicious", "Great", "Tasty", "Not Bad", "Meh"];
 
-export default function HistoryDetail({ item, onBack, activeTab, setActiveTab, onRateRecipe }) {
+export default function HistoryDetail({ item, onBack, activeTab, setActiveTab, onRateRecipe, reportFetch }) {
   const { t } = useLocale();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ stars: 0, tag: null, feedback: "" });
@@ -146,7 +147,8 @@ export default function HistoryDetail({ item, onBack, activeTab, setActiveTab, o
               className="min-h-11 rounded-full border border-[#B93E25] text-[#B93E25] px-5 font-semibold">{t(item.stars > 0 ? "แก้ไขคะแนน" : "ให้คะแนนเมนูนี้")}</button>}
           </section>
 
-          <RecipeContent recipe={item} />
+          <RecipeContent recipe={item} reportAction={reportFetch && item.id != null &&
+            <RecipeReportAction apiFetch={reportFetch} recipe={item} source="generated_recipe" sourceId={item.id} />} />
         </div>
 
         <div inert={saving}>

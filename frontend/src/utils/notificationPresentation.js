@@ -24,7 +24,21 @@ export const notificationCopy = [
     ["หมดอายุแล้ว", "Expired"],
     ["ไม่มีแจ้งเตือนประเภทนี้ในแท็บนี้", "No notifications of this type in this tab"],
     ["ดูทุกประเภท", "Show all types"],
+    ["ผลรายงานปัญหาสูตร", "Recipe report results"],
+    ["แก้ไขสูตรแล้ว", "The recipe was corrected"],
+    ["ส่งให้ทีมตรวจต่อแล้ว", "Sent to the team for further review"],
+    ["ตรวจแล้วไม่พบข้อผิดพลาด", "No issue was found on review"],
 ];
+
+const reportOutcomeLabels = {
+    fixed: "แก้ไขสูตรแล้ว",
+    escalated: "ส่งให้ทีมตรวจต่อแล้ว",
+    no_issue: "ตรวจแล้วไม่พบข้อผิดพลาด",
+};
+
+export function reportOutcomeText(outcome, t) {
+    return t(Object.hasOwn(reportOutcomeLabels, outcome) ? reportOutcomeLabels[outcome] : "ผลรายงานปัญหาสูตร");
+}
 
 const pastEventLabels = {
     expiry_near: "แจ้งเตือนก่อนวันหมดอายุ",

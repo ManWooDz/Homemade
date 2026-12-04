@@ -1,0 +1,64 @@
+.food-blog-banner {
+    aspect-ratio: 2 / 1;
+    overflow: hidden;
+    border-radius: 1.5rem;
+    background: #35251d;
+    box-shadow: 0 1px 3px #0002;
+}
+
+.food-blog-banner:focus-visible,
+.food-blog-banner:has(.food-blog-banner__link:focus-visible) {
+    outline: 2px solid #b93e25;
+    outline-offset: 3px;
+}
+
+.food-blog-banner--carousel {
+    touch-action: pan-y pinch-zoom;
+    user-select: none;
+}
+
+.food-blog-banner__track {
+    display: flex;
+    height: 100%;
+    transition: transform 300ms ease-out;
+}
+
+.food-blog-banner__slide {
+    flex: 0 0 100%;
+    min-width: 0;
+}
+
+.food-blog-banner__link {
+    position: relative;
+    display: flex;
+    align-items: end;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #35251d;
+    color: white;
+}
+
+.food-blog-banner__link img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.food-blog-banner__link .food-blog-banner__artwork {
+    object-fit: contain;
+}
+
+.food-blog-banner__link span {
+    position: relative;
+    width: 100%;
+    padding: 2rem 1.25rem 1rem;
+    background: linear-gradient(transparent, #000c 45%);
+    color: white;
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}

@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 import uvicorn
@@ -32,22 +32,32 @@ from typing import Annotated, List, Dict, Any, Optional, Literal
 
 from auth import (
     REFRESH_TOKEN_EXPIRE_DAYS,
+    check_account_session,
     clear_auth_cookies,
     create_access_token,
     create_refresh_token,
     get_current_user,
     hash_password,
     hash_token,
+    is_admin_user,
     revoke_refresh_token,
     rotate_refresh_token,
     set_auth_cookies,
     verify_password,
 )
 from csrf import verify_same_origin
+from admin_accounts import router as admin_accounts_router
+from admin_catalog import router as admin_catalog_router
+from recipe_reports import router as recipe_reports_router
+from food_blog import router as food_blog_router
 from barcode_nutrition import BarcodeNutritionLookupError, load_barcode_binding, product_display_nutrition
+from catalog_repository import (
+    catalog_entries, catalog_key, catalog_payloads, load_generation_base, public_recipes, read_recipe_records,
+    unique_catalog_names,
+)
 from database.db import get_db, SessionLocal
-from database.models import BaseRecipe, RecipeIngredientImage, RefreshToken, User, UserPreference
-from nutrition.calculator import compute_recipe_nutrition, compute_quantities_nutrition
+from database.models import BaseRecipe, BaseRecipeFavorite, BaseRecipeRevision, CatalogIngredient, RefreshToken, User, UserPreference
+from nutrition.calculator import compute_recipe_nutrition
 from nutrition.llm_fallback import NutritionLLMEstimator
 from email_sender import send_otp_email, validate_email_config
 import otp
@@ -58,7 +68,7 @@ from fridge_repository import (
 )
 from recipe_contracts import ingredient_names, validate_generated_recipe_shape
 from image_urls import public_image_url
-from user_profile import MAX_UPLOAD_BYTES, ProfileValidationError, normalize_avatar, user_payload, validate_display_name
+from user_profile import MAX_UPLOAD_BYTES, ProfileValidationError, normalize_avatar, user_payload as profile_payload, validate_display_name
 from history_repository import (
     get_history_embedding_snapshot,
     insert_generate_history,
@@ -112,6 +122,22 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Homemade Recipe API", lifespan=lifespan)
+app.include_router(admin_accounts_router)
+app.include_router(admin_catalog_router)
+app.include_router(recipe_reports_router)
+app.include_router(food_blog_router)
+
+
+def user_payload(user):
+    return {**profile_payload(user), "is_admin": is_admin_user(user.id)}
+
+
+@app.middleware("http")
+async def prevent_response_caching(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith(("/api/admin/", "/api/food-blog/")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 origins =[
     "http://localhost:5173",
@@ -361,65 +387,22 @@ def call_agentic_llm(ingredients, user_prefs, base_recipe, feedback=None):
 #  API Endpoint (ช่องทางรับส่งข้อมูล)
 # ==========================================
 
-# get recipes from database (PostgreSQL: base_recipes + recipe_ingredient_images)
 @app.get("/api/recipes")
-async def get_all_recipes(db: Session = Depends(get_db)):
+def get_all_recipes(db: Session = Depends(get_db)):
     try:
-        ingredient_map = {row.name: row.image for row in db.query(RecipeIngredientImage).all()}
-
-        recipes = []
-        for recipe in db.query(BaseRecipe).order_by(BaseRecipe.id).all():
-            # Recalculate read-only; stored catalog numbers may be legacy AI estimates.
-            nutrition_fields = {
-                "nutrition": None,
-                "computed_nutrition": None,
-                "nutrition_origin": "base_calculation",
-                "nutrition_calculation_status": "unavailable",
-                "nutrition_partially_estimated": True,
-                "nutrition_calculation_reasons": ["inputs_incomplete"],
-            }
-            try:
-                result = compute_quantities_nutrition(db, recipe.ingredient_quantities, recipe.servings)
-                nutrition_fields.update(
-                    nutrition=result.nutrition,
-                    computed_nutrition=result.nutrition,
-                    nutrition_calculation_status="limited" if result.partially_estimated else "calculated",
-                    nutrition_partially_estimated=result.partially_estimated,
-                    nutrition_calculation_reasons=result.partially_estimated_reasons,
-                )
-            except ValueError:
-                pass
-            mapped_ingredients = []
-            for ing in recipe.ingredients:
-                img_path = ingredient_map.get(ing.lower().strip())
-                img_url = public_image_url(img_path) if img_path else "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=150"
-                mapped_ingredients.append({
-                    "name": ing,
-                    "image": img_url
-                })
-
-            image_val = public_image_url(recipe.image)
-
-            recipes.append({
-                "id": recipe.id,
-                "name": recipe.name,
-                "short_description": recipe.short_description,
-                "ratings": recipe.ratings,
-                "review": recipe.review,
-                "estimated_total_time": {
-                    "min_minutes": recipe.total_time_min_minutes,
-                    "max_minutes": recipe.total_time_max_minutes,
-                } if recipe.total_time_min_minutes is not None and recipe.total_time_max_minutes is not None else None,
-                "image": image_val,
-                "tags": recipe.tags,
-                "ingredients": mapped_ingredients,
-                "servings": recipe.servings,
-                **nutrition_fields,
-                "instructions": recipe.instructions,
-            })
-        return {"status": "success", "data": recipes}
+        recipes = read_recipe_records(db, select(BaseRecipe).where(BaseRecipe.status == "published"))
+        return {"status": "success", "data": public_recipes(db, recipes)}
     except Exception as e:
         return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/ingredient-catalog")
+def get_ingredient_catalog(
+    q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return {"status": "success", "data": catalog_payloads(db, catalog_entries(db, q, active_only=True))}
 
 
 
@@ -456,6 +439,7 @@ class UserIngredientCreate(BaseModel):
     expiry_time: ExpiryTime | None = None
     nutrition_data: Optional[NutritionData] = None
     barcode_code: BarcodeCode | None = None
+    catalog_ingredient_id: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)] | None = None
     # Real, user-entered quantity — distinct from the legacy `quantity`
     # string column, left untouched/unused. amount is a client-writable
     # system boundary: reject non-positive/NaN/Infinity/absurd values here,
@@ -481,6 +465,7 @@ class UserIngredientUpdate(BaseModel):
     quantity_amount: Optional[float] = Field(gt=0, le=100000, allow_inf_nan=False, strict=True)
     quantity_unit: Optional[QuantityUnit]
     barcode_code: BarcodeCode | None = None
+    catalog_ingredient_id: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)] | None = None
 
     @field_validator("name")
     @classmethod
@@ -679,6 +664,11 @@ async def add_user_ingredient(
         db.close()
         binding = await _confirm_barcode_product(ingredient.barcode_code)
         display_nutrition = product_display_nutrition(binding) or display_nutrition
+    db.close()
+    return await run_in_threadpool(_save_new_ingredient, db, user_id, ingredient, binding, display_nutrition)
+
+
+def _save_new_ingredient(db, user_id, ingredient, binding, display_nutrition):
     try:
         created = insert_user_ingredient(
             db,
@@ -692,10 +682,16 @@ async def add_user_ingredient(
             barcode_binding=binding,
             quantity_amount=ingredient.quantity_amount,
             quantity_unit=ingredient.quantity_unit,
+            catalog_ingredient_id=ingredient.catalog_ingredient_id,
         )
         return {"status": "success", "data": created}
+    except HTTPException:
+        db.rollback()
+        raise
     except Exception as e:
         return {"status": "error", "message": str(e)}
+    finally:
+        db.close()
 
 
 async def _confirm_barcode_product(code):
@@ -722,14 +718,24 @@ async def edit_user_ingredient(
         db.close()
         binding = await _confirm_barcode_product(ingredient.barcode_code)
     values = ingredient.model_dump(exclude={"barcode_code"}, exclude_unset=True) if isinstance(ingredient, UserIngredientUpdate) else None
+    db.close()
+    return await run_in_threadpool(_save_ingredient_edit, db, user_id, ingredient_id, values, binding)
+
+
+def _save_ingredient_edit(db, user_id, ingredient_id, values, binding):
     try:
         updated = update_user_ingredient(
             db, user_id=user_id, ingredient_id=ingredient_id, values=values,
             new_binding=binding, barcode_nutrition_data=product_display_nutrition(binding) if binding else None,
         )
+    except HTTPException:
+        db.rollback()
+        raise
     except Exception:
         db.rollback()
         raise HTTPException(status_code=500, detail="Could not save ingredient") from None
+    finally:
+        db.close()
     if updated is None:
         raise HTTPException(status_code=404, detail="Ingredient not found")
     return {"status": "success", "data": updated}
@@ -973,6 +979,25 @@ async def get_base_favorites(
     return {"status": "success", "data": list_base_favorite_ids(db, current_user.id)}
 
 
+@app.get("/api/base-favorites/{recipe_id}/recipe")
+def get_favorite_base_recipe(
+    recipe_id: PositiveInt32Id, current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    records = read_recipe_records(db, select(BaseRecipe).join(BaseRecipeFavorite).where(
+        BaseRecipe.id == recipe_id, BaseRecipeFavorite.user_id == current_user.id,
+        BaseRecipe.status.in_(("published", "disabled"))
+    ))
+    if not records:
+        raise HTTPException(404, detail="Recipe not found")
+    row, _ = records[0]
+    if row.status == "disabled":
+        snapshot = db.get(BaseRecipeRevision, (row.id, row.revision))
+        if snapshot is not None and "public_recipe" in snapshot.data:
+            return {"status": "success", "data": snapshot.data["public_recipe"]}
+    return {"status": "success", "data": public_recipes(db, records)[0]}
+
+
 def _set_base_favorite(db, user, recipe_id, favorite):
     notifications = []
     if not set_base_favorite(db, user_id=user.id, base_recipe_id=recipe_id, favorite=favorite, notifications=notifications):
@@ -981,7 +1006,7 @@ def _set_base_favorite(db, user, recipe_id, favorite):
 
 
 @app.put("/api/base-favorites/{recipe_id}", dependencies=[Depends(verify_same_origin)])
-async def put_base_favorite(
+def put_base_favorite(
     recipe_id: PositiveInt32Id,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1028,6 +1053,9 @@ def _print_safe(message):
 
 
 def save_generate_history(db, user, request, final_output):
+    expected_version = user.session_version
+    latest = db.get(User, user.id, with_for_update=True, populate_existing=True)
+    check_account_session(db, latest, expected_version)
     # A recipe that already passed validation must never be lost because the
     # history write failed — swallow, roll back, log safely, return None.
     try:
@@ -1041,6 +1069,16 @@ def save_generate_history(db, user, request, final_output):
             pass
         _print_safe(f"[History] could not save generate history: {type(e).__name__}")
         return None
+
+
+def save_generation_result(db, user, request, final_output):
+    """Keep the locked history transaction and notification lookup on one worker."""
+    try:
+        history_id = save_generate_history(db, user, request, final_output)
+        notice = history_save_notification(db, user.id, history_id) if history_id is not None else None
+        return history_id, notice
+    finally:
+        db.close()
 
 
 # The checker (allergen_kg/match.py) scans ONLY recipe["adjusted_ingredients"]; steps and
@@ -1235,6 +1273,7 @@ class GenerateRecipeTextRequest(BaseModel):
     recipe: Dict[str, Any]
     ingredients: List[Any]
     preferences: Dict[str, str]
+    base_recipe_revision: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)] | None = None
     protein_target_g_per_serving: Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)] | None = None
 
     @field_validator("protein_target_g_per_serving")
@@ -1245,41 +1284,55 @@ class GenerateRecipeTextRequest(BaseModel):
         return value
 
 
-def _selected_fridge_bindings(db, user_id, items, names):
+def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=False):
     selected = [(index, item) for index, item in enumerate(items)
                 if isinstance(item, dict) and "fridge_ingredient_id" in item]
     if not selected:
-        return {}, None
+        return {}, None, names
     ids = [item["fridge_ingredient_id"] for _, item in selected]
     if any(type(item_id) is not int or not 1 <= item_id <= 2_147_483_647 for item_id in ids):
-        return {}, "fridge_selection_stale"
+        return {}, "fridge_selection_stale", names
     try:
+        rows = load_owned_fridge_items(db, user_id, ids)
+        catalog_ids = {identity for row in rows.values()
+                       if (identity := getattr(row, "catalog_ingredient_id", None)) is not None}
+        catalog_names = dict(db.execute(select(CatalogIngredient.id, CatalogIngredient.name)
+                                        .where(CatalogIngredient.id.in_(catalog_ids))).all()) if catalog_ids else {}
+        fallback_names = unique_catalog_names(
+            db, [row.name for row in rows.values() if getattr(row, "catalog_ingredient_id", None) is None]
+        ) if resolve_aliases else {}
         owned = {
-            item_id: (row.name.strip(), barcode_binding(row), bool(row.nutrition_data))
-            for item_id, row in load_owned_fridge_items(db, user_id, ids).items()
+            item_id: (row.name.strip(), barcode_binding(row), bool(row.nutrition_data),
+                      catalog_names.get(getattr(row, "catalog_ingredient_id", None),
+                                        fallback_names.get(catalog_key(row.name), row.name.strip())))
+            for item_id, row in rows.items()
         }
     finally:
         db.close()
-    identities = [ingredient_identity(name) for name in names]
-    counts = Counter(identities)
-    bindings = {}
+    canonical_names = list(names)
     for index, item in selected:
         snapshot = owned.get(item["fridge_ingredient_id"])
         if snapshot is None or snapshot[0] != names[index]:
-            return {}, "fridge_selection_stale"
-        _, binding, has_display_nutrition = snapshot
+            return {}, "fridge_selection_stale", names
+        _, binding, _, canonical_name = snapshot
         if item.get("fridge_binding_revision") != (binding["revision"] if binding else None):
-            return {}, "fridge_selection_stale"
+            return {}, "fridge_selection_stale", names
+        canonical_names[index] = canonical_name
+    identities = [ingredient_identity(name) for name in canonical_names]
+    counts = Counter(identities)
+    bindings = {}
+    for index, item in selected:
+        _, binding, has_display_nutrition, _ = owned[item["fridge_ingredient_id"]]
         identity = identities[index]
         if counts[identity] != 1:
-            return {}, "fridge_selection_conflict"
+            return {}, "fridge_selection_conflict", names
         reason = None
         if binding and not binding["active"]:
             reason = "product_relink_required"
         elif binding is None and has_display_nutrition:
             reason = "product_legacy_basis"
         bindings[identity] = (binding, reason)
-    return bindings, None
+    return bindings, None, canonical_names
 
 
 # generate recipe text from base recipe and user ingredients
@@ -1306,9 +1359,9 @@ async def generate_recipe_text(
         if preference_error:
             return preference_error
         ingredients_list_for_llm = ingredient_names(request.ingredients)
-        ingredients_name_only = [name.lower() for name in ingredients_list_for_llm]
-        fridge_bindings, fridge_error = _selected_fridge_bindings(
+        fridge_bindings, fridge_error, ingredients_list_for_llm = _selected_fridge_bindings(
             db, user_id, request.ingredients, ingredients_list_for_llm,
+            resolve_aliases=request.base_recipe_revision is not None,
         )
         if fridge_error:
             message = (
@@ -1317,8 +1370,9 @@ async def generate_recipe_text(
                 else "รายการใน My Fridge เปลี่ยนไป กรุณาเลือกวัตถุดิบอีกครั้ง"
             )
             return {"status": "error", "code": fridge_error, "message": message}
+        ingredients_name_only = [name.lower() for name in ingredients_list_for_llm]
         
-        base_recipe = request.recipe
+        base_recipe = load_generation_base(db, request.recipe, request.base_recipe_revision)
         
         print(f"[Recipe] generation started; ingredients={len(ingredients_list_for_llm)}")
 
@@ -1452,7 +1506,8 @@ async def generate_recipe_text(
 
         print("[4] Recipe generation completed")
 
-        history_id = save_generate_history(db, current_user, request, final_output)
+        db.close()
+        history_id, notice = await run_in_threadpool(save_generation_result, db, current_user, request, final_output)
 
         personalization_metadata = {
             "applied": personalization is not None,
@@ -1462,13 +1517,15 @@ async def generate_recipe_text(
 
         return {
             "status": "success",
-            "notification": history_save_notification(db, current_user.id, history_id) if history_id is not None else None,
+            "notification": notice,
             "data": {
                 **final_output,
                 "history_id": history_id,
                 "personalization": personalization_metadata,
             },
         }
+    except HTTPException:
+        raise
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
@@ -1534,8 +1591,8 @@ async def resend_registration(request: RegistrationTokenRequest, db: Session = D
 async def verify_registration(request: RegistrationVerifyRequest, response: Response, db: Session = Depends(get_db)):
     try:
         user = registration.verify_registration(db, request.registration_token, request.code)
-        access_token = create_access_token(user.id)
-        refresh_token = create_refresh_token(user.id)
+        access_token = create_access_token(user.id, user.session_version)
+        refresh_token = create_refresh_token(user.id, user.session_version)
         db.add(RefreshToken(
             user_id=user.id, token_hash=hash_token(refresh_token),
             expires_at=datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
@@ -1631,7 +1688,7 @@ def _generic_verify_otp_error() -> JSONResponse:
 
 
 @app.post("/api/auth/verify-otp", dependencies=[Depends(verify_same_origin)])
-async def verify_otp(request: VerifyOtpRequest, db: Session = Depends(get_db)):
+def verify_otp(request: VerifyOtpRequest, db: Session = Depends(get_db)):
     email = request.email.strip().lower()
     user = db.query(User).filter_by(email=email).first()
     if user is None:
@@ -1650,7 +1707,7 @@ class ResetPasswordRequest(BaseModel):
 
 
 @app.post("/api/auth/reset-password", dependencies=[Depends(verify_same_origin)])
-async def reset_password(request: ResetPasswordRequest, db: Session = Depends(get_db)):
+def reset_password(request: ResetPasswordRequest, db: Session = Depends(get_db)):
     # NOTE: JSONResponse with {"status": "error", ...}, not raise HTTPException —
     # same generic-error response shape convention verify_otp uses above, so
     # error bodies stay consistent across the password-reset flow.
@@ -1673,7 +1730,8 @@ async def reset_password(request: ResetPasswordRequest, db: Session = Depends(ge
     # all commit together in one transaction so a failure partway through
     # never leaves a burned ticket with the old password still active, or a
     # changed password with old sessions still valid.
-    user = db.get(User, user_id)
+    # Match suspension/refresh: lock the user before updating refresh rows.
+    user = db.get(User, user_id, with_for_update=True)
     user.hashed_password = hash_password(request.new_password)
     db.execute(
         update(RefreshToken)
@@ -1686,18 +1744,19 @@ async def reset_password(request: ResetPasswordRequest, db: Session = Depends(ge
 
 # login — OAuth2 password flow (form fields: username, password); username holds the email
 @app.post("/api/auth/login", dependencies=[Depends(verify_same_origin)])
-async def login(
+def login(
     response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
     email = form_data.username.strip().lower()
-    user = db.query(User).filter_by(email=email).first()
+    user = db.query(User).filter_by(email=email).with_for_update().first()
     if user is None or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
 
-    access_token = create_access_token(user.id)
-    refresh_token = create_refresh_token(user.id)
+    check_account_session(db, user, user.session_version)
+    access_token = create_access_token(user.id, user.session_version)
+    refresh_token = create_refresh_token(user.id, user.session_version)
     db.add(
         RefreshToken(
             user_id=user.id,
@@ -1712,9 +1771,15 @@ async def login(
 
 
 @app.post("/api/auth/refresh", dependencies=[Depends(verify_same_origin)])
-async def refresh(request: Request, response: Response, db: Session = Depends(get_db)):
+def refresh(request: Request, response: Response, db: Session = Depends(get_db)):
     raw_refresh = request.cookies.get("refresh_token")
-    result = rotate_refresh_token(db, raw_refresh) if raw_refresh else None
+    try:
+        result = rotate_refresh_token(db, raw_refresh) if raw_refresh else None
+    except HTTPException as error:
+        error_response = JSONResponse(status_code=error.status_code, content={"detail": error.detail})
+        clear_auth_cookies(error_response)
+        error_response.headers["Cache-Control"] = "no-store"
+        return error_response
     if result is None:
         # NOTE: must return a fresh JSONResponse here, not raise HTTPException.
         # FastAPI only merges the injected `response` parameter's headers into

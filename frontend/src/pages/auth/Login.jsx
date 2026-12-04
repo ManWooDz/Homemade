@@ -9,7 +9,7 @@ export default function Login() {
     const { t } = useLocale();
     const navigate = useNavigate();
     const location = useLocation();
-    const { login } = useAuth();
+    const { login, suspension } = useAuth();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
@@ -81,6 +81,14 @@ export default function Login() {
                                 </div>
                             </div>
 
+                            {suspension && !error && (
+                                <div role="alert" className="w-full text-body-medium text-red-800 bg-red-50 rounded-2xl px-4 py-3">
+                                    <p className="font-semibold">{t(suspension.action
+                                        ? "ทำรายการไม่สำเร็จ เนื่องจากบัญชีถูกระงับชั่วคราว"
+                                        : "บัญชีถูกระงับชั่วคราว")}</p>
+                                    {suspension.reason && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{suspension.reason}</p>}
+                                </div>
+                            )}
                             {error && <p role="alert" className="w-full text-body-medium text-red-700">{t(error)}</p>}
 
                             <button

@@ -6,6 +6,7 @@ import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import NutritionBox from "../components/NutritionBox";
 import ExpiryTimeField from "../components/ExpiryTimeField";
+import FridgeCatalogPicker from "../components/FridgeCatalogPicker";
 import AvatarCropper from "../components/AvatarCropper";
 import { profileImageError, profileErrorKey } from "../utils/profileValidation";
 import { toUserIngredientCreate } from "../utils/ingredientPayload";
@@ -13,18 +14,24 @@ import { hasIncompleteExpiryTime, INCOMPLETE_EXPIRY_TIME_MESSAGE, sortByExpiry }
 import { QUANTITY_UNITS, ENGLISH_QUANTITY_LABELS } from "../utils/quantityUnits";
 import { useAuth } from "../context/AuthContext";
 
+const categories = ["Meat & poultry", "Vegetables", "Fruits", "Other"];
+
 export default function AddIngredient({
     setUserIngredients,
     onBack,
+    onSaved,
     activeTab,
     setActiveTab,
     prefill,
+    recipeIngredient,
     expiryTimeEnabled = false,
 }) {
     const { t, locale } = useLocale();
     const { apiFetch } = useAuth();
-    const [name, setName] = useState(prefill?.name || "");
-    const [category, setCategory] = useState(prefill?.category || "Meat & poultry");
+    const [name, setName] = useState(prefill?.name || recipeIngredient?.name || "");
+    const [category, setCategory] = useState(prefill?.category ||
+        (recipeIngredient ? (categories.includes(recipeIngredient.category) ? recipeIngredient.category : "Other") : "Meat & poultry"));
+    const [catalogItem, setCatalogItem] = useState(recipeIngredient ?? null);
 
     const [searchTerm, setSearchTerm] = useState("");
     const [searchResults, setSearchResults] = useState([]);
@@ -36,7 +43,7 @@ export default function AddIngredient({
     // later rendering <img src="">. Seed with the same static fallback path
     // the backend itself defaults to (UserIngredientCreate.image).
     const [selectedImage, setSelectedImage] = useState(
-        prefill?.image || "/images/No-image-available.png",
+        prefill?.image || recipeIngredient?.image || "/images/No-image-available.png",
     );
     const [isSaving, setIsSaving] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -67,8 +74,6 @@ export default function AddIngredient({
     const closeCrop = () => setCropSource("");
 
     const inputClass = "w-full min-w-0 min-h-12 bg-white border border-gray-300 rounded-xl px-4 py-3 text-base text-gray-900 placeholder:text-gray-500 focus:outline-2 focus:outline-[#B93E25]";
-
-    const categories = ["Meat & poultry", "Vegetables", "Fruits", "Other"];
 
     useEffect(() => {
         const fetchFallback = async () => {
@@ -204,6 +209,7 @@ export default function AddIngredient({
                             quantityAmount,
                             quantityUnit,
                             barcodeCode: withoutBarcode ? null : barcodeCode,
+                            catalogIngredientId: catalogItem?.id,
                         }),
                     ),
                 },
@@ -215,7 +221,12 @@ export default function AddIngredient({
                 setUserIngredients(
                     (current) => sortByExpiry([...current, result.data]),
                 );
-                onBack(); // Return to previous screen (My Fridge)
+                if (onSaved) onSaved(result.data);
+                else onBack();
+            } else if (response.status === 409 && result.detail?.code === "catalog_ingredient_unavailable") {
+                setSaveError(recipeIngredient
+                    ? "วัตถุดิบกลางนี้ปิดรับรายการใหม่แล้ว กรุณากลับไปเลือกจากเมนู"
+                    : "รายการกลางนี้เลือกไม่ได้แล้ว กรุณาเลือกรายการอื่นหรือยกเลิกการเชื่อม");
             } else if (!withoutBarcode && barcodeCode && response.status === 502) {
                 setBarcodeLinkFailed(true);
                 setSaveError("ยืนยันข้อมูลสินค้าจากบาร์โค้ดไม่สำเร็จ ลองอีกครั้งหรือบันทึกโดยไม่ผูกบาร์โค้ด");
@@ -362,6 +373,13 @@ export default function AddIngredient({
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                             />
+                            <FridgeCatalogPicker apiFetch={apiFetch} initialQuery={name} selected={catalogItem}
+                                fixed={Boolean(recipeIngredient)} disabled={isSaving} onSelect={item => {
+                                    setCatalogItem(item);
+                                    if (!item) return;
+                                    if (!name.trim()) setName(item.name);
+                                    if (categories.includes(item.category)) setCategory(item.category);
+                                }} />
                         </div>
 
                         {/* Category Selection */}

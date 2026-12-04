@@ -9,14 +9,16 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from database.db import get_db
-from database.models import Base, BaseRecipe, RecipeIngredientImage
+from database.models import Base, BaseRecipe, BaseRecipeIngredientLink, RecipeIngredientImage
 from main import app
 
 
 class BaseRecipeTimeTests(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-        Base.metadata.create_all(self.engine, tables=[BaseRecipe.__table__, RecipeIngredientImage.__table__])
+        Base.metadata.create_all(self.engine, tables=[model.__table__ for model in (
+            BaseRecipe, BaseRecipeIngredientLink, RecipeIngredientImage
+        )])
         self.db = Session(self.engine, autoflush=False)
         self.recipe = BaseRecipe(name="Time menu", ingredients=[], instructions=[], nutrition={})
         self.db.add(self.recipe)

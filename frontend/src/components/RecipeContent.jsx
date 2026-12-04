@@ -5,7 +5,7 @@ import { useLocale } from "../context/LocaleContext";
 import { AlertTriangle, BookmarkCheck, Clock } from "lucide-react";
 import { getTagColor } from "../utils/tagColors";
 
-export default function RecipeContent({ recipe, onDone, compact = false, showStepClips = false, historySaved }) {
+export default function RecipeContent({ recipe, onDone, compact = false, showStepClips = false, historySaved, reportAction }) {
     const { t } = useLocale();
     const time = recipe.estimated_total_time;
     const hasTime = time && Object.keys(time).length === 2
@@ -31,6 +31,7 @@ export default function RecipeContent({ recipe, onDone, compact = false, showSte
       </div>
       {hasTime && <p className="text-sm text-gray-600 mb-3">{t("AI ประเมินเวลาเตรียม ปรุง และรอตามสูตร โดยวัตถุดิบสำเร็จรูปที่ระบุถือว่าเตรียมแล้ว")}</p>}
       <RecipeTextActions key={recipe.id ?? recipe.recipe_name} recipe={recipe} />
+      {reportAction}
 
       {/* Diet Tags */}
       {recipe.diet_tags && recipe.diet_tags.length > 0 && (

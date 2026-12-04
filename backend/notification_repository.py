@@ -121,6 +121,15 @@ def history_save_notification(db, user_id, history_id):
     return public_notification(row) if row else None
 
 
+def record_report_notification(db, *, user_id, report_id, name, outcome, message, created_at):
+    """Add a result notification to the transaction that closes its report."""
+    db.add(Notification(
+        user_id=user_id, kind="recipe_report_result", event_key=f"recipe_report:{report_id}",
+        target_type="recipe_report", target_id=report_id, created_at=created_at,
+        payload={"name": name, "outcome": outcome, "message": message},
+    ))
+
+
 def sync_expiry_notifications(db, user_id, *, now=None):
     try:
         lock_notification_owner(db, user_id)

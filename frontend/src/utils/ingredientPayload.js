@@ -12,16 +12,48 @@ function cleanIngredientName(value) {
 export function selectFridgeIngredient(items, item) {
   const displayedName = (ingredient) => normalizeForSearch(formatIngredientName(ingredient.name.trim(), "th"));
   const name = displayedName(item);
-  const selected = {
-    ...item,
-    id: `fridge-${item.id}`,
-    fridge_ingredient_id: item.id,
-    fridge_binding_revision: item.barcode_product?.revision ?? null,
-  };
+  const selected = asFridgeIngredient(item);
   const replaces = (candidate) => candidate.fridge_ingredient_id === item.id || displayedName(candidate) === name;
   const index = items.findIndex(replaces);
   if (index === -1) return [...items, selected];
   return [...items.slice(0, index), selected, ...items.slice(index + 1).filter((candidate) => !replaces(candidate))];
+}
+
+function asFridgeIngredient(item, slot) {
+  return {
+    ...item,
+    id: `fridge-${item.id}`,
+    fridge_ingredient_id: item.id,
+    fridge_binding_revision: item.barcode_product?.revision ?? null,
+    catalog_ingredient_id: slot?.catalog_ingredient_id ?? item.catalog_ingredient_id,
+  };
+}
+
+function catalogName(value) {
+  return typeof value === "string" ? value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase() : "";
+}
+
+export function matchesCatalogStock(slot, item) {
+  if (slot?.catalog_ingredient_id == null) return false;
+  if (item.catalog_ingredient_id != null) return item.catalog_ingredient_id === slot.catalog_ingredient_id;
+  const name = catalogName(item.name);
+  return Boolean(name && slot.catalog_names?.some(alias => catalogName(alias) === name));
+}
+
+export function recipeSelection(rows, unchecked, products) {
+  const selected = [];
+  const used = new Set();
+  for (const slot of rows) {
+    if (unchecked.includes(slot.id)) continue;
+    const catalogId = slot.catalog_ingredient_id;
+    if (catalogId != null) {
+      if (used.has(catalogId)) continue;
+      used.add(catalogId);
+    }
+    const product = catalogId != null ? products[catalogId] : null;
+    selected.push(product ? asFridgeIngredient(product, slot) : { ...slot, selected: true });
+  }
+  return selected;
 }
 
 export function isSelectedFridgeIngredient(items, item) {
@@ -70,6 +102,7 @@ export function toUserIngredientCreate({
   quantityAmount,
   quantityUnit,
   barcodeCode,
+  catalogIngredientId,
 }) {
   // "" from an empty number input/select must become null, not "" or NaN —
   // same 422 trap as expiry_date. Number("") is 0 (a real, wrong value), so
@@ -96,5 +129,6 @@ export function toUserIngredientCreate({
     // invalid combination on save.
     quantity_unit: parsedAmount == null ? null : quantityUnit || null,
     ...(barcodeCode ? { barcode_code: barcodeCode } : {}),
+    ...(catalogIngredientId !== undefined ? { catalog_ingredient_id: catalogIngredientId } : {}),
   };
 }

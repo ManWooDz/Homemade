@@ -424,6 +424,67 @@ COPY.push(
     ["6. โรยผักชีแล้วเสิร์ฟร้อน", "6. Garnish with cilantro and serve hot."],
 );
 
+COPY.push(
+    ["จัดการบัญชีผู้ใช้", "Manage user accounts"],
+    ["กลับหน้า Home", "Back to Home"],
+    ["ค้นหาด้วยชื่อหรืออีเมล", "Search by name or email"],
+    ["ค้นหา", "Search"],
+    ["กำลังโหลดบัญชี", "Loading accounts"],
+    ["โหลดข้อมูลบัญชีไม่สำเร็จ", "Could not load account information"],
+    ["ไม่พบบัญชีที่ตรงกับคำค้น", "No accounts match your search"],
+    ["กลับไปรายชื่อบัญชี", "Back to accounts"],
+    ["ถูกระงับ", "Suspended"],
+    ["ใช้งานอยู่", "Active"],
+    ["ระงับบัญชี", "Suspend account"],
+    ["เปิดใช้งานบัญชี", "Reactivate account"],
+    ["เหตุผลที่จะแสดงให้ผู้ใช้เห็น", "Reason shown to the user"],
+    ["เหตุผลที่เปิดใช้งานบัญชีอีกครั้ง", "Reason for reactivating the account"],
+    ["บันทึกสถานะบัญชีแล้ว", "Account status saved"],
+    ["บันทึกสถานะบัญชีไม่สำเร็จ กรุณาลองอีกครั้ง", "Could not update the account. Try again."],
+    ["สถานะบัญชีเปลี่ยนแล้ว กรุณาตรวจสอบก่อนยืนยันอีกครั้ง", "The account status changed. Review it before confirming again."],
+    ["ประวัติการเปลี่ยนสถานะบัญชี", "Account status history"],
+    ["ยังไม่มีประวัติการเปลี่ยนสถานะ", "No status changes yet"],
+    ["ดำเนินการโดย {name}", "Changed by {name}"],
+    ["ทำรายการไม่สำเร็จ เนื่องจากบัญชีถูกระงับชั่วคราว", "The action could not be completed because your account is suspended."],
+    ["บัญชีถูกระงับชั่วคราว", "Your account is suspended"],
+);
+
+COPY.push(
+    ["รายการกลาง: {name}", "Catalog ingredient: {name}"],
+    ["เชื่อมกับรายการกลางแล้ว", "Linked to the ingredient catalog"],
+    ["ยกเลิกการเชื่อม", "Unlink catalog ingredient"],
+    ["ปิดการค้นหารายการกลาง", "Close catalog search"],
+    ["ค้นหาในรายการวัตถุดิบกลาง", "Search the ingredient catalog"],
+    ["ชื่อในรายการวัตถุดิบกลาง", "Catalog ingredient name"],
+    ["กำลังค้นหาวัตถุดิบ...", "Searching for ingredients…"],
+    ["ค้นหารายการกลางไม่สำเร็จ ลองใหม่หรือใช้ชื่อที่กรอกเอง", "Could not search the catalog. Try again or use your own name."],
+    ["ไม่พบรายการตรงกัน ใช้ชื่อที่กรอกเองได้", "No matches. You can use your own name."],
+    ["รายการกลางนี้เลือกไม่ได้แล้ว กรุณาเลือกรายการอื่นหรือยกเลิกการเชื่อม", "This catalog ingredient is no longer available. Choose another or unlink it."],
+    ["วัตถุดิบกลางนี้ปิดรับรายการใหม่แล้ว กรุณากลับไปเลือกจากเมนู", "This ingredient can no longer be added. Go back to choose items for the recipe."],
+    ["กำลังโหลดเมนูโปรด", "Loading favorite recipes…"],
+    ["เปิดเมนู {name}", "Open {name}"],
+    ["ปิดใช้งานแล้ว", "Inactive"],
+    ["เมนูนี้ปิดใช้งานแล้ว คุณยังเปิดอ่านสูตรได้", "This recipe is inactive. You can still read it."],
+    ["เมนูต้นแบบมีการเปลี่ยนแปลง โปรดตรวจสอบและเลือกวัตถุดิบอีกครั้ง", "The base recipe has changed. Review it and select ingredients again."],
+    ["เมนูต้นแบบนี้ไม่พร้อมใช้งานแล้ว", "This base recipe is no longer available."],
+    ["มีใน My Fridge", "In My Fridge"],
+    ["ใช้จาก My Fridge", "Using from My Fridge"],
+    ["ใช้รายการนี้", "Use this item"],
+    ["เพิ่งเพิ่ม", "Just added"],
+    ["ตัวเลือกใน My Fridge ({count})", "My Fridge options ({count})"],
+    ["ใช้ชื่อจากเมนูต้นแบบ", "Use the base recipe ingredient"],
+    ["เพิ่มรายการใหม่", "Add another item"],
+    ["ไม่มีวัตถุดิบเพิ่มเติมนอกเหนือจากเมนูต้นแบบใน My Fridge", "No extra ingredients in My Fridge."],
+);
+
+COPY.push(
+    ["ผลคำนวณยังไม่รวม {name} ที่เติมตามชอบ", "The total excludes {name} added to taste."],
+    ["ยังใช้ปริมาณของ {name} คำนวณไม่ได้", "The amount of {name} could not be used in the calculation."],
+    ["ยังไม่มีข้อมูลโภชนาการอ้างอิงสำหรับ {name}", "No reference nutrition is available for {name}."],
+    ["การแปลงหน่วยของ {name} ยังใช้ค่าประมาณ", "The unit conversion for {name} is approximate."],
+    ["ข้อมูลสารอาหารหลักของ {name} ยังไม่ครบ", "Some macronutrient values for {name} are missing."],
+);
+
 const catalog = new Map();
 for (const pair of COPY) {
     for (const alias of [pair[2] ?? pair[0], pair[1]]) if (!catalog.has(alias)) catalog.set(alias, pair);

@@ -9,6 +9,7 @@ import BottomMenu from "../components/bottomMenu";
 import RecipeContent from "../components/RecipeContent";
 import RecipeSheet from "../components/RecipeSheet";
 import RecipeGenerating from "../components/RecipeGenerating";
+import RecipeReportAction from "../components/RecipeReportAction";
 
 export default function CookingPage({
   recipe,
@@ -23,6 +24,7 @@ export default function CookingPage({
   historyItem,
   onToggleFavorite,
   favoritePending,
+  reportFetch,
 }) {
     const { t } = useLocale();
   console.log("CookingPage");
@@ -277,7 +279,9 @@ export default function CookingPage({
         )}
         <RecipeSheet inline={isCustom}>
           <RecipeContent key={historyItem?.id ?? generatedRecipe.recipe_name} recipe={generatedRecipe} onDone={finishCooking}
-            historySaved={generatedRecipe._historyId != null} compact showStepClips />
+            historySaved={generatedRecipe._historyId != null} compact showStepClips
+            reportAction={reportFetch && <RecipeReportAction apiFetch={reportFetch} recipe={generatedRecipe}
+              source="generated_recipe" sourceId={generatedRecipe._historyId} />} />
         </RecipeSheet>
 
         {/* Bottom Navigation */}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bell, BookOpen, CalendarDays, Heart, Hourglass, TriangleAlert } from "lucide-react";
+import { Bell, BookOpen, CalendarDays, ClipboardCheck, Heart, Hourglass, TriangleAlert } from "lucide-react";
 
 const kinds = {
     expiry_near: { icon: Hourglass, tone: "bg-amber-50 text-amber-800" },
@@ -7,6 +7,7 @@ const kinds = {
     expiry_passed: { icon: TriangleAlert, tone: "bg-red-100 text-red-800" },
     recipe_history_saved: { icon: BookOpen, tone: "bg-slate-100 text-slate-700" },
     recipe_favorite_added: { icon: Heart, tone: "bg-rose-50 text-rose-800" },
+    recipe_report_result: { icon: ClipboardCheck, tone: "bg-teal-50 text-teal-800" },
 };
 const generic = { icon: Bell, tone: "bg-gray-100 text-gray-700" };
 
