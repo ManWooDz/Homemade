@@ -60,6 +60,7 @@ from database.models import BaseRecipe, BaseRecipeFavorite, BaseRecipeRevision, 
 from nutrition.calculator import FridgeNutritionContext, compute_recipe_nutrition
 from manual_nutrition import ManualNutrition
 from nutrition.llm_fallback import NutritionLLMEstimator
+from nutrition.targets import NutritionBounds, TargetKey, compare_targets, improves_targets, nutrition_retry_feedback, target_instructions
 from email_sender import send_otp_email, validate_email_config
 import otp
 import registration
@@ -1235,13 +1236,14 @@ def build_allergy_exhaustion_message(ingredient_names, user_prefs, resolved_bloc
 
 
 def run_generation_with_validation(generate_fn, ingredients, ingredients_name_only, user_prefs,
-                                   base_recipe, resolved_blocks, max_retries=3, llm_prefs=None):
+                                   base_recipe, resolved_blocks, max_retries=3, llm_prefs=None,
+                                   initial_feedback=None):
     # llm_prefs is what the generator sees (defaults to user_prefs); validation
     # always uses user_prefs.
     if llm_prefs is None:
         llm_prefs = user_prefs
     attempts_log = []
-    feedback = None
+    feedback = initial_feedback
     for attempt in range(1, max_retries + 1):
         print(f"Generation Attempt: {attempt}/{max_retries}")
         recipe = generate_fn(ingredients, llm_prefs, base_recipe, feedback=feedback)
@@ -1289,6 +1291,7 @@ class GenerateRecipeTextRequest(BaseModel):
     preferences: Dict[str, str]
     base_recipe_revision: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)] | None = None
     protein_target_g_per_serving: Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)] | None = None
+    nutrition_targets: Annotated[dict[TargetKey, NutritionBounds], Field(min_length=1)] | None = None
 
     @field_validator("protein_target_g_per_serving")
     @classmethod
@@ -1296,6 +1299,12 @@ class GenerateRecipeTextRequest(BaseModel):
         if value is not None and round(value, 1) != value:
             raise ValueError("Protein target must have at most one decimal place")
         return value
+
+    @model_validator(mode="after")
+    def _single_target_format(self):
+        if self.nutrition_targets is not None and self.protein_target_g_per_serving is not None:
+            raise ValueError("Use either nutrition bounds or the legacy protein target")
+        return self
 
 
 def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=False):
@@ -1350,6 +1359,95 @@ def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=Fals
         _, _, _, context = owned[item["fridge_ingredient_id"]]
         bindings[identity] = context
     return bindings, None, canonical_names
+
+
+def _evaluate_generated_recipe(final_output, ingredients_list_for_llm, fridge_bindings, protein_target, bounds):
+    # (rev 3) final_output may be a caller-owned object in some code
+    # paths -- copy before mutating so this never corrupts shared state.
+    final_output = public_recipe(final_output)
+    final_output.pop("nutrition_target_results", None)
+
+    # Only evaluate a candidate after it passes recipe validation.
+    llm_estimated_nutrition = final_output.get("nutrition")
+    target_result = None
+    nutrition_result = None
+    if protein_target is not None:
+        target_result = {
+            "target_g_per_serving": protein_target,
+            "computed_g_per_serving": None,
+            "difference_g_per_serving": None,
+            "status": "insufficient_data",
+        }
+        final_output["protein_target_result"] = target_result
+    try:
+        adjusted_ingredients = final_output.get("adjusted_ingredients", [])
+        nutrition_options = {"target_keys": tuple(bounds)} if bounds else {}
+        if fridge_bindings:
+            nutrition_options["fridge_context"] = {
+                raw: fridge_bindings[identity]
+                for raw in adjusted_ingredients
+                if (identity := parse_ingredient_declaration(raw, ingredients_list_for_llm)[0]) in fridge_bindings
+            }
+        # Named nutrition_db so it never shadows the request-scoped `db`
+        # parameter that save_generate_history uses below.
+        nutrition_db = SessionLocal()
+        try:
+            nutrition_result = compute_recipe_nutrition(
+                db=nutrition_db,
+                adjusted_ingredients=adjusted_ingredients,
+                instructions=final_output.get("instructions", []),
+                servings=final_output.get("servings", 1),
+                llm_estimator=NutritionLLMEstimator(),
+                **nutrition_options,
+            )
+        finally:
+            nutrition_db.close()
+
+        final_output["llm_estimated_nutrition"] = llm_estimated_nutrition
+        final_output["computed_nutrition"] = nutrition_result.nutrition
+        if nutrition_result.ingredient_evidence:
+            final_output["nutrition_ingredient_evidence"] = nutrition_result.ingredient_evidence
+        if nutrition_result.partially_estimated:
+            # `nutrition` keeps the LLM's original guess -- do not
+            # overwrite it with a partially-estimated computed value
+            # (design spec: "never let a partially-estimated number pass
+            # as fully grounded"). The computed value is still exposed
+            # separately as `computed_nutrition`.
+            final_output["nutrition_partially_estimated"] = True
+            print(f"[Nutrition Engine] partially_estimated; reasons={len(nutrition_result.partially_estimated_reasons)}")
+        else:
+            # Sanity bound on the COMPUTED result -- log and flag only,
+            # never retried (a computation bug is not the LLM's mistake
+            # to fix, see design spec). A failed bound means the value
+            # is not trustworthy as grounded, so it is treated exactly
+            # like the partially-estimated branch above: flag it, and
+            # leave `nutrition` as the LLM's guess.
+            computed_calories = nutrition_result.nutrition.get("calories", 0)
+            if computed_calories < 0 or computed_calories > 3000:
+                print("[Nutrition Engine] sanity_check_failed")
+                final_output["nutrition_partially_estimated"] = True
+            else:
+                final_output["nutrition"] = nutrition_result.nutrition
+                final_output["nutrition_partially_estimated"] = False
+        if target_result is not None and nutrition_result.protein_status != "insufficient_data":
+            computed = nutrition_result.nutrition
+            calories = computed.get("calories")
+            protein = computed.get("protein_g")
+            if (computed.get("basis") == "per_serving" and protein is not None
+                    and (calories is None or 0 <= calories <= 3000)):
+                target_result.update(
+                    computed_g_per_serving=protein,
+                    difference_g_per_serving=round(protein - protein_target, 1),
+                    status=nutrition_result.protein_status,
+                )
+    except Exception as e:
+        nutrition_result = None
+        print(f"[Nutrition Engine] calculation_failed: {type(e).__name__}")
+        final_output["llm_estimated_nutrition"] = llm_estimated_nutrition
+        final_output["nutrition_partially_estimated"] = True
+    if bounds:
+        final_output["nutrition_target_results"] = compare_targets(bounds, nutrition_result)
+    return final_output
 
 
 # generate recipe text from base recipe and user ingredients
@@ -1410,6 +1508,9 @@ async def generate_recipe_text(
         )
         llm_prefs = build_llm_prefs(user_prefs, resolved_blocks)
         protein_target = request.protein_target_g_per_serving
+        nutrition_targets = request.nutrition_targets
+        if nutrition_targets:
+            llm_prefs = {**llm_prefs, "เป้าหมายโภชนาการ": target_instructions(nutrition_targets)}
         if protein_target is not None:
             llm_prefs = {**llm_prefs, "เป้าหมายโปรตีน": f"พยายามให้ได้ {protein_target} กรัมต่อหนึ่งเสิร์ฟ"}
         if personalization is not None:
@@ -1436,90 +1537,26 @@ async def generate_recipe_text(
         elif isinstance(final_output, dict) and "error" in final_output:
              return {"status": "error", "message": final_output["error"]}
 
-        # (rev 3) final_output may be a caller-owned object in some code
-        # paths -- copy before mutating so this never corrupts shared state.
-        final_output = public_recipe(final_output)
-
-        # Nutrition Engine: runs exactly once, on the already-approved
-        # recipe -- never inside the retry loop above. Its own try/except
-        # is separate from this function's outer one, so an engine bug
-        # falls back to the LLM's own guess instead of discarding a
-        # recipe that already passed validation.
-        llm_estimated_nutrition = final_output.get("nutrition")
-        target_result = None
-        if protein_target is not None:
-            target_result = {
-                "target_g_per_serving": protein_target,
-                "computed_g_per_serving": None,
-                "difference_g_per_serving": None,
-                "status": "insufficient_data",
-            }
-            final_output["protein_target_result"] = target_result
-        try:
-            adjusted_ingredients = final_output.get("adjusted_ingredients", [])
-            nutrition_options = {}
-            if fridge_bindings:
-                nutrition_options["fridge_context"] = {
-                    raw: fridge_bindings[identity]
-                    for raw in adjusted_ingredients
-                    if (identity := parse_ingredient_declaration(raw, ingredients_list_for_llm)[0]) in fridge_bindings
-                }
-            # Named nutrition_db so it never shadows the request-scoped `db`
-            # parameter that save_generate_history uses below.
-            nutrition_db = SessionLocal()
+        final_output = _evaluate_generated_recipe(
+            final_output, ingredients_list_for_llm, fridge_bindings, protein_target, nutrition_targets,
+        )
+        if nutrition_targets and final_output["nutrition_target_results"]["status"] == "outside":
+            original_result = final_output["nutrition_target_results"]
             try:
-                nutrition_result = compute_recipe_nutrition(
-                    db=nutrition_db,
-                    adjusted_ingredients=adjusted_ingredients,
-                    instructions=final_output.get("instructions", []),
-                    servings=final_output.get("servings", 1),
-                    llm_estimator=NutritionLLMEstimator(),
-                    **nutrition_options,
+                candidate, _ = run_generation_with_validation(
+                    call_agentic_llm, ingredients_list_for_llm, ingredients_name_only, user_prefs,
+                    base_recipe, resolved_blocks, max_retries=1, llm_prefs=llm_prefs,
+                    initial_feedback=nutrition_retry_feedback(original_result, final_output["adjusted_ingredients"]),
                 )
-            finally:
-                nutrition_db.close()
-
-            final_output["llm_estimated_nutrition"] = llm_estimated_nutrition
-            final_output["computed_nutrition"] = nutrition_result.nutrition
-            if nutrition_result.ingredient_evidence:
-                final_output["nutrition_ingredient_evidence"] = nutrition_result.ingredient_evidence
-            if nutrition_result.partially_estimated:
-                # `nutrition` keeps the LLM's original guess -- do not
-                # overwrite it with a partially-estimated computed value
-                # (design spec: "never let a partially-estimated number pass
-                # as fully grounded"). The computed value is still exposed
-                # separately as `computed_nutrition`.
-                final_output["nutrition_partially_estimated"] = True
-                print(f"[Nutrition Engine] partially_estimated; reasons={len(nutrition_result.partially_estimated_reasons)}")
-            else:
-                # Sanity bound on the COMPUTED result -- log and flag only,
-                # never retried (a computation bug is not the LLM's mistake
-                # to fix, see design spec). A failed bound means the value
-                # is not trustworthy as grounded, so it is treated exactly
-                # like the partially-estimated branch above: flag it, and
-                # leave `nutrition` as the LLM's guess.
-                computed_calories = nutrition_result.nutrition.get("calories", 0)
-                if computed_calories < 0 or computed_calories > 3000:
-                    print("[Nutrition Engine] sanity_check_failed")
-                    final_output["nutrition_partially_estimated"] = True
-                else:
-                    final_output["nutrition"] = nutrition_result.nutrition
-                    final_output["nutrition_partially_estimated"] = False
-            if target_result is not None and nutrition_result.protein_status != "insufficient_data":
-                computed = nutrition_result.nutrition
-                calories = computed.get("calories")
-                protein = computed.get("protein_g")
-                if (computed.get("basis") == "per_serving" and protein is not None
-                        and (calories is None or 0 <= calories <= 3000)):
-                    target_result.update(
-                        computed_g_per_serving=protein,
-                        difference_g_per_serving=round(protein - protein_target, 1),
-                        status=nutrition_result.protein_status,
+                if candidate and "error" not in candidate:
+                    candidate = _evaluate_generated_recipe(
+                        candidate, ingredients_list_for_llm, fridge_bindings, None, nutrition_targets,
                     )
-        except Exception as e:
-            print(f"[Nutrition Engine] calculation_failed: {type(e).__name__}")
-            final_output["llm_estimated_nutrition"] = llm_estimated_nutrition
-            final_output["nutrition_partially_estimated"] = True
+                    if (candidate.get("servings") == final_output.get("servings")
+                            and improves_targets(original_result, candidate["nutrition_target_results"])):
+                        final_output = candidate
+            except Exception as exc:
+                print(f"[Nutrition Engine] retry_failed: {type(exc).__name__}")
 
         print("[4] Recipe generation completed")
 

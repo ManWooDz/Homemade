@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const require = createRequire(import.meta.url);
 const result = await build({
-    stdin: { contents: 'export { default as RecipeNutrition } from "./src/components/RecipeNutrition.jsx"; export { default as RecipeContent } from "./src/components/RecipeContent.jsx"; export { default as RecipeDetail } from "./src/pages/RecipeDetail.jsx"; export { setLocale } from "./src/context/LocaleContext";', resolveDir: fileURLToPath(new URL("../", import.meta.url)), loader: "jsx" },
+    stdin: { contents: 'export { default as RecipeNutrition } from "./src/components/RecipeNutrition.jsx"; export { default as RecipeContent } from "./src/components/RecipeContent.jsx"; export { default as RecipeDetail } from "./src/pages/RecipeDetail.jsx"; export { default as MacroTargetDialog } from "./src/components/MacroTargetDialog.jsx"; export { setLocale } from "./src/context/LocaleContext";', resolveDir: fileURLToPath(new URL("../", import.meta.url)), loader: "jsx" },
     bundle: true, write: false, platform: "node", format: "cjs", packages: "external", jsx: "automatic", loader: { ".png": "dataurl" },
     plugins: [{ name: "test-locale", setup(build) {
         build.onResolve({ filter: /\/context\/LocaleContext$/ }, () => ({ path: "locale", namespace: "test" }));
@@ -17,7 +17,7 @@ const result = await build({
 });
 const module = { exports: {} };
 new Function("require", "module", "exports", result.outputFiles[0].text)(require, module, module.exports);
-const { RecipeNutrition, RecipeContent, RecipeDetail, setLocale } = module.exports;
+const { RecipeNutrition, RecipeContent, RecipeDetail, MacroTargetDialog, setLocale } = module.exports;
 const macros = { basis: "per_serving", calories: 400, carbs_g: 50, protein_g: 20, fat_g: 0 };
 const render = recipe => renderToStaticMarkup(createElement(RecipeNutrition, { recipe }));
 
@@ -32,6 +32,56 @@ test("protein target compares the saved engine result and hides incomplete subto
     const unknown = render({ nutrition: macros, protein_target_result: { ...target, status: "insufficient_data" } });
     assert.match(unknown, /Not enough protein data to compare/);
     assert.doesNotMatch(unknown, /26\.7 g|above target/);
+});
+
+for (const locale of ["en", "th"]) {
+    test(`target dialog lists all bound operators and summarizes a saved zero in ${locale}`, () => {
+        setLocale(locale);
+        const html = renderToStaticMarkup(createElement(MacroTargetDialog, { targets: { protein_g: { min: 0 } } }));
+        assert.ok(html.includes(locale === "en" ? "Protein · At least 0 g" : "โปรตีน · อย่างน้อย 0 กรัม"));
+        assert.match(html, /<option value="min">/);
+        assert.match(html, /<option value="max">/);
+        assert.match(html, /<option value="range">/);
+        assert.equal(html.match(/<select /g).length, 2);
+    });
+
+    test(`saved serving targets show outside and unknown rows with their own evidence in ${locale}`, () => {
+        setLocale(locale);
+        const recipe = { nutrition: macros, nutrition_target_results: { status: "outside", targets: {
+            calories: { min: 350, max: 500, actual: null, source: null, status: "insufficient_data", distance: null, missing_ingredients: ["มะเขือเทศเชอร์รี"] },
+            protein_g: { max: 25, actual: 25.004, source: "ai_estimate", status: "outside", distance: 0.004 },
+        } } };
+        const html = renderToStaticMarkup(createElement(RecipeContent, { recipe }));
+        const english = locale === "en";
+        assert.ok(html.includes(english ? "Targets per serving" : "เป้าต่อเสิร์ฟ"));
+        assert.ok(html.includes(english ? "Outside target" : "นอกเป้า"));
+        assert.ok(html.includes(english ? "Between 350 kcal and 500 kcal" : "ระหว่าง 350 kcal ถึง 500 kcal"));
+        assert.ok(html.includes(english ? "Not enough data" : "ข้อมูลไม่พอ"));
+        assert.match(html, english ? /Missing information for: cherry tomatoes/ : /ข้อมูลที่ยังขาด: มะเขือเทศเชอร์รี/);
+        assert.ok(html.includes(english ? "At most 25 g" : "ไม่เกิน 25 กรัม"));
+        assert.ok(html.includes(english ? "Calculated: 25.004 g" : "คำนวณได้: 25.004 กรัม"));
+        assert.ok(html.includes(english ? "0.004 g above target" : "สูงกว่าเป้า 0.004 กรัม"));
+        assert.ok(html.includes(english ? "AI estimate" : "ประมาณจาก AI"));
+    });
+}
+
+test("reference target result displays met status for an inclusive zero bound", () => {
+    setLocale("en");
+    const html = render({ nutrition: macros, nutrition_target_results: { status: "met", targets: {
+        protein_g: { min: 0, actual: 0, source: "reference", status: "met", distance: 0 },
+    } } });
+    assert.match(html, /\bTarget met\b/);
+    assert.match(html, /At least 0 g/);
+    assert.match(html, /Calculated: 0 g/);
+    assert.doesNotMatch(html, /AI estimate|above target|below target/);
+});
+
+test("a submitted target with no comparison is surfaced without using the nutrition display totals", () => {
+    setLocale("en");
+    const html = render({ nutrition: macros, _unconfirmedNutritionTargets: { calories: { max: 450 } } });
+    assert.match(html, /The server did not return a target comparison/);
+    assert.match(html, /At most 450 kcal/);
+    assert.doesNotMatch(html, /Target met|Calculated: 400 kcal/);
 });
 
 test("product label evidence shows its basis, converted quantity, and generic fallback reason", () => {
@@ -172,6 +222,17 @@ test("the actual shared recipe body displays partial status for cooking/history 
     const html = renderToStaticMarkup(createElement(RecipeContent, { recipe: { recipe_name: "Test", nutrition: macros, nutrition_partially_estimated: true } }));
     assert.ok(html.includes("Includes estimates"));
     assert.ok(html.includes("View calculation details"));
+});
+
+test("per-serving macro targets distinguish an estimate from a missing comparison", () => {
+    setLocale("en");
+    const html = render({ nutrition: macros, macro_target_results: {
+        protein_g: { target_g_per_serving: 25, computed_g_per_serving: 27, difference_g_per_serving: 2, status: "estimated" },
+        fat_g: { target_g_per_serving: 10, computed_g_per_serving: null, difference_g_per_serving: null, status: "insufficient_data" },
+    } });
+    assert.match(html, /Protein target per serving: 25 g.*Estimated: 27 g/is);
+    assert.match(html, /Fat target per serving: 10 g.*Not enough data to compare/is);
+    assert.doesNotMatch(html, /Carbs target per serving/i);
 });
 
 test("ordinary recipe evidence discloses the raw potato weight assumption", () => {

@@ -3,7 +3,7 @@
 The base-seed numeric helper raises for unresolved or invalid inputs;
 neither an exact alias nor a hardcoded zero certifies grounding."""
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, TypedDict
 
 from barcode_nutrition import product_contribution
 from manual_nutrition import manual_label_contribution
@@ -17,6 +17,12 @@ from nutrition.units import is_nonnegative_finite, resolve_grams_detailed, resol
 _MACRO_KEYS = ("calories", "protein_g", "carbs_g", "fat_g")
 
 
+class TargetNutrient(TypedDict):
+    actual: float | None
+    source: Literal["reference", "ai_estimate"] | None
+    missing_ingredients: list[str]
+
+
 @dataclass
 class NutritionResult:
     nutrition: dict
@@ -24,6 +30,7 @@ class NutritionResult:
     partially_estimated_reasons: list[str]
     ingredient_evidence: list[dict] = field(default_factory=list)
     protein_status: Literal["calculated", "estimated", "insufficient_data"] = "insufficient_data"
+    target_nutrients: dict[str, TargetNutrient] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -65,10 +72,14 @@ def _check_servings(servings) -> None:
         raise ValueError("servings must be a positive finite number")
 
 
-def _per_serving_nutrition(totals: dict, servings) -> dict:
+def _per_serving_values(totals: dict, servings) -> dict:
     values = {key: total / servings if total is not None else None for key, total in totals.items()}
     if any(value is not None and not is_nonnegative_finite(value) for value in values.values()):
         raise ValueError("per-serving nutrition arithmetic overflow")
+    return values
+
+
+def _per_serving_nutrition(values: dict) -> dict:
     return {"basis": "per_serving", **{key: round(value, 1) if value is not None else None
                                         for key, value in values.items()}}
 
@@ -78,12 +89,14 @@ def _zero_nutrition_constant(name: str) -> MacroValues | None:
 
 
 def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, llm_estimator,
-                             *, fridge_context=None) -> NutritionResult:
+                             *, fridge_context=None, target_keys=()) -> NutritionResult:
     _check_servings(servings)
+    target_keys = tuple(target_keys)
     totals = dict.fromkeys(_MACRO_KEYS, None if fridge_context is not None else 0.0)
     reasons: list[str] = []
-    pending_llm_estimate: list[tuple[str, float, dict]] = []
+    pending_llm_estimate: list[tuple[float, dict, dict, list[str] | None]] = []
     ingredient_evidence: list[dict] = []
+    target_sources: list[dict] = []
     protein_contributors = 0
     protein_estimated = False
 
@@ -94,6 +107,8 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
         item = parse_ingredient_string(raw)
         trace = {"ingredient": item.name, "raw": raw, "source": "unresolved", "status": "incomplete"}
         ingredient_evidence.append(trace)
+        sources = dict.fromkeys(target_keys)
+        target_sources.append(sources)
         manual_failure = None
         if selected and selected.manual_label is not None:
             label, manual_failure = manual_label_contribution(selected.manual_label, item.quantity, item.unit)
@@ -103,6 +118,7 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
                 reasons.append(f"manual_label_unverified: {item.name}")
                 protein_contributors += 1
                 protein_estimated = True
+                sources.update(dict.fromkeys(target_keys, "reference"))
                 continue
             trace["manual_label_reason"] = manual_failure
 
@@ -116,6 +132,7 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
                     _accumulate_macros(totals, MacroValues(**label["contribution"]), 1)
                     trace.update(label, status="calculated")
                     protein_contributors += 1
+                    sources.update(dict.fromkeys(target_keys, "reference"))
                     continue
         fallback = fallback or manual_failure
         if fallback:
@@ -139,6 +156,7 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
                 reasons.append(f"gram conversion {resolution.method}; source unverified or estimated: {item.name}")
             if resolution.grams is not None:
                 trace.update(converted_quantity={"amount": resolution.grams, "unit": "g"}, method=resolution.method)
+                sources.update(dict.fromkeys(target_keys, "reference"))
             continue
 
         if item.parse_status == "unparsed":
@@ -177,9 +195,13 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
                 trace.update(source=match.source, source_ref=match.source_ref)
                 trace.setdefault("reason", "unsupported_nutrition_basis")
                 reasons.append(f"unsupported macro basis {match.unit_basis!r}; contribution skipped: {item.name}")
+                if target_keys:
+                    trace.update(converted_quantity={"amount": quantity_g, "unit": "g"}, method=resolution.method)
+                    pending_llm_estimate.append((quantity_g, trace, sources, list(_MACRO_KEYS)))
                 continue
             _add_contribution(totals, match.macros, quantity_g)
             missing = _missing_macro_keys(match.macros)
+            sources.update(dict.fromkeys((key for key in target_keys if key not in missing), "reference"))
             if "protein_g" not in missing:
                 protein_contributors += 1
                 protein_estimated |= (
@@ -199,6 +221,8 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
             if missing:
                 trace.setdefault("reason", "macro_incomplete")
                 reasons.append(f"missing or invalid {', '.join(missing)} in DB row {match.source_ref}: {item.name}")
+                if any(key in missing for key in target_keys):
+                    pending_llm_estimate.append((quantity_g, trace, sources, missing))
             elif generic_potato:
                 trace.setdefault("reason", "assumed_raw_potato_weight")
             elif "proxy" in derivation:
@@ -210,7 +234,7 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
             continue
         if match is None and quantity_g is not None:
             trace.update(converted_quantity={"amount": quantity_g, "unit": "g"}, method=resolution.method)
-            pending_llm_estimate.append((item.name, quantity_g, trace))
+            pending_llm_estimate.append((quantity_g, trace, sources, None))
             continue
         if match is not None:
             trace.update(source=match.source, source_ref=match.source_ref)
@@ -218,12 +242,24 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
         reasons.append(f"quantity or ingredient not resolved: {item.raw}")
 
     if pending_llm_estimate:
-        names = [name for name, _, _ in pending_llm_estimate]
+        names = [trace["ingredient"] for _, trace, _, _ in pending_llm_estimate]
         estimates = iter(llm_estimator.estimate(names))
-        for name, quantity_g, trace in pending_llm_estimate:
+        for quantity_g, trace, sources, reference_missing in pending_llm_estimate:
+            name = trace["ingredient"]
             macros = next(estimates, MacroValues(None, None, None, None))
+            if target_keys:
+                eligible = _MACRO_KEYS if reference_missing is None else [key for key in target_keys if key in reference_missing]
+                usable = {}
+                for key in eligible:
+                    value = getattr(macros, key)
+                    if is_nonnegative_finite(value):
+                        combined = (totals[key] or 0.0) + value * (quantity_g / 100.0)
+                        if is_nonnegative_finite(combined / servings):
+                            usable[key] = value
+                macros = MacroValues(**(dict.fromkeys(_MACRO_KEYS) | usable))
             _add_contribution(totals, macros, quantity_g)
             missing = _missing_macro_keys(macros)
+            sources.update(dict.fromkeys((key for key in target_keys if key not in missing), "ai_estimate"))
             if "protein_g" not in missing:
                 protein_contributors += 1
                 protein_estimated = True
@@ -233,15 +269,35 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
                 trace.setdefault("reason", "composition_unavailable")
                 reasons.append(f"could not estimate composition (no usable LLM result): {name}")
             else:
-                trace.update(source="llm_estimate", basis={"quantity": 100, "unit": "g"},
-                             status="incomplete" if missing else "estimated")
-                trace.setdefault("reason", "macro_incomplete" if missing else "composition_estimated")
+                if reference_missing is None:
+                    trace.update(source="llm_estimate", basis={"quantity": 100, "unit": "g"},
+                                 status="incomplete" if missing else "estimated")
+                    trace.setdefault("reason", "macro_incomplete" if missing else "composition_estimated")
+                else:
+                    trace["ai_estimated_nutrients"] = [key for key in reference_missing if key not in missing]
+                    trace["status"] = "incomplete" if any(key in missing for key in reference_missing) else "estimated"
                 reasons.append(f"LLM_ESTIMATE composition: {name}")
 
     if _has_deep_fry(instructions):
         reasons.append("deep-fry (ทอด): oil absorption not modeled, fat/kcal may be overcounted")
 
-    nutrition = _per_serving_nutrition(totals, servings)
+    per_serving = _per_serving_values(totals, servings)
+    nutrition = _per_serving_nutrition(per_serving)
+    target_nutrients: dict[str, TargetNutrient] = {}
+    for key in target_keys:
+        sources_for_key = [sources[key] for sources in target_sources]
+        complete = bool(sources_for_key) and all(sources_for_key)
+        missing_names = list(dict.fromkeys(trace["ingredient"] for trace, source in zip(ingredient_evidence, sources_for_key)
+                                           if source is None and trace["ingredient"]))
+        source = None
+        if complete:
+            source = "ai_estimate" if "ai_estimate" in sources_for_key else "reference"
+        target_nutrients[key] = {
+            # Measured zero constants can leave the legacy fridge subtotal unset.
+            "actual": (per_serving[key] or 0.0) if complete else None,
+            "source": source,
+            "missing_ingredients": missing_names,
+        }
     protein_status = "insufficient_data"
     if ingredient_evidence and protein_contributors == len(ingredient_evidence):
         # Some fridge-only zero contributors leave the legacy subtotal unset.
@@ -253,6 +309,7 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
         partially_estimated_reasons=reasons,
         ingredient_evidence=ingredient_evidence,
         protein_status=protein_status,
+        target_nutrients=target_nutrients,
     )
 
 
@@ -312,7 +369,7 @@ def compute_quantities_nutrition(db, quantities: list[dict], servings: int) -> N
         )
 
     return NutritionResult(
-        nutrition=_per_serving_nutrition(totals, servings),
+        nutrition=_per_serving_nutrition(_per_serving_values(totals, servings)),
         partially_estimated=bool(reasons),
         partially_estimated_reasons=list(dict.fromkeys(reasons)),
     )
@@ -370,4 +427,5 @@ def compute_catalog_nutrition(db, links, ingredients, servings) -> NutritionResu
         if "energy_kcal" in derivation or "carbs_g" in derivation:
             reasons.append("derived_macros")
         _accumulate_macros(totals, match.macros, amount / 100)
-    return NutritionResult(_per_serving_nutrition(totals, servings), bool(reasons), list(dict.fromkeys(reasons)))
+    return NutritionResult(_per_serving_nutrition(_per_serving_values(totals, servings)),
+                           bool(reasons), list(dict.fromkeys(reasons)))

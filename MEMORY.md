@@ -1539,3 +1539,9 @@
 - what happened: combined full spec/MEMORY output exceeded the tool output budget during OmniRoute guidance.
 - root cause: requested both large project records without a per-file output bound.
 - correct behavior: read bounded current spec sections and relevant MEMORY matches separately; never treat truncated output as a complete read.
+
+
+**Verify the role for Docker database probes (2026-12-09):**
+- what happened: a post-UAT connection count via `docker exec ... psql` failed because PostgreSQL had no `root` role. The command did not stop the container.
+- root cause: `psql` selected the container OS user when no database user was specified.
+- correct behavior: use the already verified project connection configuration without printing it, use a read-only transaction, and require an explicit zero external-client count before stopping the owner-started container.

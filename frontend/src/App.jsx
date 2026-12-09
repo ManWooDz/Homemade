@@ -1137,7 +1137,7 @@ function App() {
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
                 onBack={() => setCurrentView("recipe-detail")}
-                onGenerate={async (preferences, updatedIngredients, proteinTarget) => {
+                onGenerate={async (preferences, updatedIngredients, nutritionTargets) => {
                     const serial = recipeNavigationSerial.current;
                     const preferenceError = await validateAllergyPreferences(apiFetch, preferences);
                     if (preferenceError) return preferenceError;
@@ -1148,6 +1148,7 @@ function App() {
                     setGenerateError(null);
                     setIsGenerating(true);
                     try {
+                        const requestedTargets = Object.entries(nutritionTargets ?? {});
                         const response = await apiFetch("/api/generate-recipe-text", {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
@@ -1158,13 +1159,17 @@ function App() {
                                     updatedIngredients || selectedIngredients,
                                 ),
                                 preferences,
-                                ...(proteinTarget != null && { protein_target_g_per_serving: proteinTarget }),
+                                ...(requestedTargets.length > 0 && { nutrition_targets: nutritionTargets }),
                             })
                         });
                         const result = await response.json();
                         if (response.ok && result.status === "success") {
                             const historyId = result.data.history_id ?? null;
-                            setGeneratedRecipe({ ...result.data, _historyId: historyId });
+                            const unconfirmedTargets = Object.fromEntries(requestedTargets
+                                .filter(([key]) => !result.data.nutrition_target_results?.targets?.[key]));
+                            setGeneratedRecipe({ ...result.data, _historyId: historyId,
+                                ...(Object.keys(unconfirmedTargets).length > 0 && { _unconfirmedNutritionTargets: unconfirmedTargets }),
+                            });
                             if (historyId !== null) {
                                 if (result.notification) void loadNotifications(notificationTabRef.current);
                                 setCookingHistory((prev) => [

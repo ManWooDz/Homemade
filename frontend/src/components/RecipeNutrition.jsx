@@ -1,5 +1,7 @@
 import { useLocale } from "../context/LocaleContext";
 import { ChevronDown } from "lucide-react";
+import { NUTRITION_TARGET_FIELDS, nutritionTargetBoundsLabel } from "../utils/cookingPreferences";
+import { formatIngredientName } from "../utils/translations";
 
 const MACROS = [
     ["calories", "แคลอรี่", "kcal"],
@@ -52,6 +54,54 @@ const INGREDIENT_REASONS = {
     manual_label_unverified: "ข้อมูลจากฉลากที่คุณกรอกยังไม่ได้รับการตรวจยืนยัน",
 };
 const quantityLabel = (unit, locale) => unit === "ml" ? (locale === "en" ? "mL" : "มล.") : (locale === "en" ? "g" : "กรัม");
+const TARGET_STATUS_LABELS = { met: "เข้าเป้า", outside: "นอกเป้า", insufficient_data: "ข้อมูลไม่พอ" };
+const TARGET_STATUS_STYLES = { met: "bg-emerald-50 text-emerald-800", outside: "bg-amber-50 text-amber-900", insufficient_data: "bg-gray-100 text-gray-700" };
+
+function TargetStatus({ status, t }) {
+    const key = Object.hasOwn(TARGET_STATUS_LABELS, status) ? status : "insufficient_data";
+    return <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${TARGET_STATUS_STYLES[key]}`}>{t(TARGET_STATUS_LABELS[key])}</span>;
+}
+
+function NutritionTargetResults({ results, unconfirmedTargets, locale, t }) {
+    const rows = NUTRITION_TARGET_FIELDS.filter(([key]) => results?.targets?.[key] || unconfirmedTargets?.[key]);
+    if (!rows.length) return null;
+    const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
+    const status = unconfirmedTargets && results?.status !== "outside" ? "insufficient_data" : results?.status;
+    return <div className="mb-4 rounded-2xl border border-gray-200 px-4 text-sm text-gray-700">
+        <div className="py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-semibold text-gray-900">{t("เป้าต่อเสิร์ฟ")}</h4>
+                <TargetStatus status={status} t={t} />
+            </div>
+            {unconfirmedTargets && <p className="mt-2">{t("ระบบยังไม่ได้ส่งผลเปรียบเทียบกับเป้าหมาย")}</p>}
+        </div>
+        <ul className="divide-y divide-gray-200 border-t border-gray-200">
+            {rows.map(([key, label, unit]) => {
+                const result = results?.targets?.[key];
+                const bounds = result ?? unconfirmedTargets[key];
+                const format = value => `${numbers.format(value)} ${t(unit)}`;
+                const hasActual = (result?.status === "outside" || result?.status === "met") && hasValue(result.actual);
+                const below = result?.min != null && result.actual < result.min;
+                const missing = result?.status === "insufficient_data" && Array.isArray(result.missing_ingredients)
+                    ? result.missing_ingredients.map(name => formatIngredientName(name, locale)) : [];
+                return <li key={key} className="space-y-1 py-3 wrap-anywhere">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold text-gray-900">{t(label)}</p>
+                        <TargetStatus status={result?.status} t={t} />
+                        {result?.source === "ai_estimate" && <span className="rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-800">{t("ประมาณจาก AI")}</span>}
+                    </div>
+                    <p>{nutritionTargetBoundsLabel(bounds, format, t)}</p>
+                    {hasActual && <p>{t("คำนวณได้: {amount}", { amount: format(result.actual) })}</p>}
+                    {hasActual && result.status === "outside" && hasValue(result.distance) && <p>{t(
+                        below ? "ต่ำกว่าเป้า {amount}" : "สูงกว่าเป้า {amount}", {
+                            amount: result.distance > 0 && result.distance < 0.001 ? `<${format(0.001)}` : format(result.distance),
+                        })}</p>}
+                    {missing.length > 0 && <p>{t("ข้อมูลที่ยังขาด: {names}", { names: missing.join(", ") })}</p>}
+                </li>;
+            })}
+        </ul>
+    </div>;
+}
 
 export default function RecipeNutrition({ recipe, compact = false }) {
     const { t, locale } = useLocale();
@@ -59,6 +109,9 @@ export default function RecipeNutrition({ recipe, compact = false }) {
     const computed = recipe.computed_nutrition;
     const estimate = recipe.llm_estimated_nutrition;
     const target = recipe.protein_target_result;
+    const targetRows = [["protein_g", "โปรตีน"], ["carbs_g", "คาร์โบไฮเดรต"], ["fat_g", "ไขมัน"]]
+        .map(([key, label]) => [key, label, recipe.macro_target_results?.[key] ?? (key === "protein_g" ? target : null)])
+        .filter(([, , result]) => hasValue(result?.target_g_per_serving));
     const ingredientEvidence = Array.isArray(recipe.nutrition_ingredient_evidence)
         ? recipe.nutrition_ingredient_evidence.filter((item) => item && typeof item === "object") : [];
     const baseCalculation = recipe.nutrition_origin === "base_calculation";
@@ -93,18 +146,28 @@ export default function RecipeNutrition({ recipe, compact = false }) {
         ? `${new Intl.NumberFormat(locale === "en" ? "en-US" : "th-TH", { maximumFractionDigits: 1 }).format(value)} ${t(unit)}`
         : "—";
     const basis = (data) => data?.basis === "per_serving" ? t("ต่อ 1 ที่") : t("ไม่ระบุฐานปริมาณ");
-    const canCompareProtein = (target?.status === "calculated" || target?.status === "estimated")
-        && hasValue(target.computed_g_per_serving) && Number.isFinite(target.difference_g_per_serving);
-
     return (
         <section className="recipe-nutrition mb-6" aria-label={t("Nutrition")}>
             <h3 className="text-xl font-bold text-gray-900 mb-3">{t("Nutrition")}</h3>
-            {hasValue(target?.target_g_per_serving) && <div className="mb-4 rounded-2xl border border-gray-200 p-4 text-sm text-gray-700">
-                <p className="font-semibold text-gray-900">{t("เป้าโปรตีนต่อเสิร์ฟ: {amount}", { amount: format(target.target_g_per_serving, "g") })}</p>
-                {canCompareProtein ? <>
-                    <p>{t(target.status === "estimated" ? "โปรตีนโดยประมาณ: {amount}" : "โปรตีนที่คำนวณได้: {amount}", { amount: format(target.computed_g_per_serving, "g") })}</p>
-                    <p>{t(target.difference_g_per_serving > 0 ? "สูงกว่าเป้า {amount}" : target.difference_g_per_serving < 0 ? "ต่ำกว่าเป้า {amount}" : "ส่วนต่างจากเป้า {amount}", { amount: format(Math.abs(target.difference_g_per_serving), "g") })}</p>
-                </> : <p>{t("ข้อมูลโปรตีนไม่พอสำหรับเปรียบเทียบ")}</p>}
+            <NutritionTargetResults results={recipe.nutrition_target_results} unconfirmedTargets={recipe._unconfirmedNutritionTargets} locale={locale} t={t} />
+            {targetRows.length > 0 && <div className="mb-4 divide-y divide-gray-200 rounded-2xl border border-gray-200 px-4 text-sm text-gray-700">
+                {targetRows.map(([key, label, result]) => {
+                    const legacy = key === "protein_g" && !recipe.macro_target_results;
+                    const canCompare = (result.status === "calculated" || result.status === "estimated")
+                        && hasValue(result.computed_g_per_serving) && Number.isFinite(result.difference_g_per_serving);
+                    const amount = format(result.target_g_per_serving, "g");
+                    const computedLabel = legacy
+                        ? (result.status === "estimated" ? "โปรตีนโดยประมาณ: {amount}" : "โปรตีนที่คำนวณได้: {amount}")
+                        : (result.status === "estimated" ? "โดยประมาณ: {amount}" : "คำนวณได้: {amount}");
+                    return <div key={key} className="py-3">
+                        <p className="font-semibold text-gray-900">{legacy ? t("เป้าโปรตีนต่อเสิร์ฟ: {amount}", { amount })
+                            : t("เป้า{nutrient}ต่อเสิร์ฟ: {amount}", { nutrient: t(label), amount })}</p>
+                        {canCompare ? <>
+                            <p>{t(computedLabel, { amount: format(result.computed_g_per_serving, "g") })}</p>
+                            <p>{t(result.difference_g_per_serving > 0 ? "สูงกว่าเป้า {amount}" : result.difference_g_per_serving < 0 ? "ต่ำกว่าเป้า {amount}" : "ส่วนต่างจากเป้า {amount}", { amount: format(Math.abs(result.difference_g_per_serving), "g") })}</p>
+                        </> : <p>{t(legacy ? "ข้อมูลโปรตีนไม่พอสำหรับเปรียบเทียบ" : "ข้อมูลไม่พอสำหรับเปรียบเทียบ")}</p>}
+                    </div>;
+                })}
             </div>}
             <div className="mb-4 rounded-2xl border border-gray-200 p-4 text-sm text-gray-700">
                 <p className="font-semibold text-gray-900">{t(status)}</p>

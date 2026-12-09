@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { setImmediate } from "node:timers";
 import { ALLERGY_OPTIONS, ALLERGY_NONE, DIETARY_NONE, OTHER_OPTION, EQUIPMENT_NONE, TASTE_OPTIONS } from "../src/constants/preferenceOptions.js";
-import { emptyCookingPreferences, readCookingPreferences, serializeCookingPreferences, classifyRestriction, toggleCookingChoice, cookingPreferenceError, generationPreferences, parseProteinTarget, loadCookingPreferences, mergeUntouchedPreferences, orderedPreferenceSaver } from "../src/utils/cookingPreferences.js";
+import { emptyCookingPreferences, readCookingPreferences, serializeCookingPreferences, classifyRestriction, toggleCookingChoice, cookingPreferenceError, generationPreferences, parseProteinTarget, parseNutritionTargetBounds, loadCookingPreferences, mergeUntouchedPreferences, orderedPreferenceSaver } from "../src/utils/cookingPreferences.js";
 import { translate } from "../src/utils/translations.js";
 
 test("all ten groups round-trip and stay distinct from dietary guidance and taste", () => {
@@ -124,28 +124,92 @@ test("optional protein target accepts one decimal and rejects invalid input", ()
     }
 });
 
+test("nutrition target bounds preserve zero and distinguish no target from invalid input", () => {
+    const parseBounds = parseNutritionTargetBounds;
+    assert.equal(parseBounds("", "", ""), null);
+    assert.deepEqual(parseBounds("max", "", "0"), { max: 0 });
+    assert.deepEqual(parseBounds("min", " 25 ", "ignored"), { min: 25 });
+    assert.deepEqual(parseBounds("range", "0", "0"), { min: 0, max: 0 });
+    assert.deepEqual(parseBounds("range", "25", "30"), { min: 25, max: 30 });
+    assert.equal(parseBounds("range", "30", "25"), undefined);
+    assert.equal(parseBounds("range", "", "25"), undefined);
+    for (const value of ["", "25.0", "25.1", "-1", "1e2", "9007199254740992"]) {
+        assert.equal(parseBounds("min", value, ""), undefined, value);
+    }
+});
+
 for (const page of ["CreateRecipe", "CustomCookingPage"]) {
     test(`${page} blocks until defaults/classification are ready and sends only request overrides`, async () => {
         const source = readFileSync(new URL(`../src/pages/${page}.jsx`, import.meta.url), "utf8");
         const component = parse(source, { sourceType: "module", plugins: ["jsx"] }).program.body.find(node => node.type === "ExportDefaultDeclaration").declaration;
         const handler = component.body.body.flatMap(node => node.declarations || []).find(node => node.id.name === "handleGenerateClick").init;
         const account = readCookingPreferences({ dietary_restrictions: ["แพ้ไข่", "ทาน Vegan"], equipment: ["หม้อ"] });
-        for (const [status, issue, count, proteinTargetValue] of [["loading", null, 0, null], ["error", null, 0, null],
-            ["ready", "unclassified", 0, null], ["ready", null, 0, undefined], ["ready", null, 1, null], ["ready", null, 1, 25.1]]) {
+        const createRecipe = page === "CreateRecipe";
+        const targets = createRecipe ? [[{}, 1], [{ calories: { max: 600 }, protein_g: { min: 0 } }, 1]]
+            : [[undefined, 0], [null, 1], [25.1, 1]];
+        for (const [status, issue, count, target] of [["loading", null, 0, null], ["error", null, 0, null],
+            ["ready", "unclassified", 0, null], ...targets.map(([target, count]) => ["ready", null, count, target])]) {
             const calls = [];
             const context = { submitting: { current: false }, preferences: { status, value: { ...account, allergies: [ALLERGY_NONE] } }, preferenceIssue: issue,
                 selectedIngredients: [1], userIngredients: [{ id: 1, name: "ผัก" }], currentIngredients: [{ id: 1, name: "ผัก" }],
                 setIsSubmitting: () => {}, setAllergyError: () => {}, allergyInput: { current: null }, onGenerate: async (...args) => { calls.push(args); return null; },
-                taste: "ไม่เผ็ด", tasteOther: "", extra: "note", OTHER_OPTION, generationPreferences, proteinTargetValue };
+                taste: "ไม่เผ็ด", tasteOther: "", extra: "note", OTHER_OPTION, generationPreferences,
+                [createRecipe ? "nutritionTargets" : "proteinTargetValue"]: target };
             await new Function(...Object.keys(context), `return ${source.slice(handler.start, handler.end)}`)(...Object.values(context))();
             assert.equal(calls.length, count);
             if (count) {
                 assert.equal(calls[0][0].allergies, ALLERGY_NONE);
                 assert.match(calls[0][0].extra, /Vegan/);
-                assert.equal(calls[0][2], proteinTargetValue);
+                assert.equal(calls[0][2], target);
                 assert.equal(calls[0][0].protein_target_g_per_serving, undefined);
             }
             assert.deepEqual(account.allergies, ["แพ้ไข่"]);
         }
     });
 }
+
+test("Create Recipe sends nonempty nutrition bounds and flags a missing comparison only in the live result", async () => {
+    const source = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+    const app = parse(source, { sourceType: "module", plugins: ["jsx"] }).program.body.find(node => node.id?.name === "App");
+    const renderPage = app.body.body.flatMap(node => node.declarations || []).find(node => node.id.name === "renderPage").init;
+    const view = renderPage.body.body.find(node => node.test?.right?.value === "create-recipe");
+    const element = view.consequent.body.find(node => node.type === "ReturnStatement").argument;
+    const handler = element.openingElement.attributes.find(attribute => attribute.name?.name === "onGenerate").value.expression;
+    const targets = { calories: { max: 600 }, protein_g: { min: 0 } };
+    const saved = { status: "met", targets: {
+        calories: { max: 600, actual: 425, status: "met", source: "reference", distance: 0 },
+        protein_g: { min: 0, actual: 20, status: "met", source: "ai_estimate", distance: 0 },
+    } };
+    const partial = { status: "met", targets: { protein_g: saved.targets.protein_g } };
+    for (const [selected, results, unconfirmed] of [
+        [undefined, undefined, undefined], [targets, undefined, targets], [targets, saved, undefined],
+        [targets, partial, { calories: { max: 600 } }],
+    ]) {
+        const apiCalls = [], rendered = [], history = [];
+        const data = { recipe_name: "Test recipe", history_id: 14, nutrition_target_results: results };
+        const context = {
+            apiFetch: async (path, options) => {
+                apiCalls.push([path, JSON.parse(options.body)]);
+                return { ok: true, json: async () => ({ status: "success", data }) };
+            },
+            recipeNavigationSerial: { current: 0 }, validateAllergyPreferences: async () => null,
+            setCurrentView() {}, setCookingSource() {}, setGenerateError() {}, setIsGenerating() {},
+            setGeneratedRecipe: value => rendered.push(value), setCookingHistory: updater => history.push(...updater([])),
+            selectedRecipe: { id: 1 }, toPresenceIngredients: ingredients => ingredients,
+            console: { error: (_message, error) => { throw error; } },
+        };
+        const generate = new Function(...Object.keys(context), `return ${source.slice(handler.start, handler.end)}`)(...Object.values(context));
+        await generate({}, [], selected);
+        assert.equal(apiCalls.length, 1);
+        const [[path, body]] = apiCalls;
+        assert.equal(path, "/api/generate-recipe-text");
+        assert.deepEqual(body.nutrition_targets, selected === targets ? targets : undefined);
+        assert.equal(body.protein_target_g_per_serving, undefined);
+        assert.equal(rendered.at(-1)._historyId, 14);
+        assert.deepEqual(rendered.at(-1).nutrition_target_results, results);
+        assert.deepEqual(rendered.at(-1)._unconfirmedNutritionTargets, unconfirmed);
+        assert.equal(history[0].id, 14);
+        assert.deepEqual(history[0].nutrition_target_results, results);
+        assert.equal(history[0]._unconfirmedNutritionTargets, undefined);
+    }
+});

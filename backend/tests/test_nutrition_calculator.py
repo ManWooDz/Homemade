@@ -1,5 +1,6 @@
 # backend/tests/test_nutrition_calculator.py
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from sqlalchemy import create_engine
@@ -11,11 +12,110 @@ from nutrition.calculator import (
 )
 from nutrition.lookup import MacroValues, NutritionMatch
 from nutrition.curated_aliases import apply_curated_aliases
+from nutrition.llm_fallback import NutritionLLMEstimator
 from nutrition.seed_usda import USDA_PROXY_NOTES
 from test_nutrition_evidence import synthetic_match
 
 
 class ComputeRecipeNutritionTests(unittest.TestCase):
+    def test_target_coverage_keeps_unrounded_protein_when_calories_have_no_usable_estimate(self):
+        self._add("fixture tofu", "เต้าหู้", protein_g=50.008, carbs_g=2, fat_g=1)
+        self.no_op_estimator.estimate.return_value = [MacroValues(float("nan"), 99, 12, 12)]
+
+        result = compute_recipe_nutrition(self.db, ["เต้าหู้ 100g"], [], 2, self.no_op_estimator,
+                                          target_keys=("calories", "protein_g"))
+
+        self.assertEqual(result.nutrition["protein_g"], 25.0)
+        self.assertEqual(result.target_nutrients, {
+            "calories": {"actual": None, "source": None, "missing_ingredients": ["เต้าหู้"]},
+            "protein_g": {"actual": 25.004, "source": "reference", "missing_ingredients": []},
+        })
+        self.no_op_estimator.estimate.assert_called_once_with(["เต้าหู้"])
+
+    def test_target_estimation_batches_ingredients_and_fills_only_missing_fields(self):
+        tofu = self._add("fixture tofu", "เต้าหู้", protein_g=20, carbs_g=2, fat_g=1)
+        basil = self._add("fixture basil", "โหระพา", calories=80, protein_g=1, fat_g=0)
+        self.no_op_estimator.estimate.return_value = [MacroValues(140, 99, 20, 9), MacroValues(40, 2, 6, 0)]
+
+        result = compute_recipe_nutrition(self.db, ["เต้าหู้ 100g", "โหระพา 50g", "ข่า 50g"], [], 2,
+                                          self.no_op_estimator, target_keys=("calories", "protein_g"))
+
+        self.no_op_estimator.estimate.assert_called_once_with(["เต้าหู้", "ข่า"])
+        self.assertEqual(result.target_nutrients, {
+            "calories": {"actual": 100, "source": "ai_estimate", "missing_ingredients": []},
+            "protein_g": {"actual": 10.75, "source": "ai_estimate", "missing_ingredients": []},
+        })
+        self.assertEqual(result.nutrition["carbs_g"], 2.5)
+        self.assertEqual(result.ingredient_evidence[0]["source"], "INMU")
+        self.assertEqual(result.ingredient_evidence[0]["ai_estimated_nutrients"], ["calories"])
+        self.assertEqual(result.ingredient_evidence[2]["source"], "llm_estimate")
+        self.db.refresh(tofu)
+        self.db.refresh(basil)
+        self.assertIsNone(tofu.calories)
+        self.assertIsNone(basil.carbs_g)
+
+    def test_target_provenance_distinguishes_reference_protein_from_estimated_calories(self):
+        self._add("fixture tofu", "เต้าหู้", protein_g=20, carbs_g=2, fat_g=1)
+        self.no_op_estimator.estimate.return_value = [MacroValues(140, 99, 20, 9)]
+
+        result = compute_recipe_nutrition(self.db, ["เต้าหู้ 100g", "กุ้ง 100g"], [], 1, self.no_op_estimator,
+                                          target_keys=("calories", "protein_g"))
+
+        self.assertEqual(result.target_nutrients, {
+            "calories": {"actual": 230, "source": "ai_estimate", "missing_ingredients": []},
+            "protein_g": {"actual": 40, "source": "reference", "missing_ingredients": []},
+        })
+
+    def test_target_batch_keeps_an_aligned_usable_item_when_an_estimate_is_malformed(self):
+        self._add("fixture tofu", "เต้าหู้", protein_g=20, carbs_g=2, fat_g=1)
+        self._add("fixture basil", "โหระพา", calories=80, carbs_g=2, fat_g=0)
+        client = MagicMock()
+        client.models.generate_content.return_value = SimpleNamespace(
+            text=f'[null, {{"calories": {10**309}, "protein_g": 2}}]',
+        )
+        with patch("nutrition.llm_fallback.create_client", return_value=client):
+            estimator = NutritionLLMEstimator()
+
+        result = compute_recipe_nutrition(self.db, ["เต้าหู้ 100g", "โหระพา 100g"], [], 1, estimator,
+                                          target_keys=("calories", "protein_g"))
+
+        client.models.generate_content.assert_called_once()
+        self.assertEqual(result.target_nutrients, {
+            "calories": {"actual": None, "source": None, "missing_ingredients": ["เต้าหู้"]},
+            "protein_g": {"actual": 22, "source": "ai_estimate", "missing_ingredients": []},
+        })
+
+    def test_unresolved_amounts_never_count_as_zero_toward_targets(self):
+        result = compute_recipe_nutrition(self.db, ["กุ้ง 100g", "ข่า 1 หัว", "เกลือเล็กน้อย", "ข่า 2 หัว"], [], 1,
+                                          self.no_op_estimator, target_keys=("calories", "protein_g"))
+
+        self.assertEqual(result.nutrition["calories"], 90.0)
+        missing = {"actual": None, "source": None, "missing_ingredients": ["ข่า", "เกลือ"]}
+        self.assertEqual(result.target_nutrients, {"calories": missing, "protein_g": missing})
+        self.no_op_estimator.estimate.assert_not_called()
+
+    def test_zero_with_known_amount_is_a_reference_target_value(self):
+        result = compute_recipe_nutrition(self.db, ["เกลือ 5g"], [], 1, self.no_op_estimator,
+                                          fridge_context={}, target_keys=("protein_g",))
+
+        self.assertIsNone(result.nutrition["protein_g"])
+        self.assertEqual(result.target_nutrients, {
+            "protein_g": {"actual": 0.0, "source": "reference", "missing_ingredients": []},
+        })
+        self.assertEqual(result.ingredient_evidence[0]["source"], "hardcoded_zero")
+        self.no_op_estimator.estimate.assert_not_called()
+
+    def test_overflowing_estimate_leaves_only_that_target_unavailable(self):
+        self.no_op_estimator.estimate.return_value = [MacroValues(1e308, 2, 2, 0)]
+
+        result = compute_recipe_nutrition(self.db, ["ข่า 1000g"], [], 1, self.no_op_estimator,
+                                          target_keys=("calories", "protein_g"))
+
+        self.assertEqual(result.target_nutrients, {
+            "calories": {"actual": None, "source": None, "missing_ingredients": ["ข่า"]},
+            "protein_g": {"actual": 20, "source": "ai_estimate", "missing_ingredients": []},
+        })
+
     def test_with_peel_cucumber_manifest_uses_one_source_for_names_and_portions_and_prefers_labels(self):
         import json
         from pathlib import Path

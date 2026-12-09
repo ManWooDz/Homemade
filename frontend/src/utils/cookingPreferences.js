@@ -80,6 +80,38 @@ export function parseProteinTarget(value) {
     return /^\d+(?:[.,]\d)?$/.test(text) && Number.isFinite(amount) && amount > 0 ? amount : undefined;
 }
 
+function parseNutritionBound(value) {
+    const text = value.trim();
+    const amount = Number(text);
+    return /^\d+$/.test(text) && Number.isSafeInteger(amount) ? amount : undefined;
+}
+
+export function parseNutritionTargetBounds(mode, minimum, maximum) {
+    if (mode === "") return null;
+    const bounds = {};
+    if (mode === "min" || mode === "range") {
+        const min = parseNutritionBound(minimum);
+        if (min === undefined) return undefined;
+        bounds.min = min;
+    }
+    if (mode === "max" || mode === "range") {
+        const max = parseNutritionBound(maximum);
+        if (max === undefined || (bounds.min !== undefined && max < bounds.min)) return undefined;
+        bounds.max = max;
+    }
+    return Object.keys(bounds).length ? bounds : undefined;
+}
+
+export const NUTRITION_TARGET_FIELDS = [["calories", "พลังงาน", "kcal"], ["protein_g", "โปรตีน", "g"]];
+
+export function nutritionTargetBoundsLabel({ min, max }, formatAmount, t) {
+    if (min != null && max != null) {
+        return t("ระหว่าง {min} ถึง {max}", { min: formatAmount(min), max: formatAmount(max) });
+    }
+    return min != null ? t("อย่างน้อย {amount}", { amount: formatAmount(min) })
+        : t("ไม่เกิน {amount}", { amount: formatAmount(max) });
+}
+
 export function generationPreferences(model, taste, extra) {
     const resolve = (key, other) => model[key].flatMap(value => value === OTHER_OPTION ? strings(model[other]) : [value]);
     const diet = resolve("dietary", "dietaryOther").filter(value => value !== DIETARY_NONE);

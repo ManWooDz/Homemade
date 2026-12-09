@@ -1,5 +1,5 @@
-"""Batched per-ingredient LLM composition estimate for names not found in
-INMU/USDA. Mirrors generators/gemini_generator.py's structure. Estimates
+"""Batched per-ingredient LLM estimate for missing INMU/USDA composition.
+Mirrors generators/gemini_generator.py's structure. Estimates
 ONLY per-100g composition -- never the whole recipe's totals -- and its
 output is NEVER written back into ingredient_nutrition."""
 import json
@@ -26,7 +26,7 @@ def _to_float_or_none(value) -> float | None:
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return number if math.isfinite(number) else None
 
@@ -61,7 +61,7 @@ class NutritionLLMEstimator:
                     protein_g=_to_float_or_none(item.get("protein_g")),
                     carbs_g=_to_float_or_none(item.get("carbs_g")),
                     fat_g=_to_float_or_none(item.get("fat_g")),
-                )
+                ) if isinstance(item, dict) else MacroValues(None, None, None, None)
                 for item in raw
             ]
         except Exception:

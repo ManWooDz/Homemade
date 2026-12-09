@@ -55,6 +55,72 @@ async def call_handler(request):
 
 
 class GenerateRecipeHandlerTests(unittest.IsolatedAsyncioTestCase):
+    def test_nutrition_bounds_reject_invalid_inputs_before_generation(self):
+        body = self.make_request().model_dump()
+        for target in ({}, {"carbs_g": {"min": 1}}, {"calories": {}}, {"protein_g": None},
+                       {"protein_g": {"min": None, "max": 25}}, {"calories": {"min": 7, "max": 6}},
+                       *({"calories": {"max": value}} for value in (True, "25", 25.0, -1, 2**53))):
+            with self.subTest(target=target), self.assertRaises(ValidationError):
+                GenerateRecipeTextRequest(**{**body, "nutrition_targets": target})
+        good = {**body, "nutrition_targets": {"calories": {"max": 0}, "protein_g": {"min": 0, "max": 25}}}
+        self.assertEqual(GenerateRecipeTextRequest(**good).model_dump()["nutrition_targets"]["calories"]["max"], 0)
+        with self.assertRaises(ValidationError):
+            GenerateRecipeTextRequest(**{**good, "protein_target_g_per_serving": 25})
+
+    async def test_nutrition_retry_compares_unrounded_values_and_saves_only_chosen_recipe(self):
+        request = GenerateRecipeTextRequest(**{
+            **self.make_request().model_dump(), "nutrition_targets": {"protein_g": {"max": 25}, "calories": {"max": 500}},
+        })
+        first = deepcopy(VALID_RECIPE)
+        second = deepcopy(VALID_RECIPE)
+        second["adjusted_ingredients"][0] = "หมูสับ 180 กรัม"
+
+        def nutrition(protein, calories, source):
+            value = deepcopy(_STUB_NUTRITION_RESULT)
+            value.target_nutrients = {
+                "protein_g": {"actual": protein, "source": source, "missing_ingredients": []},
+                "calories": {"actual": calories, "source": "reference", "missing_ingredients": []},
+            }
+            return value
+
+        for replacement, second_calories, expected_status, keeps_second in (
+            (second, 500, "met", True), (second, 501, "outside", False),
+            ({**second, "adjusted_ingredients": ["หอยนางรม 3 ตัว"]}, 400, "outside", False),
+            ({"error": "provider unavailable"}, 400, "outside", False),
+        ):
+            with self.subTest(second_calories=second_calories, keeps_second=keeps_second):
+                self.mock_compute_nutrition.reset_mock()
+                self.mock_save_history.reset_mock()
+                self.mock_compute_nutrition.side_effect = [nutrition(25.004, 500, "ai_estimate"),
+                                                           nutrition(25.0, second_calories, "reference")]
+                with patch("main.call_agentic_llm", side_effect=[deepcopy(first), deepcopy(replacement)]) as generator:
+                    response = await call_handler(request)
+                self.assertEqual(response["status"], "success", response)
+                self.assertEqual(generator.call_count, 2)
+                self.assertIn("25.004", generator.call_args.kwargs["feedback"])
+                output = response["data"]
+                expected = second if keeps_second else first
+                self.assertEqual(output["adjusted_ingredients"], expected["adjusted_ingredients"])
+                result = output["nutrition_target_results"]
+                self.assertEqual(result["status"], expected_status)
+                self.assertEqual(result["targets"]["protein_g"]["source"], "reference" if keeps_second else "ai_estimate")
+                self.mock_save_history.assert_called_once()
+                self.assertEqual(self.mock_save_history.call_args.args[3]["nutrition_target_results"], result)
+
+    async def test_nutrition_retry_does_not_run_for_only_missing_data(self):
+        request = GenerateRecipeTextRequest(**{
+            **self.make_request().model_dump(), "nutrition_targets": {"calories": {"max": 500}},
+        })
+        result = deepcopy(_STUB_NUTRITION_RESULT)
+        result.target_nutrients = {"calories": {"actual": None, "source": None, "missing_ingredients": ["น้ำมัน"]}}
+        self.mock_compute_nutrition.return_value = result
+        with patch("main.call_agentic_llm", return_value=deepcopy(VALID_RECIPE)) as generator:
+            response = await call_handler(request)
+        generator.assert_called_once()
+        targets = response["data"]["nutrition_target_results"]
+        self.assertEqual(targets["status"], "insufficient_data")
+        self.assertEqual(targets["targets"]["calories"]["missing_ingredients"], ["น้ำมัน"])
+
     def test_protein_target_validation(self):
         body = self.make_request().model_dump()
         for value in ("25", True, 0, -1, float("inf"), float("nan"), 25.15):
