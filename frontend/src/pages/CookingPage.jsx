@@ -1,7 +1,8 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
 import { useState } from "react";
-import { ChevronLeft, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
 import { motion as Motion, useMotionValue, animate } from "framer-motion";
 import logo from "../assets/HomeMade_Logo.png";
@@ -251,13 +252,7 @@ export default function CookingPage({
 
         {/* Header & Logo Area for Both Flows */}
         <div className="pt-8 px-6 flex items-center justify-center relative z-20 shrink-0 mb-4 bg-white">
-          <button
-            onClick={onBack}
-            aria-label={t("Back")}
-            className="absolute left-6 w-10 h-10 bg-[#EF5A3A] text-white rounded-full flex items-center justify-center shadow-md"
-          >
-            <ChevronLeft className="w-6 h-6" />
-          </button>
+          <PageBackButton onClick={onBack} />
           <RecipeFavoriteButton key={generatedRecipe._historyId ?? generatedRecipe.recipe_name}
             name={generatedRecipe.recipe_name} saved={historyItem?.is_favorite} pending={favoritePending}
             disabled={!historyItem} onToggle={() => onToggleFavorite?.(historyItem.id)} className="absolute right-6" />

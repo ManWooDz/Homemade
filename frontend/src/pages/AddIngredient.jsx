@@ -1,7 +1,8 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
 import { useState, useEffect, useRef } from "react";
-import { ChevronLeft, Search, Upload, Loader2 } from "lucide-react";
+import { Search, Upload, Loader2 } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import NutritionBox from "../components/NutritionBox";
@@ -256,19 +257,12 @@ export default function AddIngredient({
         <PageShell className="add-ingredient-screen">
 
                 {/* Header Actions */}
-                <div className="shrink-0 pt-5 pb-6 px-6 flex items-center justify-center relative z-20">
-                    <button
-                        onClick={cropSource ? closeCrop : onBack}
-                        disabled={isSaving}
-                        aria-label={t("กลับ")}
-                        className="page-header-back w-11 h-11 bg-[#EF5A3A] text-white rounded-full flex items-center justify-center shadow-md disabled:opacity-50"
-                    >
-                        <ChevronLeft className="w-6 h-6" />
-                    </button>
+                <div className="shrink-0 pt-8 pb-3 px-6 flex items-center justify-center relative z-20">
+                    <PageBackButton onClick={cropSource ? closeCrop : onBack} disabled={isSaving} />
                     <img
                         src={logo}
                         alt="HomeMade"
-                        className="h-14 object-contain"
+                        className="h-18 object-contain"
                     />
                 </div>
 

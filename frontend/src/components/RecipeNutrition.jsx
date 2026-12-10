@@ -189,15 +189,15 @@ export default function RecipeNutrition({ recipe, compact = false }) {
             <div className="recipe-calorie-summary bg-[#FFF6F2] rounded-3xl p-5 mb-3">
                 <div>
                 <p className="text-3xl font-semibold text-gray-900 tabular-nums break-words">{format(nutrition?.calories, "kcal")}</p>
-                <p className="text-sm text-gray-700 mt-1">{t("แคลอรี่")}</p>
+                <p className="recipe-calorie-label text-sm text-gray-700 mt-1">{t("แคลอรี่")}</p>
                 </div>
                 {compact && <p className="recipe-calorie-basis">{basis(nutrition)}</p>}
             </div>
             <div className="grid grid-cols-3 gap-2">
                 {MACROS.slice(1).map(([key, label, unit, color]) => (
-                    <div key={key} className={`${color} rounded-3xl px-2 py-4 text-center min-w-0`}>
+                    <div key={key} data-nutrient={key} className={`recipe-macro-tile ${color} rounded-3xl px-2 py-4 text-center min-w-0`}>
                         <p className="text-lg font-bold text-gray-900 tabular-nums break-words">{format(nutrition?.[key], unit)}</p>
-                        <p className="text-xs text-gray-700 mt-1">{t(key === "carbs_g" ? "คาร์บ" : label)}</p>
+                        <p className="recipe-macro-label text-xs text-gray-700 mt-1">{t(key === "carbs_g" ? "คาร์บ" : label)}</p>
                     </div>
                 ))}
             </div>

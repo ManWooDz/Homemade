@@ -1,4 +1,5 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import RecipeNutrition from "../components/RecipeNutrition";
 import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
 import RecipeSheet from "../components/RecipeSheet";
@@ -6,7 +7,7 @@ import RecipeInstructions from "../components/RecipeInstructions";
 import RecipeReportAction from "../components/RecipeReportAction";
 import { useLocale } from "../context/LocaleContext";
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, Star, Clock } from "lucide-react";
+import { Star, Clock } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 
 import BottomMenu from "../components/bottomMenu";
@@ -68,14 +69,8 @@ export default function RecipeDetail({
     <PageShell className="recipe-detail-screen" contained>
 
         {/* Header Actions */}
-        <div className="absolute top-8 left-0 right-0 px-6 flex justify-between items-center z-20">
-          <button
-            onClick={onBack}
-            aria-label={t("Back")}
-            className="w-10 h-10 bg-[#EF5A3A] text-white rounded-full flex items-center justify-center shadow-md"
-          >
-            <ChevronLeft className="w-6 h-6" />
-          </button>
+        <div className="absolute top-8 left-0 right-0 h-18 px-6 flex justify-end items-center z-20">
+          <PageBackButton onClick={onBack} />
           <RecipeFavoriteButton key={recipe?.id} name={t(recipe?.name)} saved={isFavorite}
             pending={favoritePending} disabled={recipe?.id == null || (readOnly && !isFavorite)}
             onToggle={() => onToggleFavorite?.(recipe.id)} className="relative" />

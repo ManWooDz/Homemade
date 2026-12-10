@@ -11,7 +11,6 @@ import {
     CookingPot,
     User,
     Search,
-    Plus,
     X,
 } from "lucide-react";
 import logo from "./assets/HomeMade_Logo.png";
@@ -1534,7 +1533,7 @@ function App() {
                                 <h4 className="font-bold text-gray-800 mb-2 truncate">
                                     {t(recipe.name)}
                                 </h4>
-                                <div className="flex flex-col gap-1 mb-4">
+                                <div className="flex flex-col gap-1">
                                     {recipe.tags &&
                                         recipe.tags
                                             .slice(0, 2)
@@ -1547,9 +1546,6 @@ function App() {
                                                 </span>
                                             ))}
                                 </div>
-                                <button className="absolute bottom-3 right-3 bg-gray-900 text-white p-2 rounded-full shadow-md">
-                                    <Plus className="w-5 h-5" />
-                                </button>
                             </div>
                         ))}
                     </div>

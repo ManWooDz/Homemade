@@ -47,6 +47,21 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cooking"):
             self.recipe(["egg"], [step("beat", ["i1"]), step("serve", targets=["i1"]), step("boil", ["i1"])])
 
+    def test_topped_serving_requires_both_roles_and_cooked_food_before_serving(self):
+        selected = ["egg", "pumpkin seeds"]
+        with self.assertRaisesRegex(ValueError, "targets"):
+            self.recipe(selected, [step("serve_topped", ["i2"])])
+        with self.assertRaisesRegex(ValueError, "ingredients"):
+            self.recipe(selected, [step("serve_topped", targets=["i1"])])
+        without_targets = step("serve_topped", ["i2"])
+        without_targets.pop("targets")
+        with self.assertRaisesRegex(ValueError, "targets"):
+            self.recipe(selected, [without_targets])
+        for topping, main in (("i2", "i1"), ("i1", "i2")):
+            with self.subTest(topping=topping), self.assertRaisesRegex(ValueError, "before serving at step 2: egg"):
+                self.recipe(selected, [step("beat", ["i1"]), step("serve_topped", [topping], [main]), step("boil", ["i1"])])
+        self.recipe(selected, [step("boil", ["i1"]), step("serve_topped", ["i2"], ["i1"])])
+
     def test_target_roles_are_known_declared_and_nonconflicting(self):
         for targets in (["i999"], ["i2"], ["i1", "i1"], ["i1"]):
             raw = wire_recipe()

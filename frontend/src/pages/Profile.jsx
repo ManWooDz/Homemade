@@ -1,8 +1,8 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  ChevronLeft,
   ChevronRight,
   History,
   Globe,
@@ -47,16 +47,9 @@ const LANGUAGE_OPTIONS = [
 ];
 
 function Header({ title, onBack, notificationCount, onNotifications }) {
-  const { t } = useLocale();
   return (
     <div className="shrink-0 pt-8 px-6 flex items-center justify-center relative z-20 mb-6">
-      <button
-        onClick={onBack}
-        aria-label={t("กลับ")}
-        className="page-header-back w-10 h-10 shadow-md bg-[#EF5A3A] text-white rounded-full flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]"
-      >
-        <ChevronLeft className="w-6 h-6" />
-      </button>
+      <PageBackButton onClick={onBack} />
       {title ? (
         <h2 className="w-full min-w-0 min-h-18 px-12 flex items-center justify-center text-center text-lg font-bold text-black">{title}</h2>
       ) : (

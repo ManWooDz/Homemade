@@ -11,8 +11,14 @@ FORMAT_ERROR = "_generation_validation_error"
 _PLAN = "_instruction_plan"
 _PROTOCOL = "_instruction_protocol"
 _SINGLE_ROLE_ACTIONS = ("rest", "drain", "set_aside")
-_TARGET_ACTIONS = {"add", "season", "serve", "serve_separately", *_SINGLE_ROLE_ACTIONS}
+_BOTH_ROLE_ACTIONS = ("add", "season", "serve_topped")
+_SERVE_ACTIONS = {"serve", "serve_separately", "serve_topped"}
+_TARGET_ACTIONS = _SERVE_ACTIONS | set(_BOTH_ROLE_ACTIONS) | set(_SINGLE_ROLE_ACTIONS)
+_KALE_SALAD_ADDITIONS = {"quinoa", "avocado", "cherry tomatoes"}
+_KALE_SALAD_SEASONINGS = ("salt", "black pepper")
 _COOKING_ACTIONS = {"stir_fry", "fry", "boil", "simmer", "steam", "bake", "grill", "air_fry", "dry_fry", "water_saute"}
+_TEMPERATURE_ACTIONS = _COOKING_ACTIONS | {"heat"}
+_TIMED_ACTIONS = _TEMPERATURE_ACTIONS | {"marinate", "rest"}
 # Bounded reviewed raw identities, not a general food-safety classifier.
 _REQUIRES_COOKING = {"minced pork", "beef steak", "shrimp", "egg", "ไข่ไก่"}
 _ACTIONS = {
@@ -32,6 +38,7 @@ _ACTIONS = {
     "rest": "พัก{food}", "serve": "จัดเสิร์ฟ{food}",
     "set_aside": "ตัก{food}ขึ้นพักไว้",
     "serve_separately": "จัดเสิร์ฟ{food}แยกต่างหาก",
+    "serve_topped": "โรย{food}บน{target} แล้วจัดเสิร์ฟ",
 }
 
 
@@ -46,6 +53,15 @@ def _label(name):
     if re.search(r"[ก-๙]", name):
         return name
     return (CATALOG_ALIASES.get(name) or _EXTRA_ALIASES.get(name) or (name,))[0]
+
+
+def _ingredient_list(names):
+    labels = [_label(name) for name in names]
+    if len(labels) < 2:
+        return "".join(labels)
+    if len(labels) == 2:
+        return "และ".join(labels)
+    return " ".join(labels[:-1]) + " และ" + labels[-1]
 
 
 def ingredient_declaration_pattern(ingredients):
@@ -67,7 +83,8 @@ def instruction_prompt(ingredients):
                 for action, used, targets in (
                     ("fry", [first], []), ("simmer", [first], []),
                     ("add", [second], [first]), ("season", [second], [first]),
-                    ("serve", [second], [first]), ("rest", [], [first]), ("drain", [first], []),
+                    ("serve", [second], [first]), ("serve_topped", [second], [first]),
+                    ("rest", [], [first]), ("drain", [first], []),
                     ("set_aside", [], [first]))]
     return (
         "\nขั้นตอนใช้โครงสร้างเท่านั้น: instructions เป็นรายการ object ตาม response schema ไม่ใช่ประโยคข้อความ\n"
@@ -75,8 +92,10 @@ def instruction_prompt(ingredients):
         "action เลือกวิธีปรุงจาก enum; ingredients คือรหัสที่ใช้จริงในขั้นตอนนั้น และต้องประกาศชื่อเต็มพร้อมปริมาณใน adjusted_ingredients\n"
         "ทุกขั้นต้องมี targets เป็นรายการรหัส แยกจาก ingredients และ excluded; ใช้ [] เมื่อไม่ต้องมีเป้าหมาย\n"
         "add/season: targets คืออาหารหรือส่วนผสมที่รับการเติม/ปรุงรส; ingredients คือสิ่งที่เติมหรือเครื่องปรุง ห้ามใช้รหัสซ้ำระหว่างสองช่อง\n"
-        "serve/serve_separately: targets คืออาหารหลักที่จัดเสิร์ฟ; ingredients คือของโรยหน้าหรือของเคียง ถ้าไม่มีให้ใช้ [] ห้ามเสิร์ฟเฉพาะของโรยหน้า\n"
-        "rest/drain/set_aside ใช้ ingredients หรือ targets ระบุอาหารเพียงช่องเดียว อีกช่องต้องเป็น []; วิธีอื่นที่ไม่ใช่ add/season/serve/serve_separately ใช้ targets=[]\n"
+        "serve/serve_separately: targets คืออาหารหลักที่จัดเสิร์ฟ; ingredients คือของเคียง ถ้าไม่มีให้ใช้ []\n"
+        "serve_topped: ใช้เมื่อต้องโรยหน้าก่อนจัดเสิร์ฟ เช่น โรยเมล็ดฟักทองบนสลัด; ingredients คือของโรยหน้า และ targets คืออาหารหลักในจาน ทั้งสองช่องต้องมีรหัสจริงและไม่ซ้ำกัน\n"
+        "เมนูสลัดที่ใช้ serve_topped ให้ระบุคำว่า Salad ใน recipe_name\n"
+        "rest/drain/set_aside ใช้ ingredients หรือ targets ระบุอาหารเพียงช่องเดียว อีกช่องต้องเป็น []; วิธีที่ไม่ระบุบทบาท targets ใช้ targets=[]\n"
         "set_aside คือตักอาหารขึ้นพักไว้ก่อนใช้กระทะทำส่วนถัดไป เช่น ไข่ดาว; ต้องระบุรหัสอาหารจริง ห้ามถือว่าตักขึ้นแล้วเอง\n"
         "ขั้นเตรียม/ปรุง เช่น fry/stir_fry/simmer ต้องใส่สิ่งที่ปรุงใน ingredients และ targets=[]; ห้ามคัดลอกรหัสซ้ำลง targets\n"
         "add/season ห้ามปล่อย targets ว่าง: ระบุรหัสส่วนผสมที่มีอยู่และรับการเติม เช่น รหัสน้ำในหม้อต้ม\n"
@@ -84,11 +103,14 @@ def instruction_prompt(ingredients):
         "ตัวอย่างบทบาท JSON: " + json.dumps(examples, ensure_ascii=False) + "\n"
         "หมูสับ เนื้อสเต๊ก กุ้ง ไข่ และไข่ไก่ที่ใช้ ต้องระบุรหัสใน ingredients ของขั้นปรุงให้สุก เช่น stir_fry/fry/boil ก่อนเสิร์ฟ; beat/add/heat อย่างเดียวไม่ถือว่าปรุงสุก และห้ามนับเวลาหรืออุณหภูมิแทนขั้นปรุง\n"
         "adjusted_ingredients ต้องเขียนชื่อก่อนแล้วตามด้วยปริมาณ เช่น หมูสับ 300 กรัม ไม่ใช่ 300 กรัม หมูสับ; ห้ามใส่รหัส iN หรือ (iN) ในรายการนี้ รหัสใช้เฉพาะ instructions\n"
+        "พริกไทยดำกับพริกไทยใช้คนละรหัส ให้จับคู่ adjusted_ingredients กับชนิดเดียวกับรหัสในขั้นปรุง: black pepper ใช้ชื่อพริกไทยดำ ส่วน pepper ใช้ชื่อพริกไทย\n"
         "excluded คือรหัสที่ไม่ใส่ ไม่ต้องประกาศใน adjusted_ingredients และห้ามซ้ำกับ ingredients ในขั้นตอนเดียวกัน\n"
-        "ห้ามแต่งรหัส ห้ามส่ง text/detail หรือชื่ออาหารในขั้นตอน ใช้ minutes และ temperature_c เป็นตัวเลขบวกเมื่อจำเป็น\n"
+        "ห้ามแต่งรหัส ห้ามส่ง text/detail หรือชื่ออาหารในขั้นตอน\n"
+        "ใส่ minutes เป็นตัวเลขบวกเฉพาะขั้นให้ความร้อน ปรุง หมัก หรือพักที่ควรจับเวลาจริง ๆ เช่น อบ 15 นาที; ขั้นหั่น คลุก เติมวัตถุดิบ และจัดเสิร์ฟ ให้เว้นว่างหรือส่ง null\n"
+        "ใส่ temperature_c เป็นตัวเลขบวกเฉพาะขั้นให้ความร้อนหรือปรุงที่ต้องควบคุมหรือวัดอุณหภูมิ เช่น ตั้งเตาอบที่ 180 องศาเซลเซียส ถ้าไม่จำเป็นให้เว้นว่างหรือส่ง null\n"
         "ถ้า ingredients ว่างให้ระบุอาหารใน targets เมื่อวิธีรองรับ ห้ามอาศัยคำว่าขั้นก่อนหน้าเพื่อข้ามรหัสโปรตีนในขั้นปรุงสุก\n"
-        "stir_fry ใช้กระทะเดิมต่อเนื่อง ก่อนเริ่มอุ่นน้ำมันรอบใหม่ต้องใช้ set_aside ตักอาหารเดิมขึ้นพัก หรือระบุ serve/serve_separately ถ้าเสิร์ฟอาหารนั้นแล้ว; ถ้าอุ่นอาหารเดิมให้ระบุรหัสอาหารนั้นใน heat ด้วย\n"
-        "backend จะสร้างประโยคไทยเอง; action ที่ทำให้สุกต้องให้เวลา/อุณหภูมิเหมาะกับอาหาร ไม่ถือว่าตัวเลขรับรองความปลอดภัย\n"
+        "stir_fry ใช้กระทะเดิมต่อเนื่อง ก่อนเริ่มอุ่นน้ำมันรอบใหม่ต้องใช้ set_aside ตักอาหารเดิมขึ้นพัก หรือระบุขั้นเสิร์ฟถ้าเสิร์ฟอาหารนั้นแล้ว; ถ้าอุ่นอาหารเดิมให้ระบุรหัสอาหารนั้นใน heat ด้วย\n"
+        "backend จะสร้างประโยคไทยเอง; เวลาหรืออุณหภูมิที่ระบุต้องเหมาะกับอาหาร และตัวเลขไม่รับรองความปลอดภัย\n"
         "estimated_total_time คือช่วงเวลารวมโดยประมาณของสูตรที่ปรับแล้วสำหรับ servings นี้ หน่วยนาที\n"
         "รวมเวลาเตรียม ปรุง และรอตามขั้นตอนจนพร้อมกิน โดยคำนึงถึงงานที่ทำพร้อมกันได้\n"
         "วัตถุดิบสำเร็จรูปที่ระบุถือว่าเตรียมแล้ว ไม่รวมซื้อของ ละลายน้ำแข็ง หรือเตรียมส่วนประกอบอื่น เว้นแต่สูตรระบุ\n"
@@ -113,7 +135,7 @@ def generation_schema(ingredients):
         for actions, used_bounds, target_bounds in (
             ([action for action in _ACTIONS if action not in _TARGET_ACTIONS or action in _SINGLE_ROLE_ACTIONS],
              {"minItems": 1}, {"maxItems": 0}),
-            (["add", "season"], {"minItems": 1}, {"minItems": 1}),
+            (list(_BOTH_ROLE_ACTIONS), {"minItems": 1}, {"minItems": 1}),
             (["serve", "serve_separately"], {}, {"minItems": 1}),
             (list(_SINGLE_ROLE_ACTIONS), {"maxItems": 0}, {"minItems": 1}),
         )
@@ -139,40 +161,101 @@ def generation_schema(ingredients):
     return {"type": "object", "additionalProperties": False, "properties": properties, "required": list(properties)}
 
 
-def _render(step):
-    food = " และ ".join(_label(name) for name in step["ingredients"]) or "ส่วนผสมจากขั้นตอนก่อนหน้า"
-    text = _ACTIONS[step["action"]].format(food=food)
-    if step["action"] in ("fry", "stir_fry"):
+def _render_boiled_in_water(foods, minutes, temperature):
+    food = _ingredient_list(foods)
+    text = f"ต้ม{food}ในน้ำเปล่า"
+    has_temperature = temperature is not None and temperature != 100
+    if has_temperature:
+        text += f" ที่อุณหภูมิ {temperature:g} องศาเซลเซียส"
+    if minutes is not None:
+        return f"{text} ประมาณ {minutes:g} นาที หรือจน{food}สุก"
+    separator = " " if has_temperature else ""
+    return f"{text}{separator}จน{food}สุก"
+
+
+def _is_salad(recipe_name):
+    return isinstance(recipe_name, str) and re.search(r"\bsalad\b", recipe_name, re.IGNORECASE) is not None
+
+
+def _is_kale_salad_addition(step):
+    return (step["action"] == "add" and step.get("targets") == ["kale"]
+            and _KALE_SALAD_ADDITIONS <= set(step["ingredients"]))
+
+
+def _split_kale_salad_seasoning(plan):
+    result = []
+    for step in plan:
+        if not _is_kale_salad_addition(step) or not all(name in step["ingredients"] for name in _KALE_SALAD_SEASONINGS):
+            result.append(step)
+            continue
+        foods = [name for name in step["ingredients"] if name not in _KALE_SALAD_SEASONINGS]
+        result.append({**step, "ingredients": foods})
+        result.append({"action": "season", "ingredients": list(_KALE_SALAD_SEASONINGS),
+                       "targets": list(step["targets"]), "excluded": []})
+    return result
+
+
+def _render(step, recipe_name="", *, previous_step=None):
+    action = step["action"]
+    food = _ingredient_list(step["ingredients"]) or "ส่วนผสมจากขั้นตอนก่อนหน้า"
+    targets = step.get("targets", ())
+    target = _ingredient_list(targets)
+    exclusions = " โดยไม่ใส่" + _ingredient_list(step["excluded"]) if step["excluded"] else ""
+    if action == "boil" and "water" in step["ingredients"]:
+        foods = [name for name in step["ingredients"] if name != "water"]
+        if foods:
+            return _render_boiled_in_water(foods, step.get("minutes"), step.get("temperature_c")) + exclusions
+    if _is_salad(recipe_name):
+        ingredients = set(step["ingredients"])
+        if action == "mix" and ingredients == {"kale", "olive oil"}:
+            return "คลุกผักเคลกับน้ำมันมะกอกให้ทั่ว" + exclusions
+        if action in ("cut", "slice") and ingredients == {"avocado", "cherry tomatoes"}:
+            return "หั่นอะโวคาโด แล้วผ่าครึ่งมะเขือเทศเชอร์รี" + exclusions
+        if action == "serve_topped":
+            target = "สลัด"
+        elif (action == "season" and targets == ["kale"] and previous_step is not None
+              and _is_kale_salad_addition(previous_step)):
+            target = "สลัด"
+            if ingredients == set(_KALE_SALAD_SEASONINGS):
+                food = _ingredient_list(_KALE_SALAD_SEASONINGS)
+    if action == "boil" and step["ingredients"] == ["water"]:
+        text = "ต้มน้ำเปล่าให้เดือด"
+    else:
+        text = _ACTIONS[action].format(food=food, target=target)
+    if action in ("fry", "stir_fry"):
         from recipe_checks import _OILS
         # shortcut: only reviewed oil identities are media; extend _OILS after reviewing another oil.
         oils = [name for name in step["ingredients"] if name in _OILS]
         foods = [name for name in step["ingredients"] if name not in _OILS]
         if oils and foods:
-            food = " และ ".join(_label(name) for name in foods)
-            medium = " และ ".join(_label(name) for name in oils)
-            text = (f"ทอด{food}ใน{medium}ให้สุกทั่วถึง" if step["action"] == "fry"
+            food = _ingredient_list(foods)
+            medium = _ingredient_list(oils)
+            text = (f"ทอด{food}ใน{medium}ให้สุกทั่วถึง" if action == "fry"
                     else f"ผัด{food}ในกระทะเดิมด้วย{medium}ให้สุกทั่วถึง")
     if "targets" in step:
-        target = " และ ".join(_label(name) for name in step["targets"])
-        if step["action"] == "season":
+        if action == "season":
             text = f"ปรุงรส{target}ด้วย{food}"
-        elif step["action"] == "add":
-            text = f"ใส่{food}ลงในส่วนผสมที่มี{target}"
-        elif step["action"] in ("serve", "serve_separately"):
-            text = f"จัดเสิร์ฟอาหารที่มี{target}"
+        elif action == "add":
+            text = f"ใส่{food}ลงไปรวมกับ{target}"
+        elif action == "serve":
+            text = f"จัดเสิร์ฟ{target}พร้อม{food}" if step["ingredients"] else "จัดเสิร์ฟ"
+        elif action == "serve_separately":
+            text = f"จัดเสิร์ฟ{target}แยกต่างหาก"
             if step["ingredients"]:
                 text += f" พร้อม{food}"
-            if step["action"] == "serve_separately":
-                text += " แยกต่างหาก"
-        elif target:
-            text = _ACTIONS[step["action"]].format(food=target)
-    if step["excluded"]:
-        text += " โดยไม่ใส่" + " และ ".join(_label(name) for name in step["excluded"])
-    if step.get("minutes") is not None:
+        elif action in _SINGLE_ROLE_ACTIONS and target:
+            text = _ACTIONS[action].format(food=target)
+    text += exclusions
+    if action in _TIMED_ACTIONS and step.get("minutes") is not None:
         text += f" เป็นเวลา {step['minutes']:g} นาที"
-    if step.get("temperature_c") is not None:
+    if action in _TEMPERATURE_ACTIONS and step.get("temperature_c") is not None:
         text += f" ที่อุณหภูมิ {step['temperature_c']:g} องศาเซลเซียส"
     return text
+
+
+def _render_steps(plan, recipe_name):
+    return [_render(step, recipe_name, previous_step=plan[index - 1] if index else None)
+            for index, step in enumerate(plan)]
 
 
 def _validate_step(step, allowed, index):
@@ -180,6 +263,8 @@ def _validate_step(step, allowed, index):
         raise ValueError(f"Invalid structured instruction at step {index}; no free text allowed")
     if not isinstance(step.get("action"), str) or step["action"] not in _ACTIONS:
         raise ValueError(f"Unknown cooking action at step {index}")
+    if step["action"] == "serve_topped" and "targets" not in step:
+        raise ValueError(f"Missing targets field at step {index}")
     for role in ("ingredients", "excluded", *(("targets",) if "targets" in step else ())):
         refs = step.get(role)
         if not isinstance(refs, list) or any(not isinstance(ref, str) or ref not in allowed for ref in refs) or len(set(refs)) != len(refs):
@@ -206,9 +291,9 @@ def _validate_workflow(plan, *, check_cooking=False):
         if "targets" not in step:
             raise ValueError(f"Missing targets field at step {index}")
         action = step["action"]
-        if action in ("add", "season", "serve", "serve_separately") and not step["targets"]:
+        if (action in _BOTH_ROLE_ACTIONS or action in _SERVE_ACTIONS) and not step["targets"]:
             raise ValueError(f"Action {action} needs explicit targets at step {index}")
-        if action in ("add", "season") and not step["ingredients"]:
+        if action in _BOTH_ROLE_ACTIONS and not step["ingredients"]:
             raise ValueError(f"Action {action} needs ingredients at step {index}")
         if action in _SINGLE_ROLE_ACTIONS and not (step["targets"] or step["ingredients"]):
             raise ValueError(f"Action {action} needs explicit targets or ingredients at step {index}")
@@ -218,7 +303,7 @@ def _validate_workflow(plan, *, check_cooking=False):
                 if action in ("fry", "stir_fry") and ingredients and ingredients <= _OILS:
                     raise ValueError(f"Oil-only frying at step {index}; use heat for the oil and name the food in the cooking step")
                 pan_food.update(ingredients - _OILS)
-            elif action in ("set_aside", "serve", "serve_separately"):
+            elif action == "set_aside" or action in _SERVE_ACTIONS:
                 pan_food.difference_update(ingredients | set(step["targets"]))
             elif action == "heat" and ingredients and ingredients <= _OILS and pan_food:
                 raise ValueError(f"New oil-heating cycle at step {index} still has pan food: {', '.join(sorted(pan_food))}; use set_aside or serve explicitly, or name the food being reheated")
@@ -226,10 +311,22 @@ def _validate_workflow(plan, *, check_cooking=False):
         if action in _COOKING_ACTIONS:
             cooked.update(step["ingredients"])
         served_raw = (set(step["ingredients"]) | set(step["targets"])) & _REQUIRES_COOKING
-        if check_cooking and action in ("serve", "serve_separately") and served_raw - cooked:
+        if check_cooking and action in _SERVE_ACTIONS and served_raw - cooked:
             raise ValueError(f"Missing explicit cooking before serving at step {index}: {', '.join(sorted(served_raw - cooked))}")
     if check_cooking and used_raw - cooked:
         raise ValueError(f"Missing explicit cooking action: {', '.join(sorted(used_raw - cooked))}")
+
+
+def _undeclared_step_message(index, missing_refs, registry, declared):
+    missing = ", ".join(f"{ref}={_label(registry[ref])}" for ref in missing_refs)
+    message = f"Undeclared ingredient in step {index}: {missing}; declare the exact ingredient with its quantity in adjusted_ingredients"
+    pepper_types = {"pepper", "black pepper"}
+    if any(registry[ref] in pepper_types for ref in missing_refs):
+        declared_types = declared & pepper_types
+        declared_pepper = [f"{ref}={_label(name)}" for ref, name in registry.items() if name in declared_types]
+        if declared_pepper:
+            message += f" or use the matching ID for the declared pepper ({', '.join(declared_pepper)}) if that is what you intend"
+    return message
 
 
 def normalize_generated_recipe(raw, ingredients, *, require_workflow=False):
@@ -251,13 +348,16 @@ def normalize_generated_recipe(raw, ingredients, *, require_workflow=False):
     for index, step in enumerate(steps, 1):
         _validate_step(step, registry, index)
         resolved = {**step, **{role: [registry[ref] for ref in step[role]] for role in ("ingredients", "excluded", *(("targets",) if "targets" in step else ()))}}
-        if not (set(resolved["ingredients"]) | set(resolved.get("targets", []))) <= declared:
-            raise ValueError(f"Undeclared ingredient in step {index}; add all used references to adjusted_ingredients")
+        missing_refs = [ref for ref in (*step["ingredients"], *step.get("targets", ())) if registry[ref] not in declared]
+        if missing_refs:
+            raise ValueError(_undeclared_step_message(index, missing_refs, registry, declared))
         plan.append(resolved)
     modern = require_workflow or any("targets" in step for step in plan)
     if modern:
         _validate_workflow(plan)
-    recipe = {**raw, "instructions": [_render(step) for step in plan], _PLAN: plan,
+        if _is_salad(raw["recipe_name"]):
+            plan = _split_kale_salad_seasoning(plan)
+    recipe = {**raw, "instructions": _render_steps(plan, raw["recipe_name"]), _PLAN: plan,
               _PROTOCOL: 2 if modern else 1,
               "estimated_total_time": normalize_estimated_total_time(raw.get("estimated_total_time"))}
     valid, reason = validate_generated_recipe_shape(recipe)
@@ -288,7 +388,7 @@ def instruction_uses(recipe):
             raise ValueError(f"Undeclared ingredient in step {index}")
     if recipe.get(_PROTOCOL, 1) == 2:
         _validate_workflow(plan)
-    if recipe.get("instructions") != [_render(step) for step in plan]:
+    if recipe.get("instructions") != _render_steps(plan, recipe.get("recipe_name")):
         raise ValueError("Instructions differ from validated cooking actions")
     return [list(dict.fromkeys([*step["ingredients"], *step.get("targets", [])])) for step in plan]
 

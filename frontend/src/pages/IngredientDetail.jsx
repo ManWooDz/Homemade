@@ -1,7 +1,8 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
 import { useState, useRef } from "react";
-import { Barcode, ChevronLeft, Trash2, PenLine } from "lucide-react";
+import { Barcode, Trash2, PenLine } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import NutritionBox from "../components/NutritionBox";
@@ -102,14 +103,7 @@ export default function IngredientDetail({
 
                 {/* Header Actions */}
                 <div className="shrink-0 pt-8 px-6 flex items-center justify-center relative z-20 mb-6">
-                    <button
-                        onClick={onBack}
-                        disabled={isSaving}
-                        aria-label={t("กลับ")}
-                        className="page-header-back w-10 h-10 bg-[#EF5A3A] text-white rounded-full flex items-center justify-center shadow-md disabled:opacity-50"
-                    >
-                        <ChevronLeft className="w-6 h-6" />
-                    </button>
+                    <PageBackButton onClick={onBack} disabled={isSaving} />
                     <img
                         src={logo}
                         alt="HomeMade"

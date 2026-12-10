@@ -39,8 +39,8 @@ class ActionRoleSchemaTests(unittest.TestCase):
                 self.assertFalse(role_shape_accepts(self.schema, step(action, targets=["i1"])))
                 self.assertFalse(role_shape_accepts(self.schema, step(action)))
 
-    def test_add_and_season_require_both_roles(self):
-        for action in ("add", "season"):
+    def test_add_season_and_topped_serving_require_both_roles(self):
+        for action in ("add", "season", "serve_topped"):
             with self.subTest(action=action):
                 self.assertFalse(role_shape_accepts(self.schema, step(action, ["i1"])))
                 self.assertFalse(role_shape_accepts(self.schema, step(action, targets=["i2"])))
@@ -84,7 +84,7 @@ class ActionRoleSchemaTests(unittest.TestCase):
                 self.assertIsNotNone(line)
                 examples = json.loads(line.removeprefix("ตัวอย่างบทบาท JSON: "))
                 self.assertEqual({example["action"] for example in examples},
-                                 {"fry", "simmer", "add", "season", "serve", "rest", "drain", "set_aside"})
+                                 {"fry", "simmer", "add", "season", "serve", "serve_topped", "rest", "drain", "set_aside"})
                 schema = generation_schema(selected)["properties"]["instructions"]["items"]
                 for example in examples:
                     self.assertTrue(role_shape_accepts(schema, example))

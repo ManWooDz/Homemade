@@ -1,8 +1,9 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
 import NotificationBell from "../components/NotificationBell";
 import { useState } from "react";
-import { BookOpen, ChevronLeft, Plus, Sparkles, Star } from "lucide-react";
+import { BookOpen, Plus, Sparkles, Star } from "lucide-react";
 import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
 import RecipeSearchBar from "../components/RecipeSearchBar";
 import { matchesRecipeFilters } from "../utils/recipeFilters";
@@ -77,13 +78,7 @@ export default function Favorites({
 
                 {/* Header Actions */}
                 <div className="pt-8 px-6 flex items-center justify-center relative z-20 mb-6">
-                    <button
-                        onClick={onBack}
-                        aria-label={t("กลับ")}
-                        className="page-header-back w-10 h-10 bg-[#EF5A3A] text-white rounded-full flex items-center justify-center shadow-md"
-                    >
-                        <ChevronLeft className="w-6 h-6" />
-                    </button>
+                    <PageBackButton onClick={onBack} />
                     <img
                         src={logo}
                         alt="HomeMade"

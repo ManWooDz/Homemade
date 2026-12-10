@@ -1,6 +1,7 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import { useRef, useState } from "react";
-import { ChevronLeft, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import RecipeContent from "../components/RecipeContent";
@@ -78,14 +79,7 @@ export default function HistoryDetail({ item, onBack, activeTab, setActiveTab, o
     <PageShell lockScroll={confirmingLeave} frameClassName="[&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[#B93E25]">
 
         <div className="pt-8 px-6 flex items-center justify-center relative z-20 shrink-0 mb-4 bg-white">
-          <button
-            onClick={() => leave(onBack)}
-            disabled={saving}
-            aria-label={t("กลับ")}
-            className="page-header-back w-11 h-11 bg-[#EF5A3A] text-white rounded-full flex items-center justify-center shadow-md disabled:opacity-50"
-          >
-            <ChevronLeft className="w-6 h-6" />
-          </button>
+          <PageBackButton onClick={() => leave(onBack)} disabled={saving} />
           <img src={logo} alt="HomeMade" className="h-18 object-contain" />
         </div>
 

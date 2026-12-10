@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import main
 from eval.metrics import check_instruction_consistency, summarize_run
 from eval.run_benchmark import run_case
-from recipe_instructions import FORMAT_ERROR, generation_schema, normalize_generated_recipe
+from recipe_instructions import FORMAT_ERROR, generation_schema, instruction_registry, normalize_generated_recipe
 from test_recipe_instructions import SELECTED, wire_recipe
 from test_generate_handler import _STUB_NUTRITION_RESULT
 
@@ -62,6 +62,35 @@ class InstructionGenerationTests(unittest.TestCase):
                 self.assertIsNotNone(recipe)
                 self.assertEqual([attempt["status"] for attempt in attempts], ["fail", "pass"])
                 self.assertIn(attempts[0]["reason"], calls[1]["contents"])
+
+    def test_pepper_mismatch_retries_with_exact_labels_and_topped_salad_passes(self):
+        selected = ["kale", "quinoa", "avocado", "cherry tomatoes", "pumpkin seeds"]
+        refs = {name: ref for ref, name in instruction_registry(selected).items()}
+        raw = wire_recipe()
+        raw.update(recipe_name="Superfood Quinoa and Kale Salad",
+                   adjusted_ingredients=["เคล 50 กรัม", "คีนัว 50 กรัม", "อะโวคาโด 1 ลูก",
+                                         "มะเขือเทศเชอร์รี 5 ลูก", "เมล็ดฟักทอง 1 ช้อนโต๊ะ",
+                                         "พริกไทย เล็กน้อย"])
+        raw["instructions"] = [
+            {"action": action, "ingredients": [refs[name] for name in used],
+             "targets": [refs[name] for name in targets], "excluded": []}
+            for action, used, targets in (
+                ("boil", ["quinoa"], []),
+                ("cut", ["avocado", "cherry tomatoes"], []),
+                ("add", ["quinoa", "avocado", "cherry tomatoes"], ["kale"]),
+                ("season", ["black pepper"], ["kale"]),
+                ("serve_topped", ["pumpkin seeds"], ["kale"]),
+            )
+        ]
+        corrected = deepcopy(raw)
+        corrected["adjusted_ingredients"][-1] = "พริกไทยดำ เล็กน้อย"
+        recipe, attempts, calls = self.run_responses([raw, corrected], selected=selected)
+        self.assertEqual([attempt["status"] for attempt in attempts], ["fail", "pass"])
+        self.assertIn(f'{refs["black pepper"]}=พริกไทยดำ', attempts[0]["reason"])
+        self.assertIn(f'{refs["pepper"]}=พริกไทย', attempts[0]["reason"])
+        self.assertIn(attempts[0]["reason"], calls[1]["contents"])
+        self.assertIn("พริกไทยดำกับพริกไทยใช้คนละรหัส", calls[0]["contents"])
+        self.assertEqual(recipe["instructions"][-1], "โรยเมล็ดฟักทองบนสลัด แล้วจัดเสิร์ฟ")
 
     def test_format_failure_exhausts_three_attempts_and_provider_error_stops(self):
         recipe, attempts, calls = self.run_responses([{}])

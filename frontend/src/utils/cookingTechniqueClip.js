@@ -32,8 +32,12 @@ function normalizedStep(step) {
 }
 
 function matchingIngredients(step, thaiPattern, englishPattern) {
-    const match = step.match(thaiPattern) ?? step.match(englishPattern);
-    return match?.[1].split(/,\s*(?:and\s+)?|\s+(?:และ|กับ|and|with)\s+/)
+    const thai = step.match(thaiPattern);
+    const match = thai ?? step.match(englishPattern);
+    const separators = thai
+        ? /,\s*|\s*และ\s*|\s+กับ\s+|(?<=[ก-๙])\s+(?=[ก-๙])/
+        : /,\s*(?:and\s+)?|\s+(?:and|with)\s+/;
+    return match?.[1].split(separators)
         .map(ingredient => ingredient.replace(/^the /, "")) ?? [];
 }
 

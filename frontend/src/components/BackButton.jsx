@@ -2,8 +2,28 @@ import { useLocale } from "../context/LocaleContext";
 import { ChevronLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
-export default function BackButton({ to, onClick, disabled = false, size = "w-9 h-9", iconSize = "w-5 h-5" }) {
-    const { t } = useLocale();
+const CONTROL_SIZE = "w-11 h-11";
+
+function BackControl({ onClick, disabled, label, className, size = CONTROL_SIZE, iconSize = "w-6 h-6" }) {
+  const { t } = useLocale();
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      aria-label={label ?? t("Back")}
+      className={`${className} ${size} flex shrink-0 items-center justify-center rounded-full bg-[#B93E25] text-white shadow-md cursor-pointer hover:bg-[#9F351F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25] disabled:cursor-default disabled:opacity-50`}
+    >
+      <ChevronLeft aria-hidden="true" className={iconSize} />
+    </button>
+  );
+}
+
+export function PageBackButton({ onClick, disabled, label }) {
+  return <BackControl className="page-header-back" onClick={onClick} disabled={disabled} label={label} />;
+}
+
+export default function BackButton({ to, onClick, disabled = false, size = CONTROL_SIZE, iconSize }) {
   const navigate = useNavigate();
 
   const handleBack = () => {
@@ -20,15 +40,7 @@ export default function BackButton({ to, onClick, disabled = false, size = "w-9 
 
   return (
     <span className={`inline-flex shrink-0 ${size}`}>
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={handleBack}
-      aria-label={t("Back")}
-      className={`auth-back-control ${size} bg-button-primary text-text-white rounded-full flex items-center justify-center shadow-md cursor-pointer`}
-    >
-      <ChevronLeft className={iconSize} />
-    </button>
+      <BackControl className="auth-back-control" onClick={handleBack} disabled={disabled} size={size} iconSize={iconSize} />
     </span>
   );
 }

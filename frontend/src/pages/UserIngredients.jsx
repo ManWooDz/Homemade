@@ -1,9 +1,9 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
 import NotificationBell from "../components/NotificationBell";
 import { useState, useLayoutEffect, useRef } from "react";
 import {
-    ChevronLeft,
     ChevronRight,
     Plus,
     PenLine,
@@ -170,13 +170,7 @@ export default function UserIngredients({
 
                 {/* Header Actions */}
                 <div className="pt-8 px-6 flex items-center justify-center relative z-20 mb-6">
-                    <button
-                        onClick={onBack}
-                        aria-label={t("กลับ")}
-                        className="page-header-back w-10 h-10 bg-[#EF5A3A] text-white rounded-full flex items-center justify-center shadow-md"
-                    >
-                        <ChevronLeft className="w-6 h-6" />
-                    </button>
+                    <PageBackButton onClick={onBack} />
                     <img
                         src={logo}
                         alt="HomeMade"

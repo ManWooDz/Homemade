@@ -1,7 +1,8 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import BarcodeScanner from "../components/BarcodeScanner";
@@ -68,17 +69,13 @@ export default function BarcodeScanPage({
         <PageShell>
 
                 <div className="pt-8 px-6 flex items-center justify-center relative z-20 mb-6">
-                    <button
-                        type="button"
-                        aria-label={t("กลับไปตู้เย็น")}
+                    <PageBackButton
+                        label={t("กลับไปตู้เย็น")}
                         onClick={() => {
                             lookup.current?.abort();
                             onBack();
                         }}
-                        className="page-header-back w-11 h-11 bg-[#EF5A3A] text-white rounded-full flex items-center justify-center shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]"
-                    >
-                        <ChevronLeft aria-hidden="true" className="w-6 h-6" />
-                    </button>
+                    />
                     <img
                         src={logo}
                         alt="HomeMade"

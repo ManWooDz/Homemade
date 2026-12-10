@@ -1,6 +1,7 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronDown, ChevronLeft, ChevronRight, ListFilter, RefreshCw } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, ListFilter, RefreshCw } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import NotificationImage, { NotificationKindIcon } from "../components/NotificationImage";
@@ -50,7 +51,7 @@ export default function Notifications({ items, ingredients = [], count, tab, onT
     return <PageShell className="notifications-screen" scrollKey={scrollKey} initialScroll={getScroll?.(scrollKey) ?? 0}>
 
             <header className="pt-8 px-5 pb-6 relative flex justify-center items-center">
-                <button type="button" aria-label={t("กลับ")} onClick={onBack} className="page-header-back w-11 h-11 flex items-center justify-center rounded-full bg-[#B93E25] text-white shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]"><ChevronLeft /></button>
+                <PageBackButton onClick={onBack} />
                 <img src={logo} alt="HomeMade" className="h-18 object-contain" />
             </header>
             <div className="px-5">

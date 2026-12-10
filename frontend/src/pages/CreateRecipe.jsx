@@ -1,6 +1,7 @@
 import PageShell from "../components/PageShell";
+import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
-import { ChevronLeft, Plus, Refrigerator, X, ChefHat } from "lucide-react";
+import { Plus, Refrigerator, X, ChefHat } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import { OptionChips } from "../components/OptionPicker";
@@ -75,12 +76,9 @@ export default function CreateRecipe({
   return (
     <PageShell className="create-recipe-screen">
 
-        <div className="shrink-0 pt-5 pb-6 px-6 flex items-center justify-center relative z-20">
-          <button onClick={onBack} aria-label={t("กลับ")}
-            className="page-header-back w-11 h-11 bg-[#EF5A3A] text-white rounded-full flex items-center justify-center shadow-md">
-            <ChevronLeft className="w-6 h-6" />
-          </button>
-          <img src={logo} alt="HomeMade" className="h-14 object-contain" />
+        <div className="shrink-0 pt-8 pb-3 px-6 flex items-center justify-center relative z-20">
+          <PageBackButton onClick={onBack} />
+          <img src={logo} alt="HomeMade" className="h-18 object-contain" />
         </div>
 
         <main className="flex-1 min-h-0 scrollbar-hide px-5 pb-6">
