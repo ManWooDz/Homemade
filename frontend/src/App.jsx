@@ -1517,7 +1517,7 @@ function App() {
                         {filteredRecipes.map((recipe) => (
                             <div
                                 key={recipe.id}
-                                className="bg-white border border-gray-100 rounded-3xl p-3 shadow-sm relative group cursor-pointer"
+                                className="bg-white border border-gray-200 rounded-3xl p-3 shadow-sm relative group cursor-pointer"
                                 onClick={() => openBaseRecipe(recipe, "home")}
                             >
                                 <RecipeFavoriteButton name={t(recipe.name)} saved={favoriteRecipeIds.includes(recipe.id)}
