@@ -66,12 +66,12 @@ function NutritionTargetResults({ results, unconfirmedTargets, locale, t }) {
     const rows = NUTRITION_TARGET_FIELDS.filter(([key]) => results?.targets?.[key] || unconfirmedTargets?.[key]);
     if (!rows.length) return null;
     const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
-    const status = unconfirmedTargets && results?.status !== "outside" ? "insufficient_data" : results?.status;
+    const metCount = rows.filter(([key]) => results?.targets?.[key]?.status === "met").length;
     return <div className="mb-4 rounded-2xl border border-gray-200 px-4 text-sm text-gray-700">
         <div className="py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="font-semibold text-gray-900">{t("เป้าต่อเสิร์ฟ")}</h4>
-                <TargetStatus status={status} t={t} />
+                {rows.length > 1 && <span>{t("ผ่าน {met} จาก {total} เป้า", { met: metCount, total: rows.length })}</span>}
             </div>
             {unconfirmedTargets && <p className="mt-2">{t("ระบบยังไม่ได้ส่งผลเปรียบเทียบกับเป้าหมาย")}</p>}
         </div>

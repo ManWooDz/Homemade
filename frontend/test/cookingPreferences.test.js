@@ -133,7 +133,10 @@ test("nutrition target bounds preserve zero and distinguish no target from inval
     assert.deepEqual(parseBounds("range", "25", "30"), { min: 25, max: 30 });
     assert.equal(parseBounds("range", "30", "25"), undefined);
     assert.equal(parseBounds("range", "", "25"), undefined);
-    for (const value of ["", "25.0", "25.1", "-1", "1e2", "9007199254740992"]) {
+    assert.equal(parseBounds("min", "", ""), null);
+    assert.equal(parseBounds("max", "", ""), null);
+    assert.equal(parseBounds("range", "", ""), null);
+    for (const value of ["25.0", "25.1", "-1", "1e2", "9007199254740992"]) {
         assert.equal(parseBounds("min", value, ""), undefined, value);
     }
 });

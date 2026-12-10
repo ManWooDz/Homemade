@@ -87,7 +87,8 @@ function parseNutritionBound(value) {
 }
 
 export function parseNutritionTargetBounds(mode, minimum, maximum) {
-    if (mode === "") return null;
+    if (mode === "" || (mode === "min" && !minimum.trim()) || (mode === "max" && !maximum.trim())
+        || (mode === "range" && !minimum.trim() && !maximum.trim())) return null;
     const bounds = {};
     if (mode === "min" || mode === "range") {
         const min = parseNutritionBound(minimum);

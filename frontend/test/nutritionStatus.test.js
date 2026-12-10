@@ -39,10 +39,12 @@ for (const locale of ["en", "th"]) {
         setLocale(locale);
         const html = renderToStaticMarkup(createElement(MacroTargetDialog, { targets: { protein_g: { min: 0 } } }));
         assert.ok(html.includes(locale === "en" ? "Protein · At least 0 g" : "โปรตีน · อย่างน้อย 0 กรัม"));
-        assert.match(html, /<option value="min">/);
-        assert.match(html, /<option value="max">/);
+        assert.match(html, /<option value="min" selected="">/);
+        assert.match(html, /<option value="max" selected="">/);
         assert.match(html, /<option value="range">/);
         assert.equal(html.match(/<select /g).length, 2);
+        assert.match(html, /<input\b(?=[^>]*name="calories-max")(?=[^>]*inputmode="numeric")/i);
+        assert.match(html, /<input\b(?=[^>]*name="protein_g-min")(?=[^>]*inputmode="numeric")/i);
     });
 
     test(`saved serving targets show outside and unknown rows with their own evidence in ${locale}`, () => {
@@ -70,7 +72,7 @@ test("reference target result displays met status for an inclusive zero bound", 
     const html = render({ nutrition: macros, nutrition_target_results: { status: "met", targets: {
         protein_g: { min: 0, actual: 0, source: "reference", status: "met", distance: 0 },
     } } });
-    assert.match(html, /\bTarget met\b/);
+    assert.equal((html.match(/>Target met</g) ?? []).length, 1);
     assert.match(html, /At least 0 g/);
     assert.match(html, /Calculated: 0 g/);
     assert.doesNotMatch(html, /AI estimate|above target|below target/);
