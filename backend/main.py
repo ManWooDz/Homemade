@@ -69,9 +69,13 @@ from fridge_repository import (
     list_user_ingredients, load_owned_fridge_items, manual_label, nutrition_binding_revision, update_user_ingredient,
 )
 from recipe_contracts import ingredient_names, validate_generated_recipe_shape
+import custom_cooking
 from image_urls import public_image_url
 from user_profile import MAX_UPLOAD_BYTES, ProfileValidationError, normalize_avatar, user_payload as profile_payload, validate_display_name
 from history_repository import (
+    CUSTOM_COOKING_OPTION_FIELD,
+    CUSTOM_COOKING_SET_FIELD,
+    find_custom_cooking_history,
     get_history_embedding_snapshot,
     insert_generate_history,
     list_history,
@@ -1068,14 +1072,22 @@ def _print_safe(message):
 
 
 def save_generate_history(db, user, request, final_output):
+    _lock_generation_account(db, user)
+    return _insert_validated_history(db, user.id, request, final_output)
+
+
+def _lock_generation_account(db, user):
     expected_version = user.session_version
     latest = db.get(User, user.id, with_for_update=True, populate_existing=True)
     check_account_session(db, latest, expected_version)
+
+
+def _insert_validated_history(db, user_id, request, final_output):
     # A recipe that already passed validation must never be lost because the
     # history write failed — swallow, roll back, log safely, return None.
     try:
         return insert_generate_history(
-            db, user_id=user.id, request_recipe=request.recipe, final_output=final_output
+            db, user_id=user_id, request_recipe=request.recipe, final_output=final_output
         )
     except Exception as e:
         try:
@@ -1092,6 +1104,27 @@ def save_generation_result(db, user, request, final_output):
         history_id = save_generate_history(db, user, request, final_output)
         notice = history_save_notification(db, user.id, history_id) if history_id is not None else None
         return history_id, notice
+    finally:
+        db.close()
+
+
+def _custom_recipe_response(data, selection, history_id, notice=None):
+    if data[CUSTOM_COOKING_OPTION_FIELD] != selection["option"]["id"]:
+        return {"status": "error", "code": "menu_selection_completed"}
+    public_data = {key: value for key, value in data.items()
+                   if key not in (CUSTOM_COOKING_SET_FIELD, CUSTOM_COOKING_OPTION_FIELD)}
+    return {"status": "success", "data": {**public_data, "history_id": history_id}, "notification": notice}
+
+
+def _save_custom_recipe(db, user, request, final_output, selection):
+    try:
+        _lock_generation_account(db, user)
+        saved = find_custom_cooking_history(db, user.id, selection["set"])
+        if saved is not None:
+            return _custom_recipe_response(saved.recipe_data, selection, saved.id)
+        history_id = _insert_validated_history(db, user.id, request, final_output)
+        notice = history_save_notification(db, user.id, history_id) if history_id is not None else None
+        return _custom_recipe_response(final_output, selection, history_id, notice)
     finally:
         db.close()
 
@@ -1237,7 +1270,7 @@ def build_allergy_exhaustion_message(ingredient_names, user_prefs, resolved_bloc
 
 def run_generation_with_validation(generate_fn, ingredients, ingredients_name_only, user_prefs,
                                    base_recipe, resolved_blocks, max_retries=3, llm_prefs=None,
-                                   initial_feedback=None):
+                                   initial_feedback=None, selected_option=None):
     # llm_prefs is what the generator sees (defaults to user_prefs); validation
     # always uses user_prefs.
     if llm_prefs is None:
@@ -1254,6 +1287,10 @@ def run_generation_with_validation(generate_fn, ingredients, ingredients_name_on
             return recipe, attempts_log
 
         result = validate_recipe(recipe, ingredients_name_only, user_prefs, resolved_blocks=resolved_blocks)
+        if result["status"] == "pass" and selected_option is not None:
+            mismatch = custom_cooking.check_selected_dish(recipe, selected_option, ingredients)
+            if mismatch:
+                result = {"status": "fail", "reason": mismatch}
         if result["status"] == "fail":
             feedback = result["reason"]
             attempts_log.append({"attempt": attempt, "status": "fail", "reason": feedback})
@@ -1285,11 +1322,7 @@ def validate_allergy_preferences(request: AllergyPreferencesRequest, current_use
     return allergy_preferences_error(request.preferences) or {"status": "success"}
 
 
-class GenerateRecipeTextRequest(BaseModel):
-    recipe: Dict[str, Any]
-    ingredients: List[Any]
-    preferences: Dict[str, str]
-    base_recipe_revision: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)] | None = None
+class NutritionTargetRequest(BaseModel):
     protein_target_g_per_serving: Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)] | None = None
     nutrition_targets: Annotated[dict[TargetKey, NutritionBounds], Field(min_length=1)] | None = None
 
@@ -1300,11 +1333,37 @@ class GenerateRecipeTextRequest(BaseModel):
             raise ValueError("Protein target must have at most one decimal place")
         return value
 
+
     @model_validator(mode="after")
     def _single_target_format(self):
         if self.nutrition_targets is not None and self.protein_target_g_per_serving is not None:
             raise ValueError("Use either nutrition bounds or the legacy protein target")
         return self
+
+
+class GenerateRecipeTextRequest(NutritionTargetRequest):
+    recipe: Dict[str, Any]
+    ingredients: List[Any]
+    preferences: Dict[str, str]
+    base_recipe_revision: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)] | None = None
+
+
+class CustomCookingIngredient(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=200, strict=True)
+    fridge_ingredient_id: int = Field(strict=True, ge=1, le=2_147_483_647)
+    fridge_binding_revision: str | None = Field(default=None, max_length=128)
+
+
+class CustomCookingOptionsRequest(NutritionTargetRequest):
+    model_config = ConfigDict(extra="forbid")
+    ingredients: list[CustomCookingIngredient] = Field(min_length=1)
+    preferences: dict[str, str]
+    locale: Literal["th", "en"]
+
+
+class CustomCookingRecipeRequest(CustomCookingOptionsRequest):
+    selection_token: str = Field(min_length=1, max_length=8192)
 
 
 def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=False):
@@ -1450,26 +1509,109 @@ def _evaluate_generated_recipe(final_output, ingredients_list_for_llm, fridge_bi
     return final_output
 
 
-# generate recipe text from base recipe and user ingredients
+def _fridge_generation_error(code):
+    message = (
+        "มีวัตถุดิบชื่อเดียวกัน กรุณาเลือกแหล่งเดียวต่อวัตถุดิบ"
+        if code == "fridge_selection_conflict"
+        else "รายการใน My Fridge เปลี่ยนไป กรุณาเลือกวัตถุดิบอีกครั้ง"
+    )
+    return {"status": "error", "code": code, "message": message}
+
+
+def _generation_preferences(preferences):
+    return {key: value for key, value in preferences.items() if key != _PERSONALIZATION_CONTEXT_KEY}
+
+
+def _apply_nutrition_targets(llm_prefs, request):
+    if request.nutrition_targets:
+        return {**llm_prefs, "เป้าหมายโภชนาการ": target_instructions(request.nutrition_targets)}
+    if request.protein_target_g_per_serving is not None:
+        return {**llm_prefs, "เป้าหมายโปรตีน": f"พยายามให้ได้ {request.protein_target_g_per_serving} กรัมต่อหนึ่งเสิร์ฟ"}
+    return llm_prefs
+
+
+@app.post("/api/custom-cooking/menu-options", dependencies=[Depends(verify_same_origin)])
+async def request_custom_cooking_options(
+    request: CustomCookingOptionsRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user_id, session_version = current_user.id, current_user.session_version
+    db.close()
+    preferences = _generation_preferences(request.preferences)
+    preference_error = allergy_preferences_error(preferences)
+    if preference_error:
+        return preference_error
+    ingredients = [item.model_dump() for item in request.ingredients]
+    _, fridge_error, names = _selected_fridge_bindings(db, user_id, ingredients, ingredient_names(ingredients))
+    if fridge_error:
+        return _fridge_generation_error(fridge_error)
+    resolved_blocks = resolve_blocks_for_request(preferences)
+    if not allergy_blocks_ready(preferences, resolved_blocks):
+        return {"status": "error", "code": "allergy_validation_unavailable"}
+    llm_prefs = _apply_nutrition_targets(build_llm_prefs(preferences, resolved_blocks), request)
+    try:
+        options = await run_in_threadpool(
+            custom_cooking.suggest_options, client, names, preferences,
+            resolved_blocks, llm_prefs, request.locale,
+        )
+    except Exception as exc:
+        _print_safe(f"[Custom Cooking] menu options failed: {type(exc).__name__}")
+        return {"status": "error", "code": "menu_options_unavailable"}
+    try:
+        images = custom_cooking.option_images(db, options)
+    finally:
+        db.close()
+    return {"status": "success", "data": {"options": custom_cooking.public_options(
+        options, images, user_id, session_version, custom_cooking.input_fingerprint(request),
+    )}}
+
+
+@app.post("/api/custom-cooking/recipes", dependencies=[Depends(verify_same_origin)])
+async def generate_custom_cooking_recipe(
+    request: CustomCookingRecipeRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    selection, error = custom_cooking.read_selection(
+        request.selection_token, current_user.id, current_user.session_version,
+        custom_cooking.input_fingerprint(request),
+    )
+    if error:
+        return {"status": "error", "code": error}
+    option = selection["option"]
+    generation_request = GenerateRecipeTextRequest(
+        recipe={
+            "name": option["canonical_name"],
+            "main_ingredients": option["main_ingredients"],
+            "method": option["method"],
+        },
+        ingredients=[item.model_dump() for item in request.ingredients],
+        preferences=request.preferences,
+        protein_target_g_per_serving=request.protein_target_g_per_serving,
+        nutrition_targets=request.nutrition_targets,
+    )
+    return await _generate_recipe_text(generation_request, current_user, db, selection=selection)
+
+
+# Generate recipe text from a base recipe and user ingredients.
 @app.post("/api/generate-recipe-text", dependencies=[Depends(verify_same_origin)])
 async def generate_recipe_text(
     request: GenerateRecipeTextRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    return await _generate_recipe_text(request, current_user, db)
+
+
+async def _generate_recipe_text(request, current_user, db, *, selection=None):
     # get_current_user's lookup began a transaction on this Session; end it now
     # so no connection sits idle-in-transaction across the LLM calls. The
     # Session is reused later by the history write (a fresh transaction).
     user_id = current_user.id
     db.close()
     try:
-        user_prefs = request.preferences
-        if isinstance(user_prefs, dict) and _PERSONALIZATION_CONTEXT_KEY in user_prefs:
-            user_prefs = {
-                key: value
-                for key, value in user_prefs.items()
-                if key != _PERSONALIZATION_CONTEXT_KEY
-            }
+        user_prefs = _generation_preferences(request.preferences)
         preference_error = allergy_preferences_error(user_prefs)
         if preference_error:
             return preference_error
@@ -1479,12 +1621,7 @@ async def generate_recipe_text(
             resolve_aliases=request.base_recipe_revision is not None,
         )
         if fridge_error:
-            message = (
-                "มีวัตถุดิบชื่อเดียวกัน กรุณาเลือกแหล่งเดียวต่อวัตถุดิบ"
-                if fridge_error == "fridge_selection_conflict"
-                else "รายการใน My Fridge เปลี่ยนไป กรุณาเลือกวัตถุดิบอีกครั้ง"
-            )
-            return {"status": "error", "code": fridge_error, "message": message}
+            return _fridge_generation_error(fridge_error)
         ingredients_name_only = [name.lower() for name in ingredients_list_for_llm]
         
         base_recipe = load_generation_base(db, request.recipe, request.base_recipe_revision)
@@ -1497,6 +1634,13 @@ async def generate_recipe_text(
                 "status": "error", "code": "allergy_validation_unavailable",
                 "message": "ระบบตรวจสอบสารก่อภูมิแพ้ยังไม่พร้อม จึงยังสร้างสูตรไม่ได้ กรุณาลองใหม่ภายหลัง",
             }
+        if selection is not None:
+            try:
+                saved = find_custom_cooking_history(db, user_id, selection["set"])
+                if saved is not None:
+                    return _custom_recipe_response(saved.recipe_data, selection, saved.id)
+            finally:
+                db.close()
         personalization = await get_personalization_for_request(
             db,
             current_user.id,
@@ -1506,18 +1650,21 @@ async def generate_recipe_text(
             user_prefs=user_prefs,
             resolved_blocks=resolved_blocks,
         )
-        llm_prefs = build_llm_prefs(user_prefs, resolved_blocks)
         protein_target = request.protein_target_g_per_serving
         nutrition_targets = request.nutrition_targets
-        if nutrition_targets:
-            llm_prefs = {**llm_prefs, "เป้าหมายโภชนาการ": target_instructions(nutrition_targets)}
-        if protein_target is not None:
-            llm_prefs = {**llm_prefs, "เป้าหมายโปรตีน": f"พยายามให้ได้ {protein_target} กรัมต่อหนึ่งเสิร์ฟ"}
+        llm_prefs = _apply_nutrition_targets(build_llm_prefs(user_prefs, resolved_blocks), request)
+        selection_args = {"selected_option": selection["option"]} if selection is not None else {}
         if personalization is not None:
             llm_prefs = {
                 **llm_prefs,
                 _PERSONALIZATION_CONTEXT_KEY: personalization.prompt_block,
             }
+        if selection is not None:
+            option = selection["option"]
+            llm_prefs = {**llm_prefs, "เมนูที่ผู้ใช้เลือก": (
+                f"Keep recipe_name exactly '{option['canonical_name']}' and use these main ingredients "
+                f"and method in the actual recipe: {option['main_ingredients']}, {option['method']}."
+            )}
         final_output, attempts_log = run_generation_with_validation(
             call_agentic_llm,
             ingredients_list_for_llm,
@@ -1526,6 +1673,7 @@ async def generate_recipe_text(
             base_recipe,
             resolved_blocks,
             llm_prefs=llm_prefs,
+            **selection_args,
         )
 
         if not final_output:
@@ -1547,6 +1695,7 @@ async def generate_recipe_text(
                     call_agentic_llm, ingredients_list_for_llm, ingredients_name_only, user_prefs,
                     base_recipe, resolved_blocks, max_retries=1, llm_prefs=llm_prefs,
                     initial_feedback=nutrition_retry_feedback(original_result, final_output["adjusted_ingredients"]),
+                    **selection_args,
                 )
                 if candidate and "error" not in candidate:
                     candidate = _evaluate_generated_recipe(
@@ -1561,14 +1710,24 @@ async def generate_recipe_text(
         print("[4] Recipe generation completed")
 
         db.close()
-        history_id, notice = await run_in_threadpool(save_generation_result, db, current_user, request, final_output)
-
         personalization_metadata = {
             "applied": personalization is not None,
             "positives": personalization.positives if personalization is not None else 0,
             "negatives": personalization.negatives if personalization is not None else 0,
         }
+        if selection is not None:
+            option = selection["option"]
+            final_output = {
+                **final_output,
+                "display_name": option["name"],
+                "image_url": option["image_url"],
+                "personalization": personalization_metadata,
+                CUSTOM_COOKING_SET_FIELD: selection["set"],
+                CUSTOM_COOKING_OPTION_FIELD: option["id"],
+            }
+            return await run_in_threadpool(_save_custom_recipe, db, current_user, request, final_output, selection)
 
+        history_id, notice = await run_in_threadpool(save_generation_result, db, current_user, request, final_output)
         return {
             "status": "success",
             "notification": notice,
@@ -1581,6 +1740,9 @@ async def generate_recipe_text(
     except HTTPException:
         raise
     except Exception as e:
+        if selection is not None:
+            _print_safe(f"[Custom Cooking] recipe failed: {type(e).__name__}")
+            return {"status": "error", "code": "menu_recipe_unavailable"}
         return {"status": "error", "message": str(e)}
 
 class RegisterRequest(BaseModel):

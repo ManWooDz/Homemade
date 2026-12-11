@@ -254,7 +254,7 @@ export default function CookingPage({
         <div className="pt-8 px-6 flex items-center justify-center relative z-20 shrink-0 mb-4 bg-white">
           <PageBackButton onClick={onBack} />
           <RecipeFavoriteButton key={generatedRecipe._historyId ?? generatedRecipe.recipe_name}
-            name={generatedRecipe.recipe_name} saved={historyItem?.is_favorite} pending={favoritePending}
+            name={generatedRecipe.display_name ?? generatedRecipe.recipe_name} saved={historyItem?.is_favorite} pending={favoritePending}
             disabled={!historyItem} onToggle={() => onToggleFavorite?.(historyItem.id)} className="absolute right-6" />
           <img src={logo} alt="HomeMade" className="h-18 object-contain" />
         </div>
@@ -274,6 +274,7 @@ export default function CookingPage({
         )}
         <RecipeSheet inline={isCustom}>
           <RecipeContent key={historyItem?.id ?? generatedRecipe.recipe_name} recipe={generatedRecipe} onDone={finishCooking}
+            title={generatedRecipe.display_name ?? generatedRecipe.recipe_name}
             historySaved={generatedRecipe._historyId != null} compact showStepClips
             reportAction={reportFetch && <RecipeReportAction apiFetch={reportFetch} recipe={generatedRecipe}
               source="generated_recipe" sourceId={generatedRecipe._historyId} />} />

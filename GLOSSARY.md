@@ -34,6 +34,14 @@ _Avoid_: Unconfirmed filter choices, saved cooking preferences
 A discovery choice for which the recipes in the current list have no recorded matching details. The choice remains visible, and becomes available when matching recipe details exist.
 _Avoid_: Unsupported category forever, inferred recipe property
 
+## Custom Cooking
+
+**Menu Option (ตัวเลือกเมนู)**
+
+A proposed dish with a localized name, short description and main ingredients chosen from the ingredients supplied for a Custom Cooking request. The account holder chooses one option to request the full recipe for that dish.
+
+_Avoid_ — Full recipe, History entry, catalog recipe
+
 ## Recipe Adaptation
 
 **Allowed Recipe Ingredient**:

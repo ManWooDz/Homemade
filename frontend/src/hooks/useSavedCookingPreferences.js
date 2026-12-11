@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { emptyCookingPreferences, loadCookingPreferences, mergeUntouchedPreferences, readCookingPreferences } from "../utils/cookingPreferences.js";
 
-export default function useSavedCookingPreferences() {
+export default function useSavedCookingPreferences(initialValue) {
     const { apiFetch } = useAuth();
-    const [value, setValue] = useState(emptyCookingPreferences);
+    const [value, setValue] = useState(() => initialValue ?? emptyCookingPreferences());
     const current = useRef(value);
-    const touched = useRef(new Set());
+    const touched = useRef(new Set(Object.keys(initialValue ?? {})));
     const [status, setStatus] = useState("loading");
     const [attempt, setAttempt] = useState(0);
     useEffect(() => {

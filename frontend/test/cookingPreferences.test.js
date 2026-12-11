@@ -6,6 +6,7 @@ import { setImmediate } from "node:timers";
 import { ALLERGY_OPTIONS, ALLERGY_NONE, DIETARY_NONE, OTHER_OPTION, EQUIPMENT_NONE, TASTE_OPTIONS } from "../src/constants/preferenceOptions.js";
 import { emptyCookingPreferences, readCookingPreferences, serializeCookingPreferences, classifyRestriction, toggleCookingChoice, cookingPreferenceError, generationPreferences, parseProteinTarget, parseNutritionTargetBounds, loadCookingPreferences, mergeUntouchedPreferences, orderedPreferenceSaver } from "../src/utils/cookingPreferences.js";
 import { translate } from "../src/utils/translations.js";
+import { toPresenceIngredients } from "../src/utils/ingredientPayload.js";
 
 test("all ten groups round-trip and stay distinct from dietary guidance and taste", () => {
     const allergies = ALLERGY_OPTIONS.filter(value => ![OTHER_OPTION, ALLERGY_NONE].includes(value));
@@ -148,23 +149,33 @@ for (const page of ["CreateRecipe", "CustomCookingPage"]) {
         const handler = component.body.body.flatMap(node => node.declarations || []).find(node => node.id.name === "handleGenerateClick").init;
         const account = readCookingPreferences({ dietary_restrictions: ["แพ้ไข่", "ทาน Vegan"], equipment: ["หม้อ"] });
         const createRecipe = page === "CreateRecipe";
-        const targets = createRecipe ? [[{}, 1], [{ calories: { max: 600 }, protein_g: { min: 0 } }, 1]]
-            : [[undefined, 0], [null, 1], [25.1, 1]];
-        for (const [status, issue, count, target] of [["loading", null, 0, null], ["error", null, 0, null],
-            ["ready", "unclassified", 0, null], ...targets.map(([target, count]) => ["ready", null, count, target])]) {
+        const targets = [{}, { calories: { max: 600 }, protein_g: { min: 0, max: 30 } }];
+        for (const [status, issue, count, target] of [["loading", null, 0, {}], ["error", null, 0, {}],
+            ["ready", "unclassified", 0, {}], ...targets.map(target => ["ready", null, 1, target])]) {
             const calls = [];
             const context = { submitting: { current: false }, preferences: { status, value: { ...account, allergies: [ALLERGY_NONE] } }, preferenceIssue: issue,
-                selectedIngredients: [1], userIngredients: [{ id: 1, name: "ผัก" }], currentIngredients: [{ id: 1, name: "ผัก" }],
+                selectedIngredients: [{ name: "ผัก", fridge_ingredient_id: 1 }], userIngredients: [{ id: 1, name: "ผัก" }], currentIngredients: [{ id: 1, name: "ผัก" }],
                 setIsSubmitting: () => {}, setAllergyError: () => {}, allergyInput: { current: null }, onGenerate: async (...args) => { calls.push(args); return null; },
                 taste: "ไม่เผ็ด", tasteOther: "", extra: "note", OTHER_OPTION, generationPreferences,
-                [createRecipe ? "nutritionTargets" : "proteinTargetValue"]: target };
+                locale: "th", requestOptions: input => calls.push([input]),
+                toPresenceIngredients,
+                nutritionTargets: target };
             await new Function(...Object.keys(context), `return ${source.slice(handler.start, handler.end)}`)(...Object.values(context))();
             assert.equal(calls.length, count);
             if (count) {
-                assert.equal(calls[0][0].allergies, ALLERGY_NONE);
-                assert.match(calls[0][0].extra, /Vegan/);
-                assert.equal(calls[0][2], target);
-                assert.equal(calls[0][0].protein_target_g_per_serving, undefined);
+                const [payload, , sentTargets] = calls[0];
+                const preferences = createRecipe ? payload : payload.preferences;
+                assert.equal(preferences.allergies, ALLERGY_NONE);
+                assert.match(preferences.extra, /Vegan/);
+                assert.equal(preferences.protein_target_g_per_serving, undefined);
+                if (createRecipe) {
+                    assert.equal(sentTargets, target);
+                } else {
+                    assert.equal(payload.protein_target_g_per_serving, undefined);
+                    assert.deepEqual(payload.nutrition_targets, Object.keys(target).length > 0 ? target : undefined);
+                    assert.equal(payload.locale, "th");
+                    assert.deepEqual(payload.ingredients, [{ name: "ผัก", fridge_ingredient_id: 1, fridge_binding_revision: null }]);
+                }
             }
             assert.deepEqual(account.allergies, ["แพ้ไข่"]);
         }

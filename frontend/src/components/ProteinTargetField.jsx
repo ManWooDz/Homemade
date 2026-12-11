@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useLocale } from "../context/LocaleContext";
 
+// Deprecated. The cooking forms use MacroTargetDialog for per-serving targets.
 export default function ProteinTargetField({ value, onChange, invalid }) {
     const id = useId();
     const { t } = useLocale();

@@ -10,11 +10,20 @@ from notification_repository import public_notification, record_save_notificatio
 from image_urls import public_image_url
 
 
+CUSTOM_COOKING_SET_FIELD = "custom_cooking_set_id"
+CUSTOM_COOKING_OPTION_FIELD = "custom_cooking_option_id"
+
+
 def _public_rating(rating: Rating):
     return {"stars": rating.stars, "tag": rating.tag, "feedback": rating.feedback}
 
 
 def _public_history(history: GenerateHistory, rating, is_favorite: bool, base_image):
+    recipe_data = history.recipe_data or {}
+    if CUSTOM_COOKING_SET_FIELD in recipe_data:
+        base_image = recipe_data.get("image_url")
+        recipe_data = {key: value for key, value in recipe_data.items()
+                       if key not in (CUSTOM_COOKING_SET_FIELD, CUSTOM_COOKING_OPTION_FIELD)}
     return {
         "id": history.id,
         "recipe_name": history.recipe_name,
@@ -23,7 +32,7 @@ def _public_history(history: GenerateHistory, rating, is_favorite: bool, base_im
         "created_at": history.created_at.isoformat() if history.created_at else None,
         "rating": _public_rating(rating) if rating is not None else None,
         "is_favorite": is_favorite,
-        "recipe_data": history.recipe_data or {},
+        "recipe_data": recipe_data,
     }
 
 
@@ -61,6 +70,14 @@ def insert_generate_history(db: Session, *, user_id: int, request_recipe, final_
         raise
     db.refresh(row)
     return row.id
+
+
+def find_custom_cooking_history(db: Session, user_id: int, set_id: str):
+    return db.execute(select(GenerateHistory.id, GenerateHistory.recipe_data).where(
+        GenerateHistory.user_id == user_id,
+        GenerateHistory.source == "generated",
+        GenerateHistory.recipe_data[CUSTOM_COOKING_SET_FIELD].as_string() == set_id,
+    ).order_by(GenerateHistory.id).limit(1)).first()
 
 
 def list_history(db: Session, user_id: int):

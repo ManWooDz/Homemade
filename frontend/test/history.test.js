@@ -43,10 +43,11 @@ for (const currentView of ["home", "user-ingredients", "add-ingredient", "barcod
             setActiveTab: value => { state.activeTab = value; },
             setCurrentView: value => { state.currentView = value; },
             setSelectedRecipe: value => { state.selectedRecipe = value; },
+            setCustomCookingDraft: value => { state.customCookingDraft = value; },
         });
         changeTab("cooking");
         assert.equal(recipeNavigationSerial.current, 1);
-        assert.deepEqual(state, { activeTab: "cooking", currentView: "custom-cooking", selectedRecipe: null, notificationDetailReturnView: null, recipeFridgeContext: null });
+        assert.deepEqual(state, { activeTab: "cooking", currentView: "custom-cooking", selectedRecipe: null, notificationDetailReturnView: null, recipeFridgeContext: null, customCookingDraft: null });
     });
 }
 

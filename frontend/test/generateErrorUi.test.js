@@ -37,12 +37,15 @@ test("empty, missing and non-string messages give null", () => {
 });
 
 test("both generate handlers route the message through the helper", () => {
-    assert.equal((app.match(/setGenerateError\(null\)/g) || []).length, 2);
-    assert.equal(
-        (app.match(/setGenerateError\(toUserFacingGenerateError\(result\.message, locale\)\)/g) || []).length,
-        2,
-    );
+    const custom = readFileSync(new URL("../src/pages/CustomCookingPage.jsx", import.meta.url), "utf8");
+    const options = readFileSync(new URL("../src/pages/CustomCookingOptions.jsx", import.meta.url), "utf8");
+    assert.match(app, /setGenerateError\(null\)/);
+    assert.match(app, /setGenerateError\(toUserFacingGenerateError\(result\.message, locale\)\)/);
     assert.match(app, /generateError=\{generateError\}/);
+    assert.match(custom, /setRecipeError\(null\)/);
+    assert.match(custom, /toUserFacingGenerateError\(result\.message, locale\)/);
+    assert.match(custom, /setRecipeError\(\{ code: result.code, message \}\)/);
+    assert.match(options, /role="alert"[^>]*>\{recipeError.message\}/);
 });
 
 test("CookingPage renders the message as plain, wrapping text", () => {

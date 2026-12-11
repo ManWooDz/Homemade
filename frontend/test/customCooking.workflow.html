@@ -15,21 +15,30 @@ window.fetch = async (input, options = {}) => {
     requests.push({ path: String(input), method: options.method || 'GET' });
     if (input === '/api/auth/me') return Response.json({status:'success',data:{id:999,display_name:'เชฟโฮมเมด',locale:'th',has_avatar:false}});
     if (input === '/api/user-preferences' && !options.method) return Response.json({status:'success',data:null});
+    if (input === '/api/custom-cooking/menu-options') return Response.json({status:'success',data:{options:[
+        {id:'1',name:'กะเพราไก่',description:'ผัดอกไก่กับใบกะเพราหอม ๆ',main_ingredients:['อกไก่','ใบกะเพรา'],method:'stir_fry',selection_token:'demo-chicken'},
+        {id:'2',name:'ต้มจืดไก่แครอท',description:'น้ำซุปรสอ่อนกับแครอท',main_ingredients:['อกไก่','แครอท'],method:'boil',selection_token:'demo-soup'},
+    ]}});
+    if (input === '/api/custom-cooking/recipes') {
+        const soup = JSON.parse(options.body).selection_token === 'demo-soup';
+        return Response.json({status:'success',data:{
+            recipe_name:soup ? 'Chicken and Carrot Soup' : 'Chicken with Holy Basil',
+            display_name:soup ? 'ต้มจืดไก่แครอท' : 'กะเพราไก่',
+            servings:1,adjusted_ingredients:soup ? ['อกไก่ 100 กรัม','แครอท 30 กรัม'] : ['อกไก่ 100 กรัม','ใบกะเพรา 10 กรัม'],
+            instructions:[soup ? 'ต้มไก่และแครอทจนสุก' : 'ผัดไก่ให้สุก แล้วเติมใบกะเพรา'],
+            nutrition:{basis:'per_serving',calories:190,protein_g:24,carbs_g:6,fat_g:7},diet_tags:[],
+        }});
+    }
     throw new Error('Unexpected request blocked by workflow demo');
 };
 const ingredients = [{id:1,name:'อกไก่'},{id:2,name:'ไข่ไก่'},{id:3,name:'ใบกะเพรา'},{id:4,name:'แครอท'}];
 function Preview() {
     const [receipt,setReceipt] = React.useState(null);
-    const onGenerate = async (preferences,selected) => {
-        console.assert(selected.length > 0, 'Choose ingredients before generating');
-        setReceipt({preferences,selected,requests});
-        window.scrollTo(0,0);
-        return null;
-    };
+    const onRecipeReady = result => setReceipt({recipe:result.data,requests});
     return React.createElement(React.Fragment,null,
         receipt
-            ? React.createElement(CookingPage,{isGenerating:true,activeTab:'cooking',setActiveTab:()=>{}})
-            : React.createElement(CustomCookingPage,{userIngredients:ingredients,activeTab:'cooking',setActiveTab:()=>{},onBack:()=>{},onGenerate}),
+            ? React.createElement(CookingPage,{generatedRecipe:receipt.recipe,isCustom:true,onBack:()=>setReceipt(null),activeTab:'cooking',setActiveTab:()=>{}})
+            : React.createElement(CustomCookingPage,{userIngredients:ingredients,activeTab:'cooking',setActiveTab:()=>{},onBack:()=>{},apiFetch:window.fetch,onRecipeReady}),
         React.createElement('output',{id:'workflow-receipt',className:'sr-only'},JSON.stringify(receipt)),
     );
 }

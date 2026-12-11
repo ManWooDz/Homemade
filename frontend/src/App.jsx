@@ -67,6 +67,7 @@ function App() {
     const [selectedRecipe, setSelectedRecipe] = useState(null);
     const [baseRecipeReturnView, setBaseRecipeReturnView] = useState("home");
     const [recipeSelectionDraft, setRecipeSelectionDraft] = useState(null);
+    const [customCookingDraft, setCustomCookingDraft] = useState(null);
     const [recipeFridgeContext, setRecipeFridgeContext] = useState(null);
     const [recipeFocusIngredient, setRecipeFocusIngredient] = useState(null);
     const [recipeAddedStockId, setRecipeAddedStockId] = useState(null);
@@ -793,6 +794,7 @@ function App() {
             "ingredient-detail", "favorites", "profile",
         ].includes(currentView)) {
             setSelectedRecipe(null);
+            setCustomCookingDraft(null);
             setCurrentView("custom-cooking");
         }
     };
@@ -1367,60 +1369,35 @@ function App() {
                 userIngredients={userIngredients}
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
+                apiFetch={apiFetch}
+                savedDraft={customCookingDraft}
+                onFridgeStale={refreshFridgeAfterStaleSelection}
                 onBack={() => {
+                    setCustomCookingDraft(null);
                     setCurrentView("home");
                     setActiveTab("home");
                 }}
-                onGenerate={async (preferences, selectedIngredients, proteinTarget) => {
-                    const preferenceError = await validateAllergyPreferences(apiFetch, preferences);
-                    if (preferenceError) return preferenceError;
-                    setCurrentView("cooking-page");
-                    setCookingSource("custom-cooking");
-                    setGeneratedRecipe(null);
-                    setGenerateError(null);
-                    setIsGenerating(true);
-                    try {
-                        const response = await apiFetch("/api/generate-recipe-text", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                                recipe: { name: "Custom Recipe from Fridge" },
-                                ingredients: toPresenceIngredients(selectedIngredients),
-                                preferences,
-                                ...(proteinTarget != null && { protein_target_g_per_serving: proteinTarget }),
-                            })
-                        });
-                        const result = await response.json();
-                        if (response.ok && result.status === "success") {
-                            const historyId = result.data.history_id ?? null;
-                            setGeneratedRecipe({ ...result.data, _historyId: historyId });
-                            if (historyId !== null) {
-                                if (result.notification) void loadNotifications(notificationTabRef.current);
-                                setCookingHistory((prev) => [
-                                    {
-                                        ...result.data,
-                                        id: historyId,
-                                        image: null,
-                                        is_favorite: false,
-                                        stars: 0,
-                                        tag: null,
-                                        feedback: null,
-                                    },
-                                    ...prev,
-                                ]);
-                            }
-                        } else {
-                            console.error("Failed to generate:", result.message);
-                            const selectionError = toUserFacingFridgeSelectionError(result.code, locale);
-                            if (selectionError) setGenerateError(selectionError);
-                            else setGenerateError(toUserFacingGenerateError(result.message, locale));
-                            if (result.code === "fridge_selection_stale") void refreshFridgeAfterStaleSelection();
-                        }
-                    } catch (err) {
-                        console.error("Error generating recipe text:", err);
-                    } finally {
-                        setIsGenerating(false);
+                onRecipeReady={(result, draft) => {
+                    setCustomCookingDraft(draft);
+                    const historyId = result.data.history_id ?? null;
+                    setGeneratedRecipe({ ...result.data, _historyId: historyId });
+                    if (historyId !== null) {
+                        if (result.notification) void loadNotifications(notificationTabRef.current);
+                        setCookingHistory(prev => prev.some(item => item.id === historyId) ? prev : [{
+                            ...result.data,
+                            id: historyId,
+                            image: result.data.image_url ?? null,
+                            is_favorite: false,
+                            stars: 0,
+                            tag: null,
+                            feedback: null,
+                        }, ...prev]);
                     }
+                    setSelectedRecipe(null);
+                    setCookingSource("custom-cooking");
+                    setGenerateError(null);
+                    setIsGenerating(false);
+                    setCurrentView("cooking-page");
                 }}
             />
         );

@@ -40,7 +40,13 @@ for (const locale of ["th", "en"]) {
                     { id: 2, name: "Chicken & basil", image: "/fixture.png" },
                 ], activeTab: "cooking",
             }));
-            assert.equal((html.match(/<fieldset/g) || []).length, 4);
+            const [form, dialog] = html.split("<dialog");
+            assert.equal((form.match(/<fieldset/g) || []).length, 4);
+            assert.equal((dialog.match(/<fieldset/g) || []).length, 2);
+            assert.match(html, /aria-haspopup="dialog"/);
+            assert.ok(html.includes(locale === "en" ? "Set nutrition targets" : "ตั้งเป้าสารอาหาร"));
+            assert.ok(html.includes('name="calories-max"'));
+            assert.ok(html.includes('name="protein_g-min"'));
             assert.ok(html.includes('aria-pressed="false"'));
             assert.match(html, /<button[^>]*disabled=""[^>]*aria-busy="false"/);
             assert.ok(html.includes('for="cooking-extra"'));

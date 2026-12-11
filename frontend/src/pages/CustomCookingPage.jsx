@@ -2,7 +2,7 @@ import PageShell from "../components/PageShell";
 import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
 import NotificationBell from "../components/NotificationBell";
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Check, ChefHat, Refrigerator } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
@@ -10,32 +10,41 @@ import { OptionChips } from "../components/OptionPicker";
 import { OTHER_OPTION, TASTE_OPTIONS } from "../constants/preferenceOptions";
 import CookingPreferenceFields, { PreferenceLoadStatus } from "../components/CookingPreferenceFields";
 import useSavedCookingPreferences from "../hooks/useSavedCookingPreferences";
-import { cookingPreferenceError, generationPreferences, parseProteinTarget } from "../utils/cookingPreferences.js";
-import ProteinTargetField from "../components/ProteinTargetField";
-import { barcodeProductDescription, isSelectedFridgeIngredient, selectFridgeIngredient } from "../utils/ingredientPayload";
+import { cookingPreferenceError, generationPreferences } from "../utils/cookingPreferences.js";
+import MacroTargetDialog from "../components/MacroTargetDialog";
+import { barcodeProductDescription, isSelectedFridgeIngredient, selectFridgeIngredient, toPresenceIngredients } from "../utils/ingredientPayload";
 import { expiryBadgeLabel } from "../utils/expiry";
+import { toUserFacingFridgeSelectionError, toUserFacingGenerateError } from "../utils/generateError";
+import CustomCookingOptions from "./CustomCookingOptions";
 
 export default function CustomCookingPage({
     userIngredients,
     onBack,
     activeTab,
     setActiveTab,
-    onGenerate,
+    apiFetch,
+    onRecipeReady,
+    onFridgeStale,
+    savedDraft,
     notificationCount, onNotifications,
 }) {
     const { t, locale } = useLocale();
-    const [taste, setTaste] = useState("");
-    const [tasteOther, setTasteOther] = useState("");
+    const [taste, setTaste] = useState(savedDraft?.taste ?? "");
+    const [tasteOther, setTasteOther] = useState(savedDraft?.tasteOther ?? "");
     const [allergyError, setAllergyError] = useState(null);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const submitting = useRef(false);
     const allergyInput = useRef(null);
-    const [extra, setExtra] = useState("");
-    const [proteinTarget, setProteinTarget] = useState("");
-    const proteinTargetValue = parseProteinTarget(proteinTarget);
-  const preferences = useSavedCookingPreferences();
+    const [extra, setExtra] = useState(savedDraft?.extra ?? "");
+    const [nutritionTargets, setNutritionTargets] = useState(savedDraft?.nutritionTargets ?? {});
+    const preferences = useSavedCookingPreferences(savedDraft?.preferences);
   const preferenceIssue = cookingPreferenceError(preferences.value);
-    const [fridgeChoices, setFridgeChoices] = useState([]);
+    const [fridgeChoices, setFridgeChoices] = useState(savedDraft?.fridgeChoices ?? []);
+    const [menu, setMenu] = useState(null);
+    const [selected, setSelected] = useState(null);
+    const [recipeError, setRecipeError] = useState(null);
+    const [generating, setGenerating] = useState(false);
+    const operation = useRef(0);
+    const busy = useRef(false);
+    useEffect(() => () => { operation.current += 1; }, []);
     const selectedIngredients = fridgeChoices.filter((selected) => userIngredients?.some((ingredient) => (
         isSelectedFridgeIngredient([selected], ingredient)
     )));
@@ -46,23 +55,109 @@ export default function CustomCookingPage({
             : selectFridgeIngredient(prev, ingredient));
     };
 
-    const handleGenerateClick = async () => {
-        if (submitting.current || selectedIngredients.length === 0 || preferences.status !== "ready" || preferenceIssue || proteinTargetValue === undefined) return;
-        submitting.current = true;
-        setIsSubmitting(true);
+    const post = async (path, input) => {
+        const response = await apiFetch(path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(input),
+        });
+        const result = await response.json();
+        return response.ok ? result : { status: "error", code: result.detail?.code };
+    };
+
+    const leaveMenu = () => {
+        operation.current += 1;
+        busy.current = false;
+        setMenu(null);
+        setSelected(null);
+        setRecipeError(null);
+    };
+
+    const requestOptions = async input => {
+        if (busy.current) return;
+        const serial = ++operation.current;
+        busy.current = true;
+        setSelected(null);
+        setRecipeError(null);
+        setMenu({ input, status: "loading", options: [] });
         try {
-            const error = await onGenerate(
-                generationPreferences(preferences.value, taste === OTHER_OPTION ? tasteOther.trim() || OTHER_OPTION : taste, extra),
-                selectedIngredients,
-                proteinTargetValue,
-            );
-            setAllergyError(error || null);
-            if (error) allergyInput.current?.focus();
+            const result = await post("/api/custom-cooking/menu-options", input);
+            if (serial !== operation.current) return;
+            if (result.status === "success") {
+                setMenu({ input, status: "ready", options: result.data.options });
+            } else if (result.code === "allergy_preferences_ambiguous") {
+                leaveMenu();
+                setAllergyError("กรุณาระบุอาหารที่แพ้ให้ชัดเจน เช่น แพ้กุ้ง หรือเลือกไม่มีอาการแพ้");
+                requestAnimationFrame(() => allergyInput.current?.focus());
+            } else {
+                if (result.code === "fridge_selection_stale") void onFridgeStale?.();
+                const error = toUserFacingFridgeSelectionError(result.code, locale)
+                    || t(result.code === "allergy_validation_unavailable"
+                        ? "ระบบตรวจสอบสารก่อภูมิแพ้ยังไม่พร้อม จึงยังสร้างสูตรไม่ได้ กรุณาลองใหม่ภายหลัง"
+                        : "ขอตัวเลือกเมนูไม่สำเร็จ กรุณาลองอีกครั้ง");
+                setMenu({ input, status: "error", options: [], error, code: result.code });
+            }
+        } catch {
+            if (serial === operation.current) setMenu({
+                input, status: "error", options: [], error: t("ขอตัวเลือกเมนูไม่สำเร็จ กรุณาลองอีกครั้ง"),
+            });
         } finally {
-            submitting.current = false;
-            setIsSubmitting(false);
+            if (serial === operation.current) busy.current = false;
         }
     };
+
+    const handleGenerateClick = () => {
+        if (selectedIngredients.length === 0 || preferences.status !== "ready" || preferenceIssue) return;
+        setAllergyError(null);
+        void requestOptions({
+            ingredients: toPresenceIngredients(selectedIngredients),
+            preferences: generationPreferences(preferences.value, taste === OTHER_OPTION ? tasteOther.trim() || OTHER_OPTION : taste, extra),
+            ...(Object.keys(nutritionTargets).length > 0 && { nutrition_targets: nutritionTargets }),
+            locale,
+        });
+    };
+
+    const startSelected = async () => {
+        const option = menu?.options.find(item => item.id === selected);
+        if (!option || busy.current) return;
+        const serial = ++operation.current;
+        busy.current = true;
+        setGenerating(true);
+        setRecipeError(null);
+        try {
+            const result = await post("/api/custom-cooking/recipes", { ...menu.input, selection_token: option.selection_token });
+            if (serial !== operation.current) return;
+            if (result.status === "success") {
+                onRecipeReady(result, { taste, tasteOther, extra, nutritionTargets, fridgeChoices, preferences: preferences.value });
+                return;
+            }
+            if (result.code === "fridge_selection_stale") void onFridgeStale?.();
+            const message = toUserFacingFridgeSelectionError(result.code, locale)
+                || (["menu_selection_expired", "menu_selection_invalid", "menu_selection_completed"].includes(result.code)
+                    ? t("ตัวเลือกชุดนี้ใช้ต่อไม่ได้ กรุณาขอตัวเลือกใหม่")
+                    : toUserFacingGenerateError(result.message, locale) || t("สร้างสูตรเมนูนี้ไม่สำเร็จ ลองอีกครั้งหรือเลือกเมนูอื่น"));
+            setRecipeError({ code: result.code, message });
+        } catch {
+            if (serial === operation.current) setRecipeError({ message: t("สร้างสูตรเมนูนี้ไม่สำเร็จ ลองอีกครั้งหรือเลือกเมนูอื่น") });
+        } finally {
+            if (serial === operation.current) {
+                busy.current = false;
+                setGenerating(false);
+            }
+        }
+    };
+
+    if (menu) {
+        return <CustomCookingOptions options={menu.options} loading={menu.status === "loading"}
+            optionError={menu.error} selected={selected} generating={generating} recipeError={recipeError}
+            onSelect={id => {
+                setSelected(id);
+                if (!["menu_selection_invalid", "menu_selection_expired", "menu_selection_completed", "fridge_selection_stale"].includes(recipeError?.code)) setRecipeError(null);
+            }}
+            onStart={startSelected} onBack={leaveMenu}
+            onRetry={menu.code === "fridge_selection_stale" || menu.code === "fridge_selection_conflict"
+                ? undefined : () => requestOptions(menu.input)} />;
+    }
 
     return (
         <PageShell className="custom-cooking-screen">
@@ -129,7 +224,7 @@ export default function CustomCookingPage({
                         <CookingPreferenceFields value={preferences.value} onChange={preferences.edit}
               allergyError={allergyError} allergyInput={allergyInput} onAllergyEdit={() => setAllergyError(null)} />
 
-                        <ProteinTargetField value={proteinTarget} onChange={setProteinTarget} invalid={proteinTargetValue === undefined} />
+                        <MacroTargetDialog targets={nutritionTargets} onApply={setNutritionTargets} />
                         <div>
                             <label htmlFor="cooking-extra" className="block text-lg font-semibold text-gray-900">{t("ความต้องการอื่นๆ (ถ้ามี)")}</label>
                             <textarea id="cooking-extra" rows={4} value={extra} onChange={(event) => setExtra(event.target.value)}
@@ -146,11 +241,11 @@ export default function CustomCookingPage({
           <PreferenceLoadStatus status={preferences.status} retry={preferences.retry} />
           {preferences.status === "ready" && preferenceIssue && <p role="status" className="mb-3 text-sm text-gray-700">{t(preferenceIssue)}</p>}
           {allergyError && <p id="allergy-error" role="alert" className="mb-3 text-sm text-red-700 break-words">{t(allergyError)}</p>}
-                    <button type="button" onClick={handleGenerateClick} disabled={selectedIngredients.length === 0 || isSubmitting || preferences.status !== "ready" || Boolean(preferenceIssue) || proteinTargetValue === undefined}
-                        aria-busy={isSubmitting}
+                    <button type="button" onClick={handleGenerateClick} disabled={selectedIngredients.length === 0 || preferences.status !== "ready" || Boolean(preferenceIssue)}
+                        aria-busy={false}
                         className="w-full min-h-12 px-4 py-3 bg-[#B93E25] text-white rounded-full text-base font-semibold flex items-center justify-center gap-2 hover:bg-[#9D341F] disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed transition-colors">
                         <ChefHat aria-hidden="true" className="w-5 h-5 shrink-0" />
-                        {isSubmitting ? t("กำลังตรวจสอบอาการแพ้…") : t("สร้างเมนูอาหารกันเลย")}
+                        {t("ดูเมนูแนะนำ")}
                     </button>
                 </div>
                 <BottomMenu activeTab={activeTab} setActiveTab={setActiveTab} />

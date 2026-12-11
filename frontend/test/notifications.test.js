@@ -31,7 +31,9 @@ const ast = require("@babel/parser").parse(appSource, { sourceType: "module", pl
 const generateHandlers = [];
 function visit(node) {
     if (!node || typeof node !== "object") return;
-    if (node.type === "JSXAttribute" && node.name.name === "onGenerate") generateHandlers.push(node.value.expression);
+    if (node.type === "JSXAttribute" && ["onGenerate", "onRecipeReady"].includes(node.name.name)) {
+        generateHandlers.push({ name: node.name.name, handler: node.value.expression });
+    }
     for (const value of Object.values(node)) {
         if (Array.isArray(value)) value.forEach(visit);
         else if (value && typeof value === "object") visit(value);
@@ -209,22 +211,28 @@ test("opening a confirmed notification retains loaded pages and uses the authori
     await retryOpen(record);
     assert.deepEqual(errors, ["รายการนี้เปลี่ยนแปลงหรือไม่พร้อมใช้งานแล้ว"]);
 });
-for (const [index, handler] of generateHandlers.entries()) {
-    test(`generation path ${index + 1} returns confirmed history to Cooking and refreshes only a created inbox notification`, async () => {
-        for (const scenario of ["saved", "notification-disabled", "history-failed", "http-failed"]) {
+for (const { name, handler } of generateHandlers) {
+    const custom = name === "onRecipeReady";
+    test(`${custom ? "Custom Cooking" : "Create Recipe"} returns confirmed history to Cooking and refreshes only a created inbox notification`, async () => {
+        const scenarios = custom ? ["saved", "notification-disabled", "history-failed"]
+            : ["saved", "notification-disabled", "history-failed", "http-failed"];
+        for (const scenario of scenarios) {
             const generated = [], refreshed = [], notices = [];
             const saved = scenario === "saved" || scenario === "notification-disabled";
+            const result = { status: "success", data: { history_id: saved ? 1 : null }, notification: scenario === "saved" ? { ...record, kind: "recipe_history_saved" } : null };
             const context = {
-                apiFetch: async () => ({ ok: scenario !== "http-failed", json: async () => ({ status: "success", data: { history_id: saved ? 1 : null }, notification: scenario === "saved" ? { ...record, kind: "recipe_history_saved" } : null }) }),
+                apiFetch: async () => ({ ok: scenario !== "http-failed", json: async () => result }),
                 validateAllergyPreferences: async () => null, toPresenceIngredients: items => items,
                 selectedRecipe: { name: "Omelet" }, selectedIngredients: [], locale: "th", recipeNavigationSerial: { current: 0 },
                 setCurrentView: () => {}, setCookingSource: () => {}, setGenerateError: () => {}, setIsGenerating: () => {},
+                setCustomCookingDraft: () => {}, setSelectedRecipe: () => {},
                 setGeneratedRecipe: value => generated.push(value), setCookingHistory: () => {},
                 enqueueNotification: value => notices.push(value), loadNotifications: tab => refreshed.push(tab), notificationTabRef: { current: "unread" },
                 toUserFacingGenerateError: () => "Error", console: { error: () => {} },
             };
             const generate = new Function(...Object.keys(context), `return ${appSource.slice(handler.start, handler.end)}`)(...Object.values(context));
-            await generate({}, []);
+            if (custom) generate(result, {});
+            else await generate({}, []);
             assert.deepEqual(refreshed, scenario === "saved" ? ["unread"] : []);
             assert.deepEqual(notices, []);
             assert.equal(generated.filter(Boolean).length, scenario === "http-failed" ? 0 : 1);

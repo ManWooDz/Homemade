@@ -523,6 +523,35 @@ COPY.push(
     ["ข้อมูลสารอาหารหลักของ {name} ยังไม่ครบ", "Some macronutrient values for {name} are missing."],
 );
 
+COPY.push(
+    ["ดูเมนูแนะนำ", "See suggested dishes"],
+    ["เลือกเมนูที่จะทำ", "Choose a dish to cook"],
+    ["แนะนำ 3 เมนูจากวัตถุดิบของคุณ เลือกได้ 1 เมนู", "Three dishes based on your ingredients. Choose one."],
+    ["พบ 1 เมนูที่เข้ากับชุดนี้", "One dish matches your ingredients."],
+    ["พบ 2 เมนูที่เข้ากับชุดนี้ เลือกได้ 1 เมนู", "Two matching dishes. Choose one."],
+    ["วัตถุดิบหลัก {names}", "Uses {names}"],
+    ["กลับไปแก้วัตถุดิบ", "Edit ingredients"],
+    ["กำลังหาเมนูจากวัตถุดิบของคุณ…", "Finding dishes for your ingredients…"],
+    ["ยังหาเมนูที่เหมาะกับชุดนี้ไม่ได้ ลองเปลี่ยนวัตถุดิบหรือความต้องการ", "No dishes matched. Try changing your ingredients or preferences."],
+    ["ขอตัวเลือกเมนูไม่สำเร็จ กรุณาลองอีกครั้ง", "Could not load suggestions. Please try again."],
+    ["ลองขอตัวเลือกอีกครั้ง", "Try suggestions again"],
+    ["เลือกเมนูก่อนเริ่มทำอาหาร", "Choose a dish to start cooking"],
+    ["เริ่มทำอาหาร", "Start cooking"],
+    ["กำลังสร้างสูตรที่เลือก…", "Creating your selected recipe…"],
+    ["สร้างสูตรเมนูนี้ไม่สำเร็จ ลองอีกครั้งหรือเลือกเมนูอื่น", "Could not create this recipe. Try again or choose another dish."],
+    ["ลองสร้างสูตรอีกครั้ง", "Try this recipe again"],
+    ["ตัวเลือกชุดนี้ใช้ต่อไม่ได้ กรุณาขอตัวเลือกใหม่", "These options are no longer available. Request a new set."],
+    ["ขอตัวเลือกใหม่", "Get new suggestions"],
+    ["ผัด", "Stir-fry"],
+    ["ทอด", "Fry"],
+    ["ต้ม", "Boil"],
+    ["นึ่ง", "Steam"],
+    ["อบ", "Bake"],
+    ["ย่าง", "Grill"],
+    ["ทอดไร้น้ำมัน", "Air-fry"],
+    ["คลุก", "Mix"],
+);
+
 const catalog = new Map();
 for (const pair of COPY) {
     for (const alias of [pair[2] ?? pair[0], pair[1]]) if (!catalog.has(alias)) catalog.set(alias, pair);

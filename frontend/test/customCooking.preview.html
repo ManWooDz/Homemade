@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Custom Cooking QA — synthetic data</title></head>
-<body style="overflow:hidden"><div id="root"></div><script type="module">
+<body><div id="root"></div><script type="module">
 // Development-only fixture; synthetic account, ingredients and generation response.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -26,13 +26,19 @@ if (params.has('long')) ingredients.push({id:5,name:'ExtraLongIngredientNameWith
 function Preview() {
     const [tab,setTab] = React.useState('cooking');
     const [result,setResult] = React.useState({calls:0});
-    const onGenerate = async (preferences,selected) => {
+    const apiFetch = async (path, options) => {
+        const { preferences, ingredients: selected } = JSON.parse(options.body);
         setResult(previous=>({calls:previous.calls+1,preferences,selected}));
         await new Promise(resolve=>setTimeout(resolve,300));
-        return params.has('success') ? null : 'กรุณาระบุอาหารที่แพ้ให้ชัดเจน เช่น แพ้กุ้ง หรือเลือกไม่มีอาการแพ้';
+        if (path !== '/api/custom-cooking/menu-options') return Response.json({status:'error',code:'menu_recipe_unavailable'});
+        return params.has('success') ? Response.json({status:'success',data:{options:[{
+            id:'1',name:locale === 'en' ? 'Chicken with Holy Basil' : 'กะเพราไก่',
+            description:locale === 'en' ? 'An aromatic stir-fry' : 'ผัดใบกะเพราหอม ๆ',
+            main_ingredients:['อกไก่','ใบกะเพรา'],method:'stir_fry',selection_token:'preview-token',
+        }]}}) : Response.json({status:'error',code:'allergy_preferences_ambiguous'});
     };
     return React.createElement(React.Fragment,null,
-        React.createElement(CustomCookingPage,{userIngredients:ingredients,activeTab:tab,setActiveTab:setTab,onBack:()=>setTab('home'),onGenerate}),
+        React.createElement(CustomCookingPage,{userIngredients:ingredients,activeTab:tab,setActiveTab:setTab,onBack:()=>setTab('home'),apiFetch}),
         React.createElement('output',{id:'qa-result',style:{display:'block',overflowWrap:'anywhere'}},JSON.stringify({tab,...result})),
     );
 }
