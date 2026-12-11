@@ -186,7 +186,7 @@ export default function RecipeNutrition({ recipe, compact = false }) {
                 ))}
                 {MACROS.some(([key]) => !hasValue(nutrition?.[key])) && <p className="mt-1">{t("เครื่องหมาย — หมายถึงไม่มีข้อมูล ไม่ใช่ศูนย์")}</p>}
             </div>
-            <div className="recipe-calorie-summary bg-[#FFF6F2] rounded-3xl p-5 mb-3">
+            <div className="recipe-calorie-summary bg-[#FFF4F1] rounded-3xl p-5 mb-3">
                 <div>
                 <p className="text-3xl font-semibold text-gray-900 tabular-nums break-words">{format(nutrition?.calories, "kcal")}</p>
                 <p className="recipe-calorie-label text-sm text-gray-700 mt-1">{t("แคลอรี่")}</p>

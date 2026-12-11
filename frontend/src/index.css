@@ -138,14 +138,14 @@
 .recipe-reading .recipe-calorie-basis { font-size: var(--text-xs); color: #4b5563; text-align: right; }
 .recipe-reading .recipe-nutrition > .grid { gap: 8px; }
 .recipe-reading .recipe-nutrition > .grid > div { padding: 14px 6px; border-radius: 16px; }
-.recipe-detail-screen .recipe-calorie-summary { background: #fff4f1; border: 1px solid #cfbaab; }
-.recipe-detail-screen .recipe-calorie-summary > div > p:first-child { color: #833521; }
-.recipe-detail-screen :is(.recipe-calorie-label, .recipe-calorie-basis) { color: #544239; }
-.recipe-detail-screen .recipe-macro-tile { border: 1px solid var(--recipe-macro-border); }
-.recipe-detail-screen .recipe-macro-label { color: var(--recipe-macro-label); }
-.recipe-detail-screen [data-nutrient="carbs_g"] { --recipe-macro-border: #afc6b6; --recipe-macro-label: #294b37; }
-.recipe-detail-screen [data-nutrient="protein_g"] { --recipe-macro-border: #afbdd0; --recipe-macro-label: #2b4566; }
-.recipe-detail-screen [data-nutrient="fat_g"] { --recipe-macro-border: #cbbd88; --recipe-macro-label: #51431b; }
+.recipe-nutrition .recipe-calorie-summary { border: 1px solid #cfbaab; }
+.recipe-nutrition .recipe-calorie-summary > div > p:first-child { color: #833521; }
+.recipe-nutrition :is(.recipe-calorie-label, .recipe-calorie-basis) { color: #544239; }
+.recipe-nutrition .recipe-macro-tile { border: 1px solid var(--recipe-macro-border); }
+.recipe-nutrition .recipe-macro-label { color: var(--recipe-macro-label); }
+.recipe-nutrition [data-nutrient="carbs_g"] { --recipe-macro-border: #afc6b6; --recipe-macro-label: #294b37; }
+.recipe-nutrition [data-nutrient="protein_g"] { --recipe-macro-border: #afbdd0; --recipe-macro-label: #2b4566; }
+.recipe-nutrition [data-nutrient="fat_g"] { --recipe-macro-border: #cbbd88; --recipe-macro-label: #51431b; }
 .recipe-reading .recipe-nutrition details { margin-top: 12px; }
 .recipe-ingredient-choice {
   display: flex;
