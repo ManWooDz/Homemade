@@ -78,6 +78,7 @@ backend/nutrition/data/accepted_c2_records.json
 backend/nutrition/data/accepted_herb_records.json
 backend/nutrition/data/accepted_n3_total_records.json
 tmp/
+/catalog/private/
 docs/*
 !docs/data-contracts/
 docs/data-contracts/*
