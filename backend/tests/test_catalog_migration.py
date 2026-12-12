@@ -14,9 +14,9 @@ from database.models import Base, BaseRecipe, BaseRecipeIngredientLink, BaseReci
 from database.seed_postgres import MOCK_RECIPES, seed
 
 
-def catalog_revision():
-    path = Path(__file__).resolve().parents[1] / "alembic/versions/20261204_admin_catalog.py"
-    spec = importlib.util.spec_from_file_location("catalog_migration", path)
+def catalog_revision(filename="20261204_admin_catalog.py"):
+    path = Path(__file__).resolve().parents[1] / "alembic/versions" / filename
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -91,6 +91,15 @@ class CatalogMigrationTests(unittest.TestCase):
                 catalog_revision().upgrade()
             self.assertEqual(conn.exec_driver_sql("SELECT seed_key FROM base_recipes ORDER BY id").scalars().all(),
                              [first["seed_key"], None, None, None])
+
+    def test_serving_basis_migration_preserves_existing_servings(self):
+        with self.engine.begin() as conn:
+            conn.execute(self.recipes.insert().values(id=1, name="Legacy recipe", servings=6))
+            with Operations.context(MigrationContext.configure(conn)):
+                catalog_revision("20261212_base_recipe_servings_basis.py").upgrade()
+            self.assertEqual(conn.exec_driver_sql(
+                "SELECT id, servings, servings_basis, servings_evidence FROM base_recipes"
+            ).one(), (1, 6, None, None))
 
 
 class CatalogSeedTests(unittest.TestCase):

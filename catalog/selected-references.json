@@ -1,0 +1,50 @@
+{
+  "หมูสามชั้นชาชู": {
+    "source": "MyNetDiary",
+    "ref": "47716450",
+    "url": "https://www.mynetdiary.com/food/calories-in-chashu-pork-belly-serving-47716450-0.html",
+    "description": "Chashu Pork Belly",
+    "grams": 85,
+    "macros": {"calories": 190, "protein_g": 8, "fat_g": 17, "carbs_g": 2},
+    "note": "ชาชูสามชั้นปรุงสุก อ้างอิงต่อ 85 กรัม"
+  },
+  "ซอสมะขามเปียกเข้มข้น คนอร์ (มีแป้งสาลี)": {
+    "source": "Product label",
+    "ref": "Knorr 8850144206910",
+    "url": "https://www.bigc.co.th/product/knorr-tamarind-sauce-containing-850-g.9963990",
+    "manufacturer": "https://www.unileverfoodsolutions.co.th/th/product/ซอสมะขามเปียกเข้มข้น-ตราคนอร์-850-กรัม-13-TH-1226478.html",
+    "description": "คนอร์ โปรเฟสชั่นแนล ซอสมะขามเปียกเข้มข้น 850 กรัม",
+    "grams": 17,
+    "macros": {"calories": 10, "protein_g": 0, "fat_g": 0, "carbs_g": 3},
+    "note": "ตามข้อมูลฉลากที่ผู้ใช้ให้ 17 กรัม มีแป้งสาลี อาจมีเซเลอรีและซัลไฟต์",
+    "aliases": ["Knorr concentrated tamarind sauce (contains wheat)", "คนอร์ ซอสมะขามเปียกเข้มข้น 850 กรัม", "8850144206910"]
+  },
+  "มะกอกคาลามาตาแกะเมล็ดในน้ำเกลือ": {
+    "source": "USDA",
+    "ref": "2339948",
+    "url": "https://fdc.nal.usda.gov/food-details/2339948/nutrients",
+    "description": "DIVINA Pitted Kalamata Olives 631723142205",
+    "grams": 15,
+    "macros": {"calories": 45, "protein_g": 0, "fat_g": 4.5, "carbs_g": 1},
+    "published_per_100g": {"calories": 300, "protein_g": 0, "fat_g": 30, "carbs_g": 6.67},
+    "note": "DIVINA 4 ผล 15 กรัม ฐาน USDA วันที่ 2022-09-15"
+  },
+  "ซีอิ๊วขาว": {
+    "source": "INMU",
+    "ref": "N134",
+    "pdf_sha256": "2ea0745e8db9a798fd16f8a026b9b7a553ddc5786b2212c05c2548c2a7fd39a2",
+    "note": "สูตร 1 ชื่ออาหารระบุ 100 มล. หัวตาราง 100 กรัม รอยืนยันฐานก่อนคำนวณ น้ำหนักสูตรยังเป็นกรัม คาร์บทั้งหมดไม่ระบุ"
+  },
+  "น้ำซุปกระดูกหมูทงคตสึ": {
+    "source": "Serious Eats",
+    "url": "https://www.seriouseats.com/rich-and-creamy-tonkotsu-ramen-broth-from-scratch-recipe",
+    "note": "ต่อ 1 เสิร์ฟจากสูตรประมาณ 3 ควอร์ต 6–8 ที่ รอน้ำหนักต่อเสิร์ฟที่ใช้คำนวณ",
+    "macros": {"calories": 201, "protein_g": 7, "fat_g": 18, "carbs_g": 3}
+  },
+  "น้ำสลัดบัลซามิก": {
+    "source": "Barefeet in the Kitchen",
+    "url": "https://barefeetinthekitchen.com/best-balsamic-vinaigrette/",
+    "note": "ต่อ 1 ช้อนโต๊ะจากสูตร 20 ช้อนโต๊ะ รอน้ำหนักต่อช้อนหรือทั้งสูตร ไม่มีค่าโปรตีน",
+    "macros": {"calories": 81, "protein_g": null, "fat_g": 8, "carbs_g": 2}
+  }
+}

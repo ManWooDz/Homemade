@@ -12,7 +12,7 @@ import logo from "../assets/HomeMade_Logo.png";
 
 import BottomMenu from "../components/bottomMenu";
 import { getTagColor } from "../utils/tagColors";
-import { formatIngredientName } from "../utils/translations";
+import { menuIngredientName, reviewedIngredient } from "../utils/menuIngredientName";
 import { barcodeProductDescription, matchesCatalogStock, recipeSelection } from "../utils/ingredientPayload.js";
 
 function stockLabel(item) {
@@ -149,7 +149,17 @@ export default function RecipeDetail({
               {t(recipe?.short_description) || t("error")}
             </p>
 
+            {recipe?.servings_basis === "estimated_from_yield" && Number.isSafeInteger(recipe.servings) && recipe.servings > 0 && (
+              <p className="text-sm text-gray-700 mb-2">
+                {recipe.servings === 1 ? t("ประมาณ 1 เสิร์ฟ") : t("ประมาณ {count} เสิร์ฟ", { count: recipe.servings })}
+              </p>
+            )}
             <RecipeNutrition recipe={recipe} compact />
+            {ingredients.some(ing => ing.catalog_ingredient_id == null && reviewedIngredient(recipe, ing.name)) && (
+              <p className="mb-4 text-sm leading-relaxed text-gray-600">
+                {t("ชนิดวัตถุดิบที่แนะนำในสูตรนี้ยังไม่ได้ใช้คำนวณโภชนาการทุกรายการ")}
+              </p>
+            )}
 
             <h3 className="text-xl font-medium text-black mb-4">{t("Ingredient")}</h3>
             {!readOnly && <p id="recipe-ingredient-help" className="text-sm text-gray-600 leading-relaxed mb-3">
@@ -157,7 +167,7 @@ export default function RecipeDetail({
             </p>}
             <ul className="flex flex-col gap-3">
               {ingredients.map(ing => {
-                const name = formatIngredientName(ing.name, locale);
+                const name = menuIngredientName(recipe, ing, locale);
                 const options = readOnly ? [] : userIngredients.filter(item => matchesCatalogStock(ing, item));
                 if (focusIngredientId === ing.id && addedStockId != null) {
                   options.sort((first, second) => Number(second.id === addedStockId) - Number(first.id === addedStockId));
@@ -192,7 +202,7 @@ export default function RecipeDetail({
                         <span className="min-w-0">
                           <span className="block font-medium text-black text-base wrap-anywhere">{name}</span>
                           {(ing.amount != null || ing.note) && <span className="block text-sm text-gray-600">
-                            {[ing.amount, ing.unit && t(ing.unit), ing.note].filter(value => value != null && value !== "").join(" ")}
+                            {[ing.amount, ing.unit && t(ing.unit), ing.note && t(ing.note)].filter(value => value != null && value !== "").join(" ")}
                           </span>}
                         </span>
                       </div>

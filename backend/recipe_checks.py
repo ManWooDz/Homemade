@@ -82,7 +82,7 @@ _ALIASES = {
     for alias in (key, *aliases)
 }
 _PANTRY = frozenset((*BASIC_INGREDIENTS, "black pepper", "vegetable oil", "olive oil", "palm sugar"))
-_OILS = frozenset(("oil", "vegetable oil", "olive oil"))
+_OILS = frozenset(("oil", "vegetable oil", "olive oil", normalize_alias("น้ำมันถั่วเหลือง")))
 
 # Directional references in steps/titles, never ingredient-admission aliases.
 _SHORT_NAMES = {
@@ -113,6 +113,23 @@ _SHORT_NAMES = {
     "sesame dressing": ("dressing", "น้ำสลัด"),
     "pork": ("หมู", "เนื้อหมู"), "chicken": ("ไก่",), "beef": ("เนื้อวัว",),
 }
+# Directional references for reviewed catalog variants. These never grant
+# permission to substitute one ingredient for another.
+_CATALOG_FAMILIES = {
+    "กุ้งดิบแกะเปลือก": "shrimp", "เนื้อสันในวัว": "beef steak",
+    "คีนัวสุก": "quinoa", "เนยสดจืด": "butter", "เส้นราเมนสด": "ramen noodles",
+    "เส้นจันท์แห้ง": "rice noodles", "ถั่วเขียวงอก": "bean sprouts",
+    "ใบกุยช่าย": "chives", "เต้าหู้เหลืองแข็ง": "tofu", "น้ำตาลมะพร้าวแท้": "palm sugar",
+    "น้ำมันถั่วเหลือง": "vegetable oil", "น้ำตาลทราย": "sugar", "ซีอิ๊วขาว": "soy sauce",
+    "โชยุ (ถั่วเหลืองและข้าวสาลี)": "soy sauce", "พริกขี้หนูสด": "bird's eye chilies",
+    "เห็ดฟางสด": "mushrooms", "โรสแมรีสด": "rosemary", "ออริกาโนแห้ง": "oregano",
+    "แตงกวาพร้อมเปลือก": "cucumber", "มะเขือเทศเชอร์รีแดง": "cherry tomatoes",
+    "มะกอกคาลามาตาแกะเมล็ดในน้ำเกลือ": "kalamata olives", "พริกหวานสีเขียว": "bell pepper",
+    "ถั่วแระญี่ปุ่นต้มแกะฝัก": "edamame", "น้ำสลัดงาญี่ปุ่น": "sesame dressing",
+}
+for _specific, _family in _CATALOG_FAMILIES.items():
+    _SHORT_NAMES[normalize_alias(_specific)] = (_family, *_SHORT_NAMES.get(_family, ()))
+
 # Known near misses mask embedded shorter words without admitting these foods.
 _DISTINCT_NAMES = ("eggplant", "ไข่ไก่", "ไข่เป็ด", "หมูสามชั้น", "thai basil", "โหระพา",
                    "garlic chives", "นมถั่วเหลือง", "นมอัลมอนด์", "นมข้าวโอ๊ต", "coconut milk",
@@ -237,6 +254,8 @@ def _declared(recipe):
 def _names(declared):
     # shortcut: recognized vocabulary only; expand reviewed names when coverage is measured.
     names = dict(_ALIASES)
+    for identity in _SHORT_NAMES:
+        names[normalize_alias(identity)] = identity
     for key in declared:
         names[key] = key
     for aliases in _SHORT_NAMES.values():
@@ -289,7 +308,7 @@ def check_logic(recipe):
     if recipe.get("_instruction_protocol") == 2:
         from recipe_instructions import _validate_workflow
         try:
-            _validate_workflow(recipe["_instruction_plan"], check_cooking=True)
+            _validate_workflow(recipe["_instruction_plan"], check_cooking=True, declared=_declared(recipe))
         except ValueError as error:
             return False, str(error)
     instructions = " ".join(recipe["instructions"])

@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import Literal
 
+from nutrition.text import normalize_alias
+
 _VAGUE_QUANTITY_WORDS = ["เล็กน้อย", "ตามชอบ", "พอประมาณ", "ตามต้องการ"]
 
 _RANGE_RE = re.compile(r"\d+\s*-\s*\d+")
@@ -42,12 +44,13 @@ def _parse_quantity_token(token: str) -> float | None:
         return None
 
 
-def parse_ingredient_string(raw: str) -> ParsedIngredient:
+def parse_ingredient_string(raw: str, *, catalog_name: str | None = None) -> ParsedIngredient:
     text = raw.strip()
     match = _QUANTITY_UNIT_RE.match(text)
     # Notes still abstain; only a reviewed full ingredient name may contain parentheses.
     has_unreviewed_parentheses = ("(" in text or ")" in text) and (
-        match is None or match.group("name").strip().casefold() not in _LITERAL_PARENTHESIZED_NAMES
+        match is None or (match.group("name").strip().casefold() not in _LITERAL_PARENTHESIZED_NAMES
+                          and not (catalog_name and normalize_alias(match.group("name")) == normalize_alias(catalog_name)))
     )
     if has_unreviewed_parentheses or _NUMERIC_COMMA_RE.search(text):
         return ParsedIngredient(raw, text, None, None, "unparsed")

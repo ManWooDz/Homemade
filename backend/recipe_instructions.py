@@ -20,7 +20,8 @@ _COOKING_ACTIONS = {"stir_fry", "fry", "boil", "simmer", "steam", "bake", "grill
 _TEMPERATURE_ACTIONS = _COOKING_ACTIONS | {"heat"}
 _TIMED_ACTIONS = _TEMPERATURE_ACTIONS | {"marinate", "rest"}
 # Bounded reviewed raw identities, not a general food-safety classifier.
-_REQUIRES_COOKING = {"minced pork", "beef steak", "shrimp", "egg", "ไข่ไก่"}
+_REQUIRES_COOKING = {"minced pork", "beef steak", "shrimp", "egg", "ไข่ไก่",
+                     "กุ้งดิบแกะเปลือก", "เนื้อสันในวัว"}
 _ACTIONS = {
     "wash": "ล้าง{food}ให้สะอาด", "cut": "หั่น{food}",
     "chop": "สับ{food}", "slice": "ซอย{food}", "peel": "ปอกเปลือก{food}",
@@ -104,6 +105,10 @@ def instruction_prompt(ingredients):
         "หมูสับ เนื้อสเต๊ก กุ้ง ไข่ และไข่ไก่ที่ใช้ ต้องระบุรหัสใน ingredients ของขั้นปรุงให้สุก เช่น stir_fry/fry/boil ก่อนเสิร์ฟ; beat/add/heat อย่างเดียวไม่ถือว่าปรุงสุก และห้ามนับเวลาหรืออุณหภูมิแทนขั้นปรุง\n"
         "adjusted_ingredients ต้องเขียนชื่อก่อนแล้วตามด้วยปริมาณ เช่น หมูสับ 300 กรัม ไม่ใช่ 300 กรัม หมูสับ; ห้ามใส่รหัส iN หรือ (iN) ในรายการนี้ รหัสใช้เฉพาะ instructions\n"
         "พริกไทยดำกับพริกไทยใช้คนละรหัส ให้จับคู่ adjusted_ingredients กับชนิดเดียวกับรหัสในขั้นปรุง: black pepper ใช้ชื่อพริกไทยดำ ส่วน pepper ใช้ชื่อพริกไทย\n"
+        "น้ำมันแต่ละชนิดใช้คนละรหัส ถ้าประกาศน้ำมันพืชให้ใช้รหัส vegetable oil ไม่ใช่ oil และถ้ามีน้ำมันถั่วเหลืองให้ใช้รหัสของน้ำมันถั่วเหลืองเท่านั้น\n"
+        "กุ้งดิบแกะเปลือกและเนื้อสันในวัวต้องผ่านขั้นปรุงก่อนเสิร์ฟ คีนัวสุกเป็นของที่ปรุงแล้ว ซีอิ๊วขาวให้ระบุปริมาณเป็น มล. ตามหน่วยของสูตร\n"
+        "diet_tags ใช้คำภาษาอังกฤษและช่องว่าง เช่น High Protein และ Quick and Easy ใช้ and แทนเครื่องหมาย &\n"
+        "เติมส่วนผสมและปรุงรสให้เสร็จก่อนเสิร์ฟอาหารนั้น ห้ามใช้ serve แทนการพักเส้นหรือเตรียมชาม\n"
         "excluded คือรหัสที่ไม่ใส่ ไม่ต้องประกาศใน adjusted_ingredients และห้ามซ้ำกับ ingredients ในขั้นตอนเดียวกัน\n"
         "ห้ามแต่งรหัส ห้ามส่ง text/detail หรือชื่ออาหารในขั้นตอน\n"
         "ใส่ minutes เป็นตัวเลขบวกเฉพาะขั้นให้ความร้อน ปรุง หมัก หรือพักที่ควรจับเวลาจริง ๆ เช่น อบ 15 นาที; ขั้นหั่น คลุก เติมวัตถุดิบ และจัดเสิร์ฟ ให้เว้นว่างหรือส่ง null\n"
@@ -283,9 +288,11 @@ def _validate_step(step, allowed, index):
             raise ValueError(f"Invalid {field} at step {index}")
 
 
-def _validate_workflow(plan, *, check_cooking=False):
+def _validate_workflow(plan, *, check_cooking=False, declared=()):
     from recipe_checks import _OILS
-    cooked, used_raw = set(), set()
+    cooked = set()
+    used_raw = set(declared) & _REQUIRES_COOKING
+    served = set()
     pan_food = set()
     for index, step in enumerate(plan, 1):
         if "targets" not in step:
@@ -299,6 +306,10 @@ def _validate_workflow(plan, *, check_cooking=False):
             raise ValueError(f"Action {action} needs explicit targets or ingredients at step {index}")
         if check_cooking:
             ingredients = set(step["ingredients"])
+            if action in ("add", "season") and served.intersection(step["targets"]):
+                raise ValueError(f"Step {index} modifies a served dish; add ingredients and season before serving that target")
+            if action in _SERVE_ACTIONS:
+                served.update(step["targets"])
             if action in ("fry", "stir_fry", "dry_fry", "water_saute"):
                 if action in ("fry", "stir_fry") and ingredients and ingredients <= _OILS:
                     raise ValueError(f"Oil-only frying at step {index}; use heat for the oil and name the food in the cooking step")
@@ -307,12 +318,12 @@ def _validate_workflow(plan, *, check_cooking=False):
                 pan_food.difference_update(ingredients | set(step["targets"]))
             elif action == "heat" and ingredients and ingredients <= _OILS and pan_food:
                 raise ValueError(f"New oil-heating cycle at step {index} still has pan food: {', '.join(sorted(pan_food))}; use set_aside or serve explicitly, or name the food being reheated")
-        used_raw |= (set(step["ingredients"]) | set(step["targets"])) & _REQUIRES_COOKING
+        raw = (set(step["ingredients"]) | set(step["targets"])) & _REQUIRES_COOKING
+        used_raw |= raw
         if action in _COOKING_ACTIONS:
             cooked.update(step["ingredients"])
-        served_raw = (set(step["ingredients"]) | set(step["targets"])) & _REQUIRES_COOKING
-        if check_cooking and action in _SERVE_ACTIONS and served_raw - cooked:
-            raise ValueError(f"Missing explicit cooking before serving at step {index}: {', '.join(sorted(served_raw - cooked))}")
+        if check_cooking and action in _SERVE_ACTIONS and raw - cooked:
+            raise ValueError(f"Missing explicit cooking before serving at step {index}: {', '.join(sorted(raw - cooked))}")
     if check_cooking and used_raw - cooked:
         raise ValueError(f"Missing explicit cooking action: {', '.join(sorted(used_raw - cooked))}")
 
@@ -320,12 +331,12 @@ def _validate_workflow(plan, *, check_cooking=False):
 def _undeclared_step_message(index, missing_refs, registry, declared):
     missing = ", ".join(f"{ref}={_label(registry[ref])}" for ref in missing_refs)
     message = f"Undeclared ingredient in step {index}: {missing}; declare the exact ingredient with its quantity in adjusted_ingredients"
-    pepper_types = {"pepper", "black pepper"}
-    if any(registry[ref] in pepper_types for ref in missing_refs):
-        declared_types = declared & pepper_types
-        declared_pepper = [f"{ref}={_label(name)}" for ref, name in registry.items() if name in declared_types]
-        if declared_pepper:
-            message += f" or use the matching ID for the declared pepper ({', '.join(declared_pepper)}) if that is what you intend"
+    from recipe_checks import _OILS
+    for kind, variants in (("pepper", {"pepper", "black pepper"}), ("oil", _OILS)):
+        if any(registry[ref] in variants for ref in missing_refs):
+            choices = [f"{ref}={_label(name)}" for ref, name in registry.items() if name in declared & variants]
+            if choices:
+                message += f" or use the matching ID for the declared {kind} ({', '.join(choices)}) if that is what you intend"
     return message
 
 

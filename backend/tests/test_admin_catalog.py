@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from auth import create_access_token
 from database.db import get_db
 from database.models import (
-    Base, BaseRecipe, BaseRecipeIngredientLink, BaseRecipeRevision, GenerateHistory,
+    Base, BaseRecipe, BaseRecipeDraft, BaseRecipeIngredientLink, BaseRecipeRevision, GenerateHistory,
     IngredientNutrition, User,
 )
 from main import app
@@ -73,6 +73,42 @@ class CatalogEndpoints(unittest.TestCase):
         return self.admin.patch(f"/api/admin/ingredients/{item['id']}/status", headers=self.origin,
                                 json={"expected_version": item["version"] if version is None else version,
                                       "status": new_status})
+
+    def test_admin_lists_import_batches_beyond_the_first_hundred(self):
+        with Session(self.engine) as db:
+            db.add_all(BaseRecipe(name=f"Import {i:03}", status="draft", revision=0) for i in range(150))
+            db.commit()
+
+        response = self.admin.get("/api/admin/base-recipes")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["data"]), 151)
+        self.assertEqual(sum(row["status"] == "draft" for row in response.json()["data"]), 150)
+        self.assertEqual(len(self.cook.get("/api/recipes").json()["data"]), 1)
+
+    def test_publication_requires_resolving_imported_ingredient_text(self):
+        salt = self.create("เกลือ")
+        recipe_id = self.admin.post("/api/admin/base-recipes", headers=self.origin,
+                                    json={"name": "Imported soup"}).json()["data"]["id"]
+        path = f"/api/admin/base-recipes/{recipe_id}"
+        data = {"name": "Imported soup", "servings": 2, "instructions": ["เติมเกลือ"],
+                "servings_basis": "source_stated", "servings_evidence": "Original source states two servings",
+                "source_ref": "Original source", "ingredients": [{
+                    "catalog_ingredient_id": salt["id"], "note": "ข้อความต้นทาง: เกลือ 2 กรัม",
+                }]}
+        saved = self.admin.put(f"{path}/draft", headers=self.origin, json={"expected_version": 0, "data": data})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        published = self.admin.post(f"{path}/publish", headers=self.origin,
+                                    json={"expected_version": 1, "expected_revision": 0})
+        self.assertEqual(published.status_code, 422, published.text)
+        self.assertEqual(published.json()["detail"], {"code": "imported_ingredient_needs_review"})
+
+        data["ingredients"][0] = {"catalog_ingredient_id": salt["id"], "amount": 2, "unit": "กรัม"}
+        saved = self.admin.put(f"{path}/draft", headers=self.origin, json={"expected_version": 1, "data": data})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        published = self.admin.post(f"{path}/publish", headers=self.origin,
+                                    json={"expected_version": 2, "expected_revision": 0})
+        self.assertEqual(published.status_code, 200, published.text)
+        self.assertIn(recipe_id, {row["id"] for row in self.cook.get("/api/recipes").json()["data"]})
 
     def test_suggestions_require_explicit_review_and_keep_unreviewed_recipe_rows(self):
         salt = self.create("เกลือ", aliases=("Salt",))
@@ -140,29 +176,45 @@ class CatalogEndpoints(unittest.TestCase):
         self.assertNotIn(menu["id"], [row["id"] for row in self.cook.get("/api/recipes").json()["data"]])
         path += f"/{menu['id']}"
         draft = {"name": "Published soup", "servings": 1, "instructions": ["Add salt"], "source_ref": "Test source",
-                 "ingredients": [{"catalog_ingredient_id": salt["id"], "note": "เล็กน้อย (ตามชอบ)"}]}
+                 "ingredients": [{"catalog_ingredient_id": salt["id"], "note": "เล็กน้อย (ตามชอบ)"}],
+                 "servings_basis": "estimated_from_yield"}
         saved = self.admin.put(path + "/draft", headers=self.origin, json={"expected_version": 0, "data": draft})
         self.assertEqual(saved.status_code, 200, saved.text)
         published = self.admin.post(path + "/publish", headers=self.origin,
                                     json={"expected_revision": 0, "expected_version": 1})
+        self.assertEqual(published.status_code, 422, published.text)
+        self.assertEqual(published.json()["detail"]["code"], "servings_evidence_required")
+        draft["servings_evidence"] = "The source yields one bowl and the team confirmed it serves one person."
+        saved = self.admin.put(path + "/draft", headers=self.origin, json={"expected_version": 1, "data": draft})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        published = self.admin.post(path + "/publish", headers=self.origin,
+                                    json={"expected_revision": 0, "expected_version": 2})
         self.assertEqual(published.status_code, 200, published.text)
         recipe_id = menu["id"]
         favorite = f"/api/base-favorites/{recipe_id}"
         self.assertEqual(self.cook.put(favorite, headers=self.origin).status_code, 200)
         self.assertEqual(self.other.get(favorite + "/recipe").status_code, 404)
         favorite_data = self.cook.get(favorite + "/recipe").json()["data"]
+        public = next(row for row in self.cook.get("/api/recipes").json()["data"] if row["id"] == recipe_id)
+        for response in (favorite_data, public):
+            self.assertEqual((response["servings"], response["servings_basis"]), (1, "estimated_from_yield"))
+            self.assertNotIn("servings_evidence", response)
         self.assertEqual(favorite_data["nutrition_calculation_reasons"], ["quantity_to_taste: เกลือ"])
         self.assertIsNone(favorite_data["nutrition"])
 
+        old_client_draft = {key: value for key, value in draft.items() if key not in ("servings_basis", "servings_evidence")}
         saved = self.admin.put(path + "/draft", headers=self.origin,
-                               json={"expected_version": 2, "data": {**draft, "name": "Unpublished edits"}})
+                               json={"expected_version": 3, "data": {**old_client_draft, "name": "Unpublished edits"}})
         self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(saved.json()["data"]["data"]["servings_evidence"], draft["servings_evidence"])
         self.assertEqual(self.cook.get(favorite + "/recipe").json()["data"]["name"], "Published soup")
         disabled = self.admin.post(path + "/disable", headers=self.origin, json={"expected_revision": 1})
         self.assertEqual(disabled.status_code, 200, disabled.text)
         self.assertIn(recipe_id, self.cook.get("/api/base-favorites").json()["data"])
         last = self.cook.get(favorite + "/recipe").json()["data"]
         self.assertEqual((last["name"], last["availability"]), ("Published soup", "read_only"))
+        self.assertEqual(last["servings_basis"], "estimated_from_yield")
+        self.assertNotIn("servings_evidence", last)
         self.assertEqual(self.other.put(favorite, headers=self.origin).status_code, 404)
         renamed = self.admin.patch(f"/api/admin/ingredients/{salt['id']}", headers=self.origin,
                                    json={"name": "Sea salt", "category": "Other", "units": ["กรัม"],
@@ -176,7 +228,31 @@ class CatalogEndpoints(unittest.TestCase):
                          .json()["detail"]["code"], "base_recipe_unavailable")
         with Session(self.engine) as db:
             self.assertEqual(db.scalar(select(GenerateHistory)).recipe_data["amount"], "½ tsp")
-            self.assertEqual(db.get(BaseRecipeRevision, (recipe_id, 1)).data["name"], "Published soup")
+            snapshot = db.get(BaseRecipeRevision, (recipe_id, 1)).data
+            self.assertEqual(snapshot["name"], "Published soup")
+            self.assertEqual(snapshot["servings_evidence"], draft["servings_evidence"])
+
+    def test_existing_saved_draft_can_keep_undocumented_count_but_cannot_change_it(self):
+        salt = self.create("เกลือ")
+        data = {"name": "Legacy edit", "servings": 2, "source_ref": "Source", "instructions": ["Cook"],
+                "ingredients": [{"catalog_ingredient_id": salt["id"], "amount": 1, "unit": "กรัม"}]}
+        with Session(self.engine) as db:
+            db.add(BaseRecipeDraft(base_recipe_id=1, version=1, base_revision=1, data=data))
+            db.commit()
+        path = "/api/admin/base-recipes/1"
+        response = self.admin.post(path + "/publish", headers=self.origin,
+                                   json={"expected_revision": 1, "expected_version": 1})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIsNone(self.cook.get("/api/recipes").json()["data"][0]["servings_basis"])
+
+        saved = self.admin.put(path + "/draft", headers=self.origin,
+                               json={"expected_version": 2, "data": {**data, "servings": 3}})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        response = self.admin.post(path + "/publish", headers=self.origin,
+                                   json={"expected_revision": 2, "expected_version": 3})
+        self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(response.json()["detail"]["code"], "servings_evidence_required")
+        self.assertEqual(self.cook.get("/api/recipes").json()["data"][0]["servings"], 2)
 
     def test_base_generation_reads_server_recipe_and_checks_revision(self):
         body = {"recipe": {"id": 1, "name": "Client-supplied title"}, "ingredients": ["น้ำปลา"],
@@ -210,6 +286,32 @@ class CatalogEndpoints(unittest.TestCase):
                              "ingredients": [{"name": "Nam pla", "fridge_ingredient_id": alias_id}]}
             self.cook.post("/api/generate-recipe-text", headers=self.origin, json=alias_request)
             self.assertEqual(generate.call_args.args[1], ["น้ำปลา"])
+
+    def test_generated_nutrition_uses_server_menu_or_owned_stock_not_submitted_references(self):
+        fish = self.create("น้ำปลา", aliases=("Nam pla",), nutrition_id=1)
+        self.assertEqual(self.review([{"row_id": 2, "catalog_ingredient_id": fish["id"]}]).status_code, 200)
+        stock = self.cook.post("/api/user-ingredients", headers=self.origin,
+                               json={"name": "My bottle", "catalog_ingredient_id": fish["id"]}).json()["data"]
+        fake = {"name": "น้ำปลา", "catalog_ingredient_id": 999, "nutrition_id": 999}
+        menu = {"id": 1, "ingredients": [fake]}
+        output = {"recipe_name": "Soup", "adjusted_ingredients": ["น้ำปลา 20 กรัม"], "instructions": ["Cook"],
+                  "servings": 2, "nutrition": {"calories": 456}, "diet_tags": []}
+        with patch("main.run_generation_with_validation", return_value=(output, [])), \
+                patch("main.SessionLocal", side_effect=lambda: Session(self.engine)):
+            for source, items in ((menu, [fake]), ({}, [{"name": "My bottle", "fridge_ingredient_id": stock["id"]}])):
+                body = {"recipe": source, "ingredients": items, "preferences": {}}
+                if source:
+                    body["base_recipe_revision"] = 2
+                response = self.cook.post("/api/generate-recipe-text", headers=self.origin, json=body)
+                result = response.json()["data"]
+                self.assertEqual(result["computed_nutrition"]["calories"], 9)
+                self.assertEqual(result["nutrition_ingredient_evidence"][0]["source_ref"], "reviewed example")
+                self.assertTrue(result["nutrition_partially_estimated"])
+            with patch("nutrition.calculator.match_ingredient_id") as lookup:
+                untrusted = {"recipe": {"ingredients": [dict(fake, catalog_ingredient_id=fish["id"])]},
+                             "ingredients": [fake], "preferences": {}}
+                self.cook.post("/api/generate-recipe-text", headers=self.origin, json=untrusted)
+                lookup.assert_not_called()
 
     def test_saved_draft_must_be_rebased_after_replacing_a_published_ingredient(self):
         old = self.create("น้ำปลา")

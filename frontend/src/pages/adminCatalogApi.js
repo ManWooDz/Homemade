@@ -23,6 +23,8 @@ export async function requestAdmin(apiFetch, path, { method, body, signal } = {}
 }
 
 export function errorText(error, copy) {
+    if (error.code === "servings_evidence_required") return copy("ระบุที่มาและหลักฐานของจำนวนเสิร์ฟก่อนเผยแพร่", "Choose the serving count basis and record the evidence before publishing.");
+    if (error.code === "imported_ingredient_needs_review") return copy("ตรวจข้อความต้นทางของวัตถุดิบ แล้วแทนด้วยปริมาณและหน่วยที่ยืนยันได้ หรือหมายเหตุตามต้นฉบับ", "Review the imported ingredient text and replace it with a verified quantity and unit or a note supported by the source.");
     if (error.code === "unsupported_ingredient_unit") return copy("หน่วยนี้ใช้กับวัตถุดิบที่เลือกไม่ได้ กรุณาระบุหน่วยและปริมาณใหม่", "This unit is not supported for the selected ingredient. Choose a unit and enter the quantity again.");
     if (error.code === "published_menus_use_ingredient") return copy("ยังมีเมนูเผยแพร่ที่ใช้วัตถุดิบนี้ กรุณาเลือกตัวแทนก่อนปิดใช้", "Published menus still use this ingredient. Replace it before completing retirement.");
     if (error.code === "catalog_ingredient_unavailable") return copy("วัตถุดิบที่เลือกไม่พร้อมใช้งาน กรุณาตรวจตัวเลือก", "A selected ingredient is unavailable. Review your selections.");

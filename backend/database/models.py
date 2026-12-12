@@ -282,6 +282,8 @@ class BaseRecipe(Base):
     ingredients: Mapped[list] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), default=list)
     nutrition: Mapped[dict] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), default=dict)
     servings: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    servings_basis: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    servings_evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
     ingredient_quantities: Mapped[list | None] = mapped_column(JSON, nullable=True)
     instructions: Mapped[list] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), default=list)
     total_time_min_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)

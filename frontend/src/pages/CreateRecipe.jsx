@@ -13,6 +13,7 @@ import useSavedCookingPreferences from "../hooks/useSavedCookingPreferences";
 import { cookingPreferenceError, generationPreferences } from "../utils/cookingPreferences.js";
 import MacroTargetDialog from "../components/MacroTargetDialog";
 import { formatIngredientName } from "../utils/translations";
+import { menuIngredientName } from "../utils/menuIngredientName";
 import { barcodeProductDescription, isSelectedFridgeIngredient, matchesCatalogStock, selectFridgeIngredient } from "../utils/ingredientPayload";
 
 export default function CreateRecipe({
@@ -113,10 +114,10 @@ export default function CreateRecipe({
                   <div key={ing.id} className="max-w-full min-h-11 bg-[#FDECE5] border border-[#B93E25] pl-3 rounded-full flex items-center gap-2">
                     <img src={ing.image} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
                     <span className="block min-w-0 py-1 text-sm font-medium text-[#9F351F] wrap-anywhere first-letter:uppercase">
-                      {formatIngredientName(ing.name, locale)}
+                      {menuIngredientName(recipe, ing, locale)}
                       {ing.fridge_ingredient_id != null && <span className="block text-xs">{barcodeProductDescription(ing.barcode_product) || t("จาก My Fridge")}</span>}
                     </span>
-                    <button type="button" onClick={() => removeIngredient(ing.id)} aria-label={t("นำ {name} ออกจากสูตร", { name: formatIngredientName(ing.name, locale) })}
+                    <button type="button" onClick={() => removeIngredient(ing.id)} aria-label={t("นำ {name} ออกจากสูตร", { name: menuIngredientName(recipe, ing, locale) })}
                       className="group w-11 h-11 shrink-0 rounded-full text-[#9F351F] flex items-center justify-center">
                       <span className="w-7 h-7 rounded-full flex items-center justify-center transition-colors group-hover:bg-[#B93E25] group-hover:text-white group-active:bg-[#9F351F] group-active:text-white">
                         <X aria-hidden="true" className="w-4 h-4" />

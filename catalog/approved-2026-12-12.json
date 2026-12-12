@@ -1,0 +1,898 @@
+{
+  "items": {
+    "อะโวคาโด": {
+      "aliases": [
+        "avocado",
+        "อโวคาโด"
+      ],
+      "category": "Fruits",
+      "ref": "171705",
+      "source": "USDA"
+    },
+    "น้ำสลัดบัลซามิก": {
+      "aliases": [
+        "balsamic vinaigrette",
+        "น้ำสลัดบัลซามิกวินิเกรต",
+        "น้ำสลัดบัลซามิค"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "label"
+    },
+    "ถั่วงอก": {
+      "aliases": [
+        "bean sprouts",
+        "bean sprout",
+        "beansprouts"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "เนื้อวัวสำหรับสเต๊ก": {
+      "aliases": [
+        "beef steak",
+        "เนื้อสเต๊กวัว",
+        "beef steaks"
+      ],
+      "category": "Meat & poultry",
+      "ref": null,
+      "pending": "generic"
+    },
+    "พริกหวาน": {
+      "aliases": [
+        "bell pepper",
+        "bell peppers"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "พริกขี้หนู": {
+      "aliases": [
+        "bird's eye chilies",
+        "bird's eye chili",
+        "bird's eye chillies",
+        "bird's eye chilli",
+        "birds eye chili"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "พริกไทยดำ": {
+      "aliases": [
+        "black pepper"
+      ],
+      "category": "Other",
+      "ref": "170931",
+      "source": "USDA"
+    },
+    "เนย": {
+      "aliases": [
+        "butter",
+        "เนยแท้"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "แครอท": {
+      "aliases": [
+        "carrot",
+        "carrots"
+      ],
+      "category": "Vegetables",
+      "ref": "170393",
+      "source": "USDA"
+    },
+    "มะเขือเทศเชอร์รี": {
+      "aliases": [
+        "cherry tomatoes",
+        "มะเขือเทศเชอร์รี่",
+        "cherry tomato"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "น้ำพริกเผา": {
+      "aliases": [
+        "chili paste"
+      ],
+      "category": "Other",
+      "ref": "N102",
+      "source": "INMU"
+    },
+    "กุยช่าย": {
+      "aliases": [
+        "chives"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "ผักชี": {
+      "aliases": [
+        "cilantro",
+        "coriander leaves",
+        "ใบผักชี"
+      ],
+      "category": "Vegetables",
+      "ref": "169997",
+      "source": "USDA"
+    },
+    "แตงกวา": {
+      "aliases": [
+        "cucumber",
+        "cucumbers"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "ถั่วแระญี่ปุ่น": {
+      "aliases": [
+        "edamame"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "ไข่": {
+      "aliases": [
+        "egg",
+        "eggs"
+      ],
+      "category": "Meat & poultry",
+      "ref": null,
+      "pending": "generic"
+    },
+    "ชีสเฟตา": {
+      "aliases": [
+        "feta cheese",
+        "เฟตาชีส",
+        "feta"
+      ],
+      "category": "Other",
+      "ref": "173420",
+      "source": "USDA"
+    },
+    "น้ำปลา": {
+      "aliases": [
+        "fish sauce"
+      ],
+      "category": "Other",
+      "ref": "174531",
+      "source": "USDA"
+    },
+    "ข่า": {
+      "aliases": [
+        "galangal"
+      ],
+      "category": "Vegetables",
+      "ref": "N11",
+      "source": "INMU"
+    },
+    "กระเทียม": {
+      "aliases": [
+        "garlic"
+      ],
+      "category": "Vegetables",
+      "ref": "N2",
+      "source": "INMU"
+    },
+    "ต้นหอม": {
+      "aliases": [
+        "green onion",
+        "green onions",
+        "scallion",
+        "scallions"
+      ],
+      "category": "Vegetables",
+      "ref": "D30",
+      "source": "INMU"
+    },
+    "ใบกะเพรา": {
+      "aliases": [
+        "holy basil leaves",
+        "กะเพรา",
+        "holy basil leaf"
+      ],
+      "category": "Vegetables",
+      "ref": "N3",
+      "source": "INMU"
+    },
+    "ใบมะกรูด": {
+      "aliases": [
+        "kaffir lime leaves",
+        "kaffir lime leaf",
+        "makrut lime leaves",
+        "makrut lime leaf"
+      ],
+      "category": "Vegetables",
+      "ref": "N35",
+      "source": "INMU"
+    },
+    "มะกอกคาลามาตา": {
+      "aliases": [
+        "kalamata olives",
+        "kalamata olive"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "เคล": {
+      "aliases": [
+        "kale",
+        "ผักเคล"
+      ],
+      "category": "Vegetables",
+      "ref": "168421",
+      "source": "USDA"
+    },
+    "ตะไคร้": {
+      "aliases": [
+        "lemongrass",
+        "lemon grass"
+      ],
+      "category": "Vegetables",
+      "ref": "N18",
+      "source": "INMU"
+    },
+    "น้ำมะนาว": {
+      "aliases": [
+        "lime juice"
+      ],
+      "category": "Other",
+      "ref": "168156",
+      "source": "USDA"
+    },
+    "หมูสับ": {
+      "aliases": [
+        "minced pork",
+        "เนื้อหมูบด",
+        "ground pork",
+        "pork mince"
+      ],
+      "category": "Meat & poultry",
+      "ref": "2514745",
+      "source": "USDA"
+    },
+    "เห็ด": {
+      "aliases": [
+        "mushrooms",
+        "mushroom"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "สาหร่ายโนริ": {
+      "aliases": [
+        "nori seaweed",
+        "โนริ",
+        "nori"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "น้ำมันมะกอก": {
+      "aliases": [
+        "olive oil"
+      ],
+      "category": "Other",
+      "ref": "171413",
+      "source": "USDA"
+    },
+    "ออริกาโน": {
+      "aliases": [
+        "oregano",
+        "ออริกาโน่"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "ซอสหอยนางรม": {
+      "aliases": [
+        "oyster sauce",
+        "น้ำมันหอย"
+      ],
+      "category": "Other",
+      "ref": "N60",
+      "source": "INMU"
+    },
+    "น้ำตาลปาล์ม": {
+      "aliases": [
+        "palm sugar"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "ถั่วลิสง": {
+      "aliases": [
+        "peanuts",
+        "peanut"
+      ],
+      "category": "Other",
+      "ref": "2515376",
+      "source": "USDA"
+    },
+    "หมูสามชั้นชาชู": {
+      "aliases": [
+        "pork belly (chashu)",
+        "ชาชูหมูสามชั้น"
+      ],
+      "category": "Meat & poultry",
+      "ref": null,
+      "pending": "label"
+    },
+    "เมล็ดฟักทอง": {
+      "aliases": [
+        "pumpkin seeds",
+        "pumpkin seed"
+      ],
+      "category": "Other",
+      "ref": "2515380",
+      "source": "USDA"
+    },
+    "กะหล่ำปลีม่วง": {
+      "aliases": [
+        "purple cabbage",
+        "red cabbage"
+      ],
+      "category": "Vegetables",
+      "ref": "D262",
+      "source": "INMU"
+    },
+    "คีนัว": {
+      "aliases": [
+        "quinoa",
+        "ควินัว"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "เส้นราเมน": {
+      "aliases": [
+        "ramen noodles",
+        "ramen noodle"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "หอมหัวใหญ่แดง": {
+      "aliases": [
+        "red onion",
+        "หอมหัวใหญ่สีแดง",
+        "red onions"
+      ],
+      "category": "Vegetables",
+      "ref": "790577",
+      "source": "USDA"
+    },
+    "เส้นก๋วยเตี๋ยวข้าว": {
+      "aliases": [
+        "rice noodles",
+        "rice noodle"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "โรสแมรี": {
+      "aliases": [
+        "rosemary",
+        "โรสแมรี่"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "เกลือ": {
+      "aliases": [
+        "salt"
+      ],
+      "category": "Other",
+      "ref": "173468",
+      "source": "USDA"
+    },
+    "น้ำสลัดงา": {
+      "aliases": [
+        "sesame dressing"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "กุ้ง": {
+      "aliases": [
+        "shrimp",
+        "shrimps"
+      ],
+      "category": "Meat & poultry",
+      "ref": null,
+      "pending": "generic"
+    },
+    "ไข่ต้มยางมะตูม": {
+      "aliases": [
+        "soft-boiled egg",
+        "soft boiled egg",
+        "soft-boiled eggs",
+        "soft boiled eggs"
+      ],
+      "category": "Meat & poultry",
+      "ref": "22014",
+      "source": "CIQUAL"
+    },
+    "ซีอิ๊ว": {
+      "aliases": [
+        "soy sauce",
+        "ซอสถั่วเหลือง",
+        "ซีอิ้ว"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "ผักปวยเล้ง": {
+      "aliases": [
+        "spinach",
+        "ปวยเล้ง"
+      ],
+      "category": "Vegetables",
+      "ref": "168462",
+      "source": "USDA"
+    },
+    "น้ำตาล": {
+      "aliases": [
+        "sugar"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "มะขามเปียกบด": {
+      "aliases": [
+        "tamarind paste",
+        "เนื้อมะขามเปียก"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "label"
+    },
+    "เต้าหู้": {
+      "aliases": [
+        "tofu"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "น้ำซุปกระดูกหมูทงคตสึ": {
+      "aliases": [
+        "tonkotsu broth",
+        "tonkotsu stock"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "label"
+    },
+    "น้ำมันพืช": {
+      "aliases": [
+        "vegetable oil"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "generic"
+    },
+    "พริกหวานเหลือง": {
+      "aliases": [
+        "yellow bell pepper",
+        "พริกหวานสีเหลือง",
+        "yellow bell peppers"
+      ],
+      "category": "Vegetables",
+      "ref": "169383",
+      "source": "USDA"
+    },
+    "อกไก่": {
+      "aliases": [
+        "chicken breast"
+      ],
+      "category": "Meat & poultry",
+      "ref": null,
+      "pending": "generic"
+    },
+    "ไข่ไก่": {
+      "aliases": [
+        "chicken egg",
+        "chicken eggs",
+        "ไข่ไก่ดิบ"
+      ],
+      "category": "Meat & poultry",
+      "ref": "H19",
+      "source": "INMU"
+    },
+    "มะเขือเทศ": {
+      "aliases": [
+        "tomato"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "ข้าวสวย": {
+      "aliases": [
+        "cooked rice"
+      ],
+      "category": "Other",
+      "ref": "A11",
+      "source": "INMU"
+    },
+    "เต้าหู้แข็ง": {
+      "aliases": [
+        "firm tofu"
+      ],
+      "category": "Other",
+      "ref": "172475",
+      "source": "USDA"
+    },
+    "เห็ดหอม": {
+      "aliases": [
+        "shiitake mushroom",
+        "shiitake"
+      ],
+      "category": "Vegetables",
+      "ref": null,
+      "pending": "generic"
+    },
+    "หอมหัวใหญ่": {
+      "aliases": [
+        "onion"
+      ],
+      "category": "Vegetables",
+      "ref": "D348",
+      "source": "INMU"
+    },
+    "คีนัวสุก": {
+      "aliases": [
+        "cooked quinoa",
+        "ควินัวสุก"
+      ],
+      "category": "Other",
+      "ref": "168917",
+      "source": "USDA"
+    },
+    "มะเขือเทศเชอร์รีแดง": {
+      "aliases": [
+        "red cherry tomatoes"
+      ],
+      "category": "Vegetables",
+      "ref": "06183",
+      "source": "MEXT"
+    },
+    "แตงกวาพร้อมเปลือก": {
+      "aliases": [
+        "unpeeled cucumber"
+      ],
+      "category": "Vegetables",
+      "ref": "168409",
+      "source": "USDA"
+    },
+    "พริกหวานสีเขียว": {
+      "aliases": [
+        "green bell pepper",
+        "พริกหวานเขียว"
+      ],
+      "category": "Vegetables",
+      "ref": "170427",
+      "source": "USDA"
+    },
+    "ถั่วแระญี่ปุ่นต้มแกะฝัก": {
+      "aliases": [
+        "cooked shelled edamame"
+      ],
+      "category": "Vegetables",
+      "ref": "168411",
+      "source": "USDA"
+    },
+    "น้ำสลัดงาญี่ปุ่น": {
+      "aliases": [
+        "Japanese sesame dressing"
+      ],
+      "category": "Other",
+      "ref": "K45",
+      "source": "INMU"
+    },
+    "เส้นราเมนสด": {
+      "aliases": [
+        "fresh ramen noodles"
+      ],
+      "category": "Other",
+      "ref": "01047",
+      "source": "MEXT"
+    },
+    "สาหร่ายโนริอบไม่ปรุงรส": {
+      "aliases": [
+        "plain toasted nori"
+      ],
+      "category": "Other",
+      "ref": "09004",
+      "source": "MEXT"
+    },
+    "โชยุ": {
+      "aliases": [
+        "shoyu"
+      ],
+      "category": "Other",
+      "ref": "174277",
+      "source": "USDA"
+    },
+    "เส้นจันท์": {
+      "aliases": [
+        "Chanthaburi rice noodles",
+        "เส้นจันทน์"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "weight basis"
+    },
+    "ถั่วเขียวงอก": {
+      "aliases": [
+        "mung bean sprouts"
+      ],
+      "category": "Vegetables",
+      "ref": "169957",
+      "source": "USDA"
+    },
+    "ใบกุยช่าย": {
+      "aliases": [
+        "garlic chive leaves",
+        "garlic chives"
+      ],
+      "category": "Vegetables",
+      "ref": "D13",
+      "source": "INMU"
+    },
+    "เต้าหู้เหลืองแข็ง": {
+      "aliases": [
+        "firm yellow tofu",
+        "เต้าหู้เหลืองชนิดแข็ง"
+      ],
+      "category": "Other",
+      "ref": "C55",
+      "source": "INMU"
+    },
+    "น้ำตาลมะพร้าวแท้": {
+      "aliases": [
+        "pure coconut sugar",
+        "น้ำตาลมะพร้าว"
+      ],
+      "category": "Other",
+      "ref": "M8",
+      "source": "INMU"
+    },
+    "กุ้งดิบแกะเปลือก": {
+      "aliases": [
+        "raw peeled shrimp"
+      ],
+      "category": "Meat & poultry",
+      "ref": "175179",
+      "source": "USDA"
+    },
+    "น้ำตาลทราย": {
+      "aliases": [
+        "granulated sugar"
+      ],
+      "category": "Other",
+      "ref": "746784",
+      "source": "USDA"
+    },
+    "น้ำมันถั่วเหลือง": {
+      "aliases": [
+        "soybean oil"
+      ],
+      "category": "Other",
+      "ref": "K41",
+      "source": "INMU"
+    },
+    "ซีอิ๊วขาว": {
+      "aliases": [
+        "light soy sauce",
+        "ซีอิ้วขาว"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "label"
+    },
+    "พริกขี้หนูสด": {
+      "aliases": [
+        "fresh bird's eye chilies"
+      ],
+      "category": "Vegetables",
+      "ref": "D335",
+      "source": "INMU"
+    },
+    "ออริกาโนแห้ง": {
+      "aliases": [
+        "dried oregano"
+      ],
+      "category": "Vegetables",
+      "ref": "171328",
+      "source": "USDA"
+    },
+    "มะกอกคาลามาตาแกะเมล็ดในน้ำเกลือ": {
+      "aliases": [
+        "pitted Kalamata olives in brine"
+      ],
+      "category": "Other",
+      "ref": null,
+      "pending": "label"
+    },
+    "เนื้อสันในวัว": {
+      "aliases": [
+        "beef tenderloin steak"
+      ],
+      "category": "Meat & poultry",
+      "ref": "2727573",
+      "source": "USDA"
+    },
+    "โรสแมรีสด": {
+      "aliases": [
+        "fresh rosemary"
+      ],
+      "category": "Vegetables",
+      "ref": "173473",
+      "source": "USDA"
+    },
+    "เนยสดจืด": {
+      "aliases": [
+        "unsalted butter",
+        "เนยจืด"
+      ],
+      "category": "Other",
+      "ref": "K7",
+      "source": "INMU"
+    },
+    "เห็ดฟางสด": {
+      "aliases": [
+        "fresh straw mushrooms",
+        "เห็ดฟาง",
+        "straw mushroom"
+      ],
+      "category": "Vegetables",
+      "ref": "D177",
+      "source": "INMU"
+    },
+    "อกไก่ดิบลอกหนัง": {
+      "aliases": [
+        "raw boneless skinless chicken breast",
+        "อกไก่ลอกหนัง",
+        "skinless chicken breast"
+      ],
+      "category": "Meat & poultry",
+      "ref": "171077",
+      "source": "USDA"
+    },
+    "มะเขือเทศแดงสด": {
+      "aliases": [
+        "raw ripe red tomato"
+      ],
+      "category": "Vegetables",
+      "ref": "170457",
+      "source": "USDA"
+    },
+    "เห็ดหอมสด": {
+      "aliases": [
+        "raw shiitake mushroom",
+        "fresh shiitake"
+      ],
+      "category": "Vegetables",
+      "ref": "169242",
+      "source": "USDA"
+    },
+    "เส้นจันท์แห้ง": {
+      "aliases": [
+        "dried Chanthaburi rice noodles",
+        "เส้นจันทน์แห้ง"
+      ],
+      "category": "Other",
+      "ref": "A5",
+      "source": "INMU"
+    }
+  },
+  "menus": {
+    "Superfood Veggie": {
+      "kale": "เคล",
+      "quinoa": "คีนัวสุก",
+      "avocado": "อะโวคาโด",
+      "cherry tomatoes": "มะเขือเทศเชอร์รีแดง",
+      "pumpkin seeds": "เมล็ดฟักทอง"
+    },
+    "Fresh Power Salad": {
+      "spinach": "ผักปวยเล้ง",
+      "cucumber": "แตงกวาพร้อมเปลือก",
+      "bell pepper": "พริกหวานสีเขียว",
+      "red onion": "หอมหัวใหญ่แดง",
+      "feta cheese": "ชีสเฟตา",
+      "balsamic vinaigrette": "น้ำสลัดบัลซามิก"
+    },
+    "Rainbow Healthy": {
+      "purple cabbage": "กะหล่ำปลีม่วง",
+      "carrot": "แครอท",
+      "edamame": "ถั่วแระญี่ปุ่นต้มแกะฝัก",
+      "yellow bell pepper": "พริกหวานเหลือง",
+      "cherry tomatoes": "มะเขือเทศเชอร์รีแดง",
+      "sesame dressing": "น้ำสลัดงาญี่ปุ่น"
+    },
+    "Chashu Ramen": {
+      "ramen noodles": "เส้นราเมนสด",
+      "pork belly (chashu)": "หมูสามชั้นชาชู",
+      "tonkotsu broth": "น้ำซุปกระดูกหมูทงคตสึ",
+      "soft-boiled egg": "ไข่ต้มยางมะตูม",
+      "green onion": "ต้นหอม",
+      "nori seaweed": "สาหร่ายโนริอบไม่ปรุงรส",
+      "soy sauce": "โชยุ"
+    },
+    "Padthai with shrimps": {
+      "rice noodles": "เส้นจันท์",
+      "shrimp": "กุ้งดิบแกะเปลือก",
+      "egg": "ไข่ไก่",
+      "bean sprouts": "ถั่วเขียวงอก",
+      "chives": "ใบกุยช่าย",
+      "tofu": "เต้าหู้เหลืองแข็ง",
+      "tamarind paste": "มะขามเปียกบด",
+      "fish sauce": "น้ำปลา",
+      "palm sugar": "น้ำตาลมะพร้าวแท้",
+      "peanuts": "ถั่วลิสง"
+    },
+    "Stir-Fried Basil with pork": {
+      "minced pork": "หมูสับ",
+      "holy basil leaves": "ใบกะเพรา",
+      "garlic": "กระเทียม",
+      "bird's eye chilies": "พริกขี้หนูสด",
+      "oyster sauce": "ซอสหอยนางรม",
+      "soy sauce": "ซีอิ๊วขาว",
+      "fish sauce": "น้ำปลา",
+      "sugar": "น้ำตาลทราย",
+      "vegetable oil": "น้ำมันถั่วเหลือง"
+    },
+    "Greek Salad": {
+      "feta cheese": "ชีสเฟตา",
+      "kalamata olives": "มะกอกคาลามาตาแกะเมล็ดในน้ำเกลือ",
+      "cucumber": "แตงกวาพร้อมเปลือก",
+      "cherry tomatoes": "มะเขือเทศเชอร์รีแดง",
+      "red onion": "หอมหัวใหญ่แดง",
+      "olive oil": "น้ำมันมะกอก",
+      "oregano": "ออริกาโนแห้ง"
+    },
+    "Grilled Steak": {
+      "beef steak": "เนื้อสันในวัว",
+      "garlic": "กระเทียม",
+      "rosemary": "โรสแมรีสด",
+      "butter": "เนยสดจืด",
+      "black pepper": "พริกไทยดำ",
+      "salt": "เกลือ",
+      "olive oil": "น้ำมันมะกอก"
+    },
+    "Tom Yum Kung": {
+      "shrimp": "กุ้งดิบแกะเปลือก",
+      "lemongrass": "ตะไคร้",
+      "galangal": "ข่า",
+      "kaffir lime leaves": "ใบมะกรูด",
+      "bird's eye chilies": "พริกขี้หนูสด",
+      "fish sauce": "น้ำปลา",
+      "lime juice": "น้ำมะนาว",
+      "mushrooms": "เห็ดฟางสด",
+      "cilantro": "ผักชี",
+      "chili paste": "น้ำพริกเผา"
+    }
+  }
+}

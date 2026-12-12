@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { CatalogPicker, CatalogStatus, Field, NutritionFacts, QuantityFields, ResourceFeedback, SearchForm } from "./AdminCatalogControls";
 import { button, card, errorText, field, listValues, primary, useAdminMutation, useAdminResource } from "./adminCatalogApi";
 import { AdminEmpty, AdminRow } from "./AdminLayout";
+import { reviewedIngredient } from "../utils/menuIngredientName";
 
 const basePath = "/base-recipes";
 
@@ -34,6 +35,8 @@ function hydrateDraft(draft) {
         image: values.image ?? "",
         tags: values.tags?.join(", ") ?? "",
         servings: values.servings ?? "",
+        servings_basis: values.servings_basis ?? "",
+        servings_evidence: values.servings_evidence ?? "",
         instructions: values.instructions?.join("\n") ?? "",
         source_ref: values.source_ref ?? "",
         ingredients: (values.ingredients ?? []).map((row, index) => ({ ...row, key: index })),
@@ -78,9 +81,13 @@ function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing,
     }
     const lines = values.instructions.split("\n").map(line => line.trim()).filter(Boolean);
     const servings = Number(values.servings);
+    const needsServingEvidence = recipe.revision === 0 || servings !== recipe.servings
+        || Boolean(recipe.servings_basis || values.servings_basis || values.servings_evidence.trim());
     const checks = [
         [Boolean(values.name.trim()), copy("ชื่อเมนู", "Menu name")],
         [Number.isInteger(servings) && servings > 0 && servings <= 1000, copy("จำนวนเสิร์ฟ", "Serving count")],
+        [!needsServingEvidence || Boolean(values.servings_basis && values.servings_evidence.trim()),
+            copy("ที่มาและหลักฐานจำนวนเสิร์ฟ", "Serving count basis and evidence")],
         [Boolean(values.source_ref.trim()), copy("แหล่งอ้างอิง", "Source reference")],
         [lines.length > 0, copy("ขั้นตอนการทำ", "Instructions")],
         [values.ingredients.length > 0 && values.ingredients.every(row =>
@@ -94,6 +101,7 @@ function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing,
         const data = {
             name: values.name.trim(), short_description: values.short_description.trim() || null,
             image: values.image.trim() || null, tags: listValues(values.tags), servings: servings || null,
+            servings_basis: values.servings_basis || null, servings_evidence: values.servings_evidence.trim() || null,
             instructions: lines, source_ref: values.source_ref.trim() || null,
             ingredients: values.ingredients.map(row => ({ catalog_ingredient_id: row.catalog_ingredient_id ?? null, ...quantity(row) })),
         };
@@ -147,6 +155,19 @@ function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing,
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={copy("ชื่อเมนู (จำเป็น)", "Menu name (required)")}><input className={field} required maxLength={200} value={values.name} onChange={capture("name")} /></Field>
                     <Field label={copy("จำนวนเสิร์ฟ", "Servings")}><input type="number" min="1" max="1000" step="1" className={field} value={values.servings} onChange={capture("servings")} /></Field>
+                    <Field label={copy("ที่มาของจำนวนเสิร์ฟ", "Serving count basis")}>
+                        <select className={field} value={values.servings_basis} onChange={capture("servings_basis")}>
+                            <option value="">{copy("ยังไม่ระบุ", "Unspecified")}</option>
+                            <option value="source_stated">{copy("ต้นฉบับระบุจำนวนเสิร์ฟ", "Stated by the source")}</option>
+                            <option value="team_measured">{copy("ทีมทดลองปรุงและแบ่งเสิร์ฟ", "Portioned by the team after cooking")}</option>
+                            <option value="estimated_from_yield">{copy("ประเมินจากหลักฐานผลผลิต", "Estimated from documented yield")}</option>
+                        </select>
+                    </Field>
+                    <Field label={copy("หลักฐานจำนวนเสิร์ฟ (สำหรับแอดมิน)", "Serving count evidence (admin only)")}>
+                        <textarea className={field} rows={2} maxLength={2048} value={values.servings_evidence}
+                            onChange={capture("servings_evidence")} placeholder={values.servings_basis === "estimated_from_yield"
+                                ? copy("เช่น ต้นฉบับตักได้ 2 ชาม ทีมยืนยันว่าหนึ่งชามเป็นหนึ่งเสิร์ฟ", "For example, the source yields two bowls and the team confirmed one bowl per serving") : undefined} />
+                    </Field>
                     <Field label={copy("ลิงก์รูป", "Image URL")}><input className={field} value={values.image} maxLength={2048} onChange={capture("image")} /></Field>
                     <Field label={copy("แท็ก คั่นด้วยจุลภาค", "Tags, comma-separated")}><input className={field} value={values.tags} onChange={capture("tags")} /></Field>
                     <Field label={copy("คำอธิบายสั้น", "Short description")}><input className={field} value={values.short_description} onChange={capture("short_description")} /></Field>
@@ -198,7 +219,7 @@ function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing,
     </section>;
 }
 
-function ReviewRow({ row, copy, chosen, onChange, highlight, readOnly }) {
+function ReviewRow({ row, copy, chosen, onChange, highlight, readOnly, recommendation }) {
     const [open, setOpen] = useState(highlight && !readOnly);
     return <li className={"space-y-3 rounded-xl border p-3 " + (highlight ? "border-[#B93E25]" : "border-gray-200")}>
         <div className="flex flex-wrap items-center gap-2">
@@ -206,6 +227,9 @@ function ReviewRow({ row, copy, chosen, onChange, highlight, readOnly }) {
             <CatalogStatus status={row.catalog_ingredient_id == null ? "review" : "verified"} copy={copy} />
         </div>
         <p className="text-sm text-gray-700 wrap-anywhere">{[row.amount, row.unit, row.note].filter(value => value !== null && value !== undefined && value !== "").join(" ") || copy("ไม่มีปริมาณที่ยืนยันได้จากข้อมูลเดิม", "No confirmed quantity in the original data")}</p>
+        {recommendation && !row.catalog_ingredient_id && !chosen && <p className="text-sm font-medium wrap-anywhere">
+            {copy("ชนิดที่แนะนำในเมนูนี้", "Suggested for this recipe")} · {recommendation[0]}
+        </p>}
         {row.catalog_ingredient && <p className="text-sm font-medium">{copy("เชื่อมกับ", "Linked to")} {row.catalog_ingredient.name}</p>}
         {!readOnly && <button type="button" className={button} aria-expanded={open} onClick={() => setOpen(value => !value)}>{copy("ดูและเลือกตัวเลือก", "View and choose a match")}</button>}
         {open && !readOnly && <CatalogPicker copy={copy} suggestions={row.suggestions} onChoose={item => onChange(chooseIngredient(chosen ?? row, item))} />}
@@ -220,7 +244,7 @@ function ReviewRow({ row, copy, chosen, onChange, highlight, readOnly }) {
     </li>;
 }
 
-function MenuReview({ id, copy, focusRow, onChangeRecipe, active, readOnly }) {
+function MenuReview({ id, recipe, copy, focusRow, onChangeRecipe, active, readOnly }) {
     const resource = useAdminResource(active ? basePath + "/" + id + "/ingredient-links" : null);
     const mutation = useAdminMutation();
     const [selected, setSelected] = useState({});
@@ -278,6 +302,7 @@ function MenuReview({ id, copy, focusRow, onChangeRecipe, active, readOnly }) {
             <fieldset disabled={mutation.busy} className="min-w-0">
                 <ul className="space-y-3">
                     {visible.map(row => <ReviewRow key={row.row_id} row={row} copy={copy} chosen={selected[row.row_id]} highlight={focusRow === row.row_id} readOnly={readOnly}
+                        recommendation={data.revision === recipe.revision && reviewedIngredient(recipe, row.original_name)}
                         onChange={value => setSelected(current => ({ ...current, [row.row_id]: value }))} />)}
                 </ul>
             </fieldset>
@@ -309,7 +334,7 @@ function MenuDetail({ id, copy, recipe, view, setView, onChangeRecipe, focusRow,
         {view !== "review" && <ResourceFeedback resource={resource} copy={copy} />}
         {body && <DraftForm id={id} recipe={recipe} initial={body} copy={copy} onChangeRecipe={onChangeRecipe} active={view !== "review"}
             syncing={syncing || resource.pending} onReview={() => setView("review")} />}
-        <MenuReview id={id} copy={copy} focusRow={focusRow} onChangeRecipe={() => { onChangeRecipe(); resource.reload(); }} active={view === "review"} readOnly={recipe.status !== "published"} />
+        <MenuReview id={id} recipe={recipe} copy={copy} focusRow={focusRow} onChangeRecipe={() => { onChangeRecipe(); resource.reload(); }} active={view === "review"} readOnly={recipe.status !== "published"} />
     </>;
 }
 

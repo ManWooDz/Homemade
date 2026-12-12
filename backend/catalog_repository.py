@@ -55,16 +55,17 @@ def catalog_names_by_id(db, ids):
     return names
 
 
-def unique_catalog_names(db, names):
+def unique_catalog_references(db, names):
     keys = {catalog_key(name) for name in names}
     if not keys:
         return {}
     matches = defaultdict(list)
-    for key, name in db.execute(
-        select(CatalogIngredientName.normalized_name, CatalogIngredient.name).join(CatalogIngredient)
+    for key, name, nutrition_id in db.execute(
+        select(CatalogIngredientName.normalized_name, CatalogIngredient.name,
+               CatalogIngredient.nutrition_id).join(CatalogIngredient)
         .where(CatalogIngredientName.normalized_name.in_(keys), CatalogIngredient.status != "inactive")
     ):
-        matches[key].append(name)
+        matches[key].append((name, nutrition_id))
     return {key: entries[0] for key, entries in matches.items() if len(entries) == 1}
 
 
@@ -114,6 +115,7 @@ def recipe_snapshot(recipe, links):
         "status": recipe.status, "revision": recipe.revision, "seed_key": recipe.seed_key,
         "image": recipe.image, "ratings": recipe.ratings, "review": recipe.review,
         "tags": recipe.tags, "servings": recipe.servings, "instructions": recipe.instructions,
+        "servings_basis": recipe.servings_basis, "servings_evidence": recipe.servings_evidence,
         "source_ref": recipe.source_ref, "ingredients": recipe.ingredients,
         "ingredient_quantities": recipe.ingredient_quantities, "ingredient_links": [links_payload(row) for row in links],
         "nutrition": recipe.nutrition, "total_time_min_minutes": recipe.total_time_min_minutes,
@@ -196,6 +198,7 @@ def public_recipes(db, records):
             if recipe.total_time_min_minutes is not None and recipe.total_time_max_minutes is not None else None,
             "image": public_image_url(recipe.image), "tags": recipe.tags, "ingredients": mapped,
             "servings": recipe.servings, "instructions": recipe.instructions, "source_ref": recipe.source_ref,
+            "servings_basis": recipe.servings_basis,
             "revision": recipe.revision, "status": recipe.status,
             "availability": "read_only" if recipe.status == "disabled" else "available",
             **_recipe_nutrition(db, recipe, links, ingredients),

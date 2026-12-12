@@ -53,7 +53,7 @@ from food_blog import router as food_blog_router
 from barcode_nutrition import BarcodeNutritionLookupError, load_barcode_binding, product_display_nutrition
 from catalog_repository import (
     catalog_entries, catalog_key, catalog_payloads, load_generation_base, public_recipes, read_recipe_records,
-    unique_catalog_names,
+    unique_catalog_references,
 )
 from database.db import get_db, SessionLocal
 from database.models import BaseRecipe, BaseRecipeFavorite, BaseRecipeRevision, CatalogIngredient, RefreshToken, User, UserPreference
@@ -1378,9 +1378,10 @@ def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=Fals
         rows = load_owned_fridge_items(db, user_id, ids)
         catalog_ids = {identity for row in rows.values()
                        if (identity := getattr(row, "catalog_ingredient_id", None)) is not None}
-        catalog_names = dict(db.execute(select(CatalogIngredient.id, CatalogIngredient.name)
-                                        .where(CatalogIngredient.id.in_(catalog_ids))).all()) if catalog_ids else {}
-        fallback_names = unique_catalog_names(
+        catalog = {entry.id: (entry.name, entry.nutrition_id) for entry in db.scalars(
+            select(CatalogIngredient).where(CatalogIngredient.id.in_(catalog_ids))
+        )} if catalog_ids else {}
+        fallback_refs = unique_catalog_references(
             db, [row.name for row in rows.values() if getattr(row, "catalog_ingredient_id", None) is None]
         ) if resolve_aliases else {}
         owned = {}
@@ -1393,9 +1394,12 @@ def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=Fals
                 fallback = "product_relink_required"
             elif binding is None and label is None and row.nutrition_data:
                 fallback = "product_legacy_basis"
-            canonical_name = catalog_names.get(getattr(row, "catalog_ingredient_id", None),
-                                               fallback_names.get(catalog_key(name), name))
-            context = FridgeNutritionContext(barcode=binding, fallback=fallback, manual_label=label, item_name=name)
+            reference = catalog.get(getattr(row, "catalog_ingredient_id", None))
+            if reference is None and getattr(row, "catalog_ingredient_id", None) is None:
+                reference = fallback_refs.get(catalog_key(name))
+            canonical_name, nutrition_id = reference or (name, None)
+            context = FridgeNutritionContext(barcode=binding, fallback=fallback, manual_label=label, item_name=name,
+                                             catalog_name=canonical_name if reference else None, nutrition_id=nutrition_id)
             owned[item_id] = (name, canonical_name, nutrition_binding_revision(row), context)
     finally:
         db.close()
@@ -1418,6 +1422,28 @@ def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=Fals
         _, _, _, context = owned[item["fridge_ingredient_id"]]
         bindings[identity] = context
     return bindings, None, canonical_names
+
+
+def _bind_menu_references(db, base_recipe, selected, bindings):
+    """Use only the reloaded published rows. Never infer a binding from a submitted ID."""
+    counts = Counter(ingredient_identity(name) for name in selected)
+    slots = {}
+    for slot in base_recipe.get("ingredients", []):
+        if not isinstance(slot, dict) or not slot.get("catalog_ingredient_id"):
+            continue
+        key = ingredient_identity(slot["name"])
+        if counts[key] == 1 and key not in bindings:
+            slots.setdefault(key, set()).add(slot["catalog_ingredient_id"])
+    ids = {next(iter(group)) for group in slots.values() if len(group) == 1}
+    if not ids:
+        return
+    try:
+        for entry in db.scalars(select(CatalogIngredient).where(CatalogIngredient.id.in_(ids))):
+            key = ingredient_identity(entry.name)
+            if slots.get(key) == {entry.id} and entry.nutrition_id is not None:
+                bindings[key] = FridgeNutritionContext(catalog_name=entry.name, nutrition_id=entry.nutrition_id)
+    finally:
+        db.close()
 
 
 def _evaluate_generated_recipe(final_output, ingredients_list_for_llm, fridge_bindings, protein_target, bounds):
@@ -1625,6 +1651,8 @@ async def _generate_recipe_text(request, current_user, db, *, selection=None):
         ingredients_name_only = [name.lower() for name in ingredients_list_for_llm]
         
         base_recipe = load_generation_base(db, request.recipe, request.base_recipe_revision)
+        if request.recipe.get("id") is not None:
+            _bind_menu_references(db, base_recipe, ingredients_list_for_llm, fridge_bindings)
         
         print(f"[Recipe] generation started; ingredients={len(ingredients_list_for_llm)}")
 

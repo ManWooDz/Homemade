@@ -42,6 +42,20 @@ A proposed dish with a localized name, short description and main ingredients ch
 
 _Avoid_ — Full recipe, History entry, catalog recipe
 
+## Ingredient Catalog
+
+**Catalog Ingredient (วัตถุดิบกลาง)**
+
+A shared ingredient identity maintained by an administrator. Its primary name and other names identify the same ingredient when it appears in a base recipe or is linked to a My Fridge item.
+
+_Avoid_ — Fridge item, nutrition reference
+
+**Reference Nutrition (โภชนาการอ้างอิง)**
+
+Nutrient values for a food in a specified form and at a defined reference quantity. A catalog ingredient can reference these values when the food and its form match.
+
+_Avoid_ — Ingredient name, product label, recipe nutrition total
+
 ## Recipe Adaptation
 
 **Allowed Recipe Ingredient**:
@@ -161,6 +175,10 @@ A statement that a particular allergen is absent from a particular ingredient. T
 _Avoid_: Allergen-free proof, recipe-wide exemption
 
 ## Nutrition Grounding
+
+**Recipe Serving (หนึ่งเสิร์ฟ)**:
+A portion of the finished dish intended for one person. The serving count describes how many such portions the stated recipe quantities yield.
+_Avoid_: Whole recipe, batch, ingredient amount
 
 **Per-Serving Nutrient Target**:
 A desired numerical amount of a nutrient for one serving of a recipe.

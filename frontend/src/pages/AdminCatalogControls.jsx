@@ -48,26 +48,37 @@ export function SearchForm({ label, copy, onSearch }) {
 export function NutritionFacts({ item, copy }) {
     const missing = copy("ไม่มีข้อมูล", "No data");
     if (!item) return <p className="text-sm text-gray-600">{copy("ยังไม่มีข้อมูลโภชนาการอ้างอิง", "No reference nutrition data")}</p>;
+    const volumeBasis = item.basis === "100ml";
+    const lightSoySauce = item.source === "INMU" && item.source_ref === "N134" && volumeBasis;
     const fields = [
         [copy("ชื่อในฐานข้อมูล", "Reference name"), item.name],
-        [copy("ฐานปริมาณ", "Nutrition basis"), item.basis],
+        [copy("ฐานปริมาณ", "Nutrition basis"), volumeBasis ? copy("100 มล.", "100 mL") : item.basis],
         [copy("พลังงาน (kcal)", "Energy (kcal)"), item.calories],
         [copy("โปรตีน (g)", "Protein (g)"), item.protein_g],
-        [copy("คาร์โบไฮเดรต (g)", "Carbohydrate (g)"), item.carbs_g],
+        [lightSoySauce ? copy("คาร์บที่ใช้ได้ (g)", "Available carbohydrate (g)") : copy("คาร์โบไฮเดรต (g)", "Carbohydrate (g)"), item.carbs_g],
         [copy("ไขมัน (g)", "Fat (g)"), item.fat_g],
         [copy("แหล่งข้อมูล", "Source"), item.source],
         [copy("แหล่งอ้างอิง", "Reference"), item.source_ref],
     ];
-    return <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+    return <div className="space-y-2">
+        {volumeBasis && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+            {lightSoySauce
+                ? copy("ใช้ฐาน 100 มล. ตามชื่ออาหารใน INMU กรอกเป็น มล. โดย 1 มล. หนัก 1.190 กรัม แหล่งข้อมูลไม่ระบุคาร์บทั้งหมด",
+                    "Use the INMU food title basis of 100 mL. Enter mL using 1.190 g per mL. Total carbohydrate is unknown.")
+                : copy("ข้อมูลต่อ 100 มล. ใช้คำนวณได้เมื่อกรอกปริมาณเป็นปริมาตร", "This reference requires a volume measurement.")}
+        </p>}
+        <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
         {fields.map(([label, value]) => <div key={label} className="contents">
             <dt className="text-gray-600">{label}</dt>
-            <dd className="wrap-anywhere font-medium">{value ?? missing}</dd>
+            <dd className="wrap-anywhere font-medium">{typeof value === "number"
+                ? (value > 0 && value < 0.01 ? "<0.01" : Number(value.toFixed(2))) : value ?? missing}</dd>
         </div>)}
-    </dl>;
+        </dl>
+    </div>;
 }
 
 export function CatalogPicker({ copy, onChoose, suggestions = [], endpoint = "/ingredients", nutrition = false }) {
-    const [query, setQuery] = useState(null);
+    const [query, setQuery] = useState(nutrition || suggestions.length ? null : "");
     const resource = useAdminResource(query === null ? null : `${endpoint}?q=${encodeURIComponent(query)}`);
     const results = query === null ? suggestions : (resource.data ?? []);
     const choices = nutrition ? results : results.filter(item => item.status === "active");
@@ -77,10 +88,14 @@ export function CatalogPicker({ copy, onChoose, suggestions = [], endpoint = "/i
             copy={copy} onSearch={setQuery} />
         <ResourceFeedback resource={resource} copy={copy} />
         {query !== null && !resource.pending && !resource.error && choices.length === 0 && <p className="text-sm text-gray-600">{copy("ไม่พบรายการที่ตรงกับคำค้น", "No matching items")}</p>}
-        {choices.length > 0 && <ul className="grid gap-2 md:grid-cols-2">
+        {choices.length > 0 && <ul className="grid max-h-96 gap-2 overflow-y-auto overscroll-contain p-1 md:grid-cols-2">
             {choices.map(item => <li className="min-w-0 space-y-2 rounded-xl border border-gray-200 bg-white p-3" key={item.id}>
                 <span className="block font-semibold wrap-anywhere">{item.name}</span>
-                {!nutrition && item.units?.length > 0 && <p className="text-xs text-gray-600 wrap-anywhere">{item.units.join(", ")}</p>}
+                {!nutrition && <p className="text-xs text-gray-600 wrap-anywhere">{[
+                    item.units?.join(", "),
+                    item.nutrition ? [item.nutrition.source, item.nutrition.source_ref].filter(Boolean).join(" ")
+                        : copy("ยังไม่เชื่อมโภชนาการ", "No nutrition link yet"),
+                ].filter(Boolean).join(" · ")}</p>}
                 <div className="flex flex-wrap gap-2">
                     <button type="button" className={button} aria-expanded={Boolean(expanded[item.id])}
                         onClick={() => setExpanded(current => ({ ...current, [item.id]: !current[item.id] }))}>
@@ -88,7 +103,10 @@ export function CatalogPicker({ copy, onChoose, suggestions = [], endpoint = "/i
                     </button>
                     <button type="button" className={button} onClick={() => onChoose(item)}>{copy("เลือกรายการนี้", "Select this item")}</button>
                 </div>
-                {expanded[item.id] && <NutritionFacts item={nutrition ? item : item.nutrition} copy={copy} />}
+                {expanded[item.id] && <>
+                    {!nutrition && item.source_ref && <p className="text-xs text-gray-600 wrap-anywhere">{item.source_ref}</p>}
+                    <NutritionFacts item={nutrition ? item : item.nutrition} copy={copy} />
+                </>}
             </li>)}
         </ul>}
     </div>;

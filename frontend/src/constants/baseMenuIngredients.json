@@ -1,0 +1,55 @@
+{
+  "Superfood Veggie": {
+    "quinoa": ["คีนัวสุก", "cooked quinoa"],
+    "cherry tomatoes": ["มะเขือเทศเชอร์รีแดง", "red cherry tomatoes"]
+  },
+  "Fresh Power Salad": {
+    "cucumber": ["แตงกวาพร้อมเปลือก", "unpeeled cucumber"],
+    "bell pepper": ["พริกหวานสีเขียว", "green bell pepper"],
+    "red onion": ["หอมหัวใหญ่แดง", "red onion"]
+  },
+  "Rainbow Healthy": {
+    "edamame": ["ถั่วแระญี่ปุ่นต้มแกะฝัก", "cooked shelled edamame"],
+    "cherry tomatoes": ["มะเขือเทศเชอร์รีแดง", "red cherry tomatoes"],
+    "sesame dressing": ["น้ำสลัดงาญี่ปุ่น", "Japanese sesame dressing"]
+  },
+  "Chashu Ramen": {
+    "ramen noodles": ["เส้นราเมนสด", "fresh ramen noodles"],
+    "nori seaweed": ["สาหร่ายโนริอบไม่ปรุงรส", "plain toasted nori"],
+    "soy sauce": ["โชยุ", "shoyu"],
+    "tonkotsu broth": ["น้ำซุปกระดูกหมูทงคตสึ", "tonkotsu broth"]
+  },
+  "Padthai with shrimps": {
+    "rice noodles": ["เส้นจันท์", "Chanthaburi rice noodles"],
+    "egg": ["ไข่ไก่", "chicken egg"],
+    "bean sprouts": ["ถั่วเขียวงอก", "mung bean sprouts"],
+    "chives": ["ใบกุยช่าย", "garlic chive leaves"],
+    "tofu": ["เต้าหู้เหลืองแข็ง", "firm yellow tofu"],
+    "palm sugar": ["น้ำตาลมะพร้าวแท้", "pure coconut sugar"],
+    "shrimp": ["กุ้งดิบแกะเปลือก", "raw peeled shrimp"],
+    "tamarind paste": ["มะขามเปียกบด", "tamarind paste"]
+  },
+  "Stir-Fried Basil with pork": {
+    "sugar": ["น้ำตาลทราย", "granulated sugar"],
+    "vegetable oil": ["น้ำมันถั่วเหลือง", "soybean oil"],
+    "soy sauce": ["ซีอิ๊วขาว", "light soy sauce"],
+    "bird's eye chilies": ["พริกขี้หนูสด", "fresh bird's eye chilies"]
+  },
+  "Greek Salad": {
+    "cucumber": ["แตงกวาพร้อมเปลือก", "unpeeled cucumber"],
+    "cherry tomatoes": ["มะเขือเทศเชอร์รีแดง", "red cherry tomatoes"],
+    "red onion": ["หอมหัวใหญ่แดง", "red onion"],
+    "oregano": ["ออริกาโนแห้ง", "dried oregano"],
+    "kalamata olives": ["มะกอกคาลามาตาแกะเมล็ดในน้ำเกลือ", "pitted Kalamata olives in brine"]
+  },
+  "Grilled Steak": {
+    "beef steak": ["เนื้อสันในวัว", "beef tenderloin steak"],
+    "rosemary": ["โรสแมรีสด", "fresh rosemary"],
+    "butter": ["เนยสดจืด", "unsalted butter"]
+  },
+  "Tom Yum Kung": {
+    "mushrooms": ["เห็ดฟางสด", "fresh straw mushrooms"],
+    "shrimp": ["กุ้งดิบแกะเปลือก", "raw peeled shrimp"],
+    "bird's eye chilies": ["พริกขี้หนูสด", "fresh bird's eye chilies"]
+  }
+}

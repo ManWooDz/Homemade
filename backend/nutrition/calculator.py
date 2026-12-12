@@ -39,6 +39,8 @@ class FridgeNutritionContext:
     fallback: str | None = None
     manual_label: dict | None = None
     item_name: str | None = None
+    catalog_name: str | None = None
+    nutrition_id: int | None = None
 
 
 def _has_deep_fry(instructions: list[str]) -> bool:
@@ -104,7 +106,7 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
         reasons.append("no ingredient evidence: empty ingredient list")
     for raw in adjusted_ingredients:
         selected = (fridge_context or {}).get(raw)
-        item = parse_ingredient_string(raw)
+        item = parse_ingredient_string(raw, catalog_name=selected.catalog_name if selected else None)
         trace = {"ingredient": item.name, "raw": raw, "source": "unresolved", "status": "incomplete"}
         ingredient_evidence.append(trace)
         sources = dict.fromkeys(target_keys)
@@ -139,7 +141,8 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
             trace["reason"] = fallback
             reasons.append(f"{fallback}: {item.name}")
 
-        constant = _zero_nutrition_constant(item.name)
+        reference_id = selected.nutrition_id if selected else None
+        constant = _zero_nutrition_constant(item.name) if reference_id is None else None
         if constant is not None:
             protein_contributors += 1
             protein_estimated = True
@@ -164,17 +167,25 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
             reasons.append(f"quantity not determined: {item.raw}")
             continue
 
-        match = match_ingredient(db, item.name)
+        match = (match_ingredient_id(db, reference_id) if reference_id is not None
+                 else match_ingredient(db, item.name))
         qualification = qualify_match(item.name, match) if match else None
-        portion_grams = match.portion_grams if match else None
-        resolution = resolve_grams_detailed(item.quantity, item.unit, portion_grams,
-                                           verified_portion_grams=qualification.verified_portion_grams if qualification else None)
-        quantity_g = resolution.grams
-        if quantity_g is not None and resolution.source_backed is not True:
+        if reference_id is not None and match and match.unit_basis == "100ml":
+            # A volume reference needs volume. Never apply a gram estimate to mL.
+            volume = resolve_product_quantity(item.quantity, item.unit)
+            amount = volume[0] if volume and volume[1] == "ml" else None
+            unit, method, source_backed = "ml", "volume", True
+        else:
+            resolution = resolve_grams_detailed(
+                item.quantity, item.unit, match.portion_grams if match else None,
+                verified_portion_grams=qualification.verified_portion_grams if qualification else None)
+            amount, unit, method = resolution.grams, "g", resolution.method
+            source_backed = resolution.source_backed
+        if amount is not None and source_backed is not True:
             trace.setdefault("reason", "quantity_conversion_unverified")
-            reasons.append(f"gram conversion {resolution.method}; source unverified or estimated: {item.name}")
+            reasons.append(f"gram conversion {method}; source unverified or estimated: {item.name}")
 
-        if match is not None and quantity_g is not None:
+        if match is not None and amount is not None:
             row_is_verified = qualification.identity_verified and qualification.macros_verified
             if not row_is_verified:
                 reasons.append(f"DB identity/composition source unverified: {item.name}")
@@ -191,38 +202,38 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
             for key in ("energy_kcal", "carbs_g"):
                 if key in derivation:
                     reasons.append(f"project-filled {key} ({derivation[key]}): {item.name}")
-            if match.unit_basis != "100g":
+            if match.unit_basis != "100" + unit:
                 trace.update(source=match.source, source_ref=match.source_ref)
                 trace.setdefault("reason", "unsupported_nutrition_basis")
                 reasons.append(f"unsupported macro basis {match.unit_basis!r}; contribution skipped: {item.name}")
                 if target_keys:
-                    trace.update(converted_quantity={"amount": quantity_g, "unit": "g"}, method=resolution.method)
-                    pending_llm_estimate.append((quantity_g, trace, sources, list(_MACRO_KEYS)))
+                    trace.update(converted_quantity={"amount": amount, "unit": unit}, method=method)
+                    pending_llm_estimate.append((amount, trace, sources, list(_MACRO_KEYS)))
                 continue
-            _add_contribution(totals, match.macros, quantity_g)
+            _accumulate_macros(totals, match.macros, amount / 100)
             missing = _missing_macro_keys(match.macros)
             sources.update(dict.fromkeys((key for key in target_keys if key not in missing), "reference"))
             if "protein_g" not in missing:
                 protein_contributors += 1
                 protein_estimated |= (
-                    not row_is_verified or resolution.source_backed is not True or bool(fallback)
+                    not row_is_verified or source_backed is not True or bool(fallback)
                     or generic_potato or "proxy" in derivation
                 )
             status = "estimated"
             if missing:
                 status = "incomplete"
-            elif row_is_verified and resolution.source_backed is True and not fallback and not generic_potato:
+            elif row_is_verified and source_backed is True and not fallback and not generic_potato:
                 status = "calculated"
             trace.update(
-                source=match.source, source_ref=match.source_ref, basis={"quantity": 100, "unit": "g"},
-                converted_quantity={"amount": quantity_g, "unit": "g"}, method=resolution.method,
+                source=match.source, source_ref=match.source_ref, basis={"quantity": 100, "unit": unit},
+                converted_quantity={"amount": amount, "unit": unit}, method=method,
                 status=status,
             )
             if missing:
                 trace.setdefault("reason", "macro_incomplete")
                 reasons.append(f"missing or invalid {', '.join(missing)} in DB row {match.source_ref}: {item.name}")
-                if any(key in missing for key in target_keys):
-                    pending_llm_estimate.append((quantity_g, trace, sources, missing))
+                if unit == "g" and any(key in missing for key in target_keys):
+                    pending_llm_estimate.append((amount, trace, sources, missing))
             elif generic_potato:
                 trace.setdefault("reason", "assumed_raw_potato_weight")
             elif "proxy" in derivation:
@@ -232,9 +243,9 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
             elif not row_is_verified:
                 trace.setdefault("reason", "source_unverified")
             continue
-        if match is None and quantity_g is not None:
-            trace.update(converted_quantity={"amount": quantity_g, "unit": "g"}, method=resolution.method)
-            pending_llm_estimate.append((quantity_g, trace, sources, None))
+        if match is None and amount is not None:
+            trace.update(converted_quantity={"amount": amount, "unit": unit}, method=method)
+            pending_llm_estimate.append((amount, trace, sources, None))
             continue
         if match is not None:
             trace.update(source=match.source, source_ref=match.source_ref)

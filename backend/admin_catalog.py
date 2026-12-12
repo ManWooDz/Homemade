@@ -30,6 +30,7 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Unit = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40, pattern=r"^[^\x00]+$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2048, pattern=r"^[^\x00]*$")]
 Amount = Annotated[float, Field(strict=True, gt=0, le=100000, allow_inf_nan=False)]
+IMPORTED_INGREDIENT_NOTE_PREFIX = "ข้อความต้นทาง: "
 
 
 class Body(BaseModel):
@@ -72,6 +73,8 @@ class MenuDraftData(Body):
     image: Text | None = None
     tags: list[Name] = Field(default_factory=list, max_length=30)
     servings: Annotated[int, Field(strict=True, gt=0, le=1000)] | None = None
+    servings_basis: Literal["source_stated", "team_measured", "estimated_from_yield"] | None = None
+    servings_evidence: Text | None = None
     instructions: list[Text] = Field(default_factory=list, max_length=150)
     source_ref: Text | None = None
     ingredients: list[MenuItem] = Field(default_factory=list, max_length=150)
@@ -257,7 +260,8 @@ def search_nutrition(q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"), 
 
 
 def public_admin_recipe(row):
-    return {"id": row.id, "name": row.name, "status": row.status, "revision": row.revision}
+    return {"id": row.id, "name": row.name, "status": row.status, "revision": row.revision,
+            "servings": row.servings, "servings_basis": row.servings_basis}
 
 
 @router.get("/base-recipes")
@@ -265,7 +269,7 @@ def list_base_recipes(q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
     query = select(BaseRecipe)
     if q.strip():
         query = query.where(BaseRecipe.name.icontains(q.strip(), autoescape=True))
-    recipes = db.scalars(query.order_by(BaseRecipe.name, BaseRecipe.id).limit(100)).all()
+    recipes = db.scalars(query.order_by(BaseRecipe.name, BaseRecipe.id)).all()
     items = {row.id: {**public_admin_recipe(row), "pending_ingredients": []} for row in recipes}
     if items:
         pending = db.execute(
@@ -301,6 +305,7 @@ def draft_payload(db, recipe):
     return {"version": 0, "saved": False, "base_revision": recipe.revision, "stale": False, "data": {
         "name": recipe.name, "short_description": recipe.short_description, "image": recipe.image,
         "tags": recipe.tags or [], "servings": recipe.servings, "instructions": recipe.instructions or [],
+        "servings_basis": recipe.servings_basis, "servings_evidence": recipe.servings_evidence,
         "source_ref": recipe.source_ref, "ingredients": [
             {key: getattr(row, key) for key in ("catalog_ingredient_id", "amount", "unit", "note")} for row in links
         ],
@@ -326,6 +331,15 @@ def save_draft(recipe_id: identifier, change: DraftChange, db: Session = Depends
     ):
         conflict("base_recipe_draft_stale")
     data = change.data.model_dump()
+    serving_fields = ("servings_basis", "servings_evidence")
+    if not change.data.model_fields_set.intersection(serving_fields):
+        previous = draft.data if draft is not None else {
+            "servings": recipe.servings,
+            "servings_basis": recipe.servings_basis,
+            "servings_evidence": recipe.servings_evidence,
+        }
+        if data["servings"] == previous.get("servings"):
+            data.update({key: previous.get(key) for key in serving_fields})
     if draft is None:
         draft = BaseRecipeDraft(base_recipe_id=recipe_id, version=1, base_revision=recipe.revision, data=data)
         db.add(draft)
@@ -340,6 +354,8 @@ def save_draft(recipe_id: identifier, change: DraftChange, db: Session = Depends
 
 
 def validate_link(item, entry):
+    if item.note and item.note.startswith(IMPORTED_INGREDIENT_NOTE_PREFIX):
+        raise HTTPException(422, detail={"code": "imported_ingredient_needs_review"})
     if item.amount is None and not item.note:
         raise HTTPException(422, detail="Provide an amount and unit or a note such as to taste")
     if item.amount is not None and not unit_supported(item.unit, entry.units):
@@ -370,7 +386,8 @@ def publish_menu(recipe_id: identifier, change: Publish, actor: User = Depends(r
     draft = db.get(BaseRecipeDraft, recipe_id)
     if draft is None:
         raise HTTPException(422, detail="Save the draft before publishing")
-    data = MenuDraftData.model_validate(draft.data)
+    draft_data = draft.data
+    data = MenuDraftData.model_validate(draft_data)
     ids = [item.catalog_ingredient_id for item in data.ingredients]
     entries = lock_ingredients(db, ids + [link.catalog_ingredient_id for link in menu_links(db, recipe_id)])
     recipe = recipe_row(db, recipe_id, lock=True)
@@ -380,10 +397,15 @@ def publish_menu(recipe_id: identifier, change: Publish, actor: User = Depends(r
     if draft.base_revision != recipe.revision:
         conflict("base_recipe_draft_stale")
     # Confirm the locked draft is the same one whose ingredient IDs were locked.
-    if draft.data != data.model_dump():
+    if draft.data != draft_data:
         conflict("base_recipe_draft_changed")
     if not (data.source_ref and data.servings and data.ingredients and any(data.instructions)):
         raise HTTPException(422, detail="Servings, ingredient rows, cooking steps and a source are required")
+    documented_servings_required = (recipe.revision == 0 or data.servings != recipe.servings
+                                    or recipe.servings_basis is not None or data.servings_basis is not None
+                                    or bool(data.servings_evidence))
+    if documented_servings_required and not (data.servings_basis and data.servings_evidence):
+        raise HTTPException(422, detail={"code": "servings_evidence_required"})
     existing = menu_links(db, recipe_id)
     for position, item in enumerate(data.ingredients):
         entry = entries.get(item.catalog_ingredient_id)
@@ -392,7 +414,8 @@ def publish_menu(recipe_id: identifier, change: Publish, actor: User = Depends(r
         if entry is None or (entry.status != "active" and not (entry.status == "pending_retirement" and unchanged_reference)):
             conflict("catalog_ingredient_unavailable", position=position)
         validate_link(item, entry)
-    for field in ("name", "short_description", "image", "tags", "servings", "source_ref"):
+    for field in ("name", "short_description", "image", "tags", "servings", "servings_basis",
+                  "servings_evidence", "source_ref"):
         setattr(recipe, field, getattr(data, field))
     recipe.instructions = [instruction for instruction in data.instructions if instruction]
     recipe.ingredients = [entries[identity].name for identity in ids]
