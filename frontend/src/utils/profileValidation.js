@@ -8,6 +8,14 @@ export function isValidDisplayName(value) {
     });
 }
 
+export function profileAgeValue(value) {
+    const digits = value.trim().replace(/[๐-๙]/g, digit => String(digit.charCodeAt(0) - 0x0E50));
+    if (digits === "") return null;
+    const age = Number(digits);
+    if (/^[0-9]{2}$/.test(digits) && age >= 15 && age <= 80) return age;
+    return undefined;
+}
+
 export function profileImageError(file) {
     if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) return "profile_image_invalid";
     return file.size > MAX_PROFILE_IMAGE_BYTES ? "profile_image_too_large" : null;
