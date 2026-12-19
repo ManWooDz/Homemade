@@ -407,8 +407,53 @@ class ComputeRecipeNutritionTests(unittest.TestCase):
                 self.assertEqual(result.nutrition["calories"], calories)
                 self.assertTrue(any(method in r for r in result.partially_estimated_reasons))
 
-    def test_incompatible_or_unknown_basis_is_skipped_without_llm(self):
-        for basis in ("100ml", "unknown", None):
+    def test_volume_reference_uses_same_amount_by_alias_and_id(self):
+        name = "ซีอิ๊วขาว"
+        row = self._add("Synthetic soy sauce", name, calories=40, protein_g=2, fat_g=0)
+        row.unit_basis = "100ml"
+        binding = FridgeNutritionContext(catalog_name=name, nutrition_id=row.id)
+        for amount, milliliters, calories in (("30 มล.", 30, 12), ("0.1 ลิตร", 100, 40), ("1 ช้อนโต๊ะ", 15, 6)):
+            raw = f"{name} {amount}"
+            for context in (None, {raw: binding}):
+                with self.subTest(amount=amount, by_id=context is not None):
+                    self.no_op_estimator.reset_mock()
+                    result = compute_recipe_nutrition(self.db, [raw], [], 1, self.no_op_estimator,
+                        fridge_context=context, target_keys=("calories", "carbs_g"))
+                    self.assertEqual(result.nutrition["calories"], calories)
+                    self.assertEqual(result.target_nutrients, {
+                        "calories": {"actual": calories, "source": "reference", "missing_ingredients": []},
+                        "carbs_g": {"actual": None, "source": None, "missing_ingredients": [name]},
+                    })
+                    trace = result.ingredient_evidence[0]
+                    self.assertEqual(trace["basis"], {"quantity": 100, "unit": "ml"})
+                    self.assertEqual(trace["converted_quantity"], {"amount": milliliters, "unit": "ml"})
+                    self.assertEqual(trace["method"], "volume")
+                    self.assertEqual(trace["status"], "incomplete")
+                    self.assertEqual(trace["reason"], "macro_incomplete")
+                    self.assertTrue(result.partially_estimated)
+                    self.no_op_estimator.estimate.assert_not_called()
+
+    def test_volume_reference_cannot_use_mass_for_a_nutrition_target(self):
+        name = "ซีอิ๊วขาว"
+        row = self._add("Synthetic soy sauce", name, calories=40, protein_g=2, carbs_g=3, fat_g=0)
+        row.unit_basis = "100ml"
+        raw = name + " 30 กรัม"
+        binding = FridgeNutritionContext(catalog_name=name, nutrition_id=row.id)
+        for context, reason in (({}, "unsupported_nutrition_basis"), ({raw: binding}, "quantity_unresolved")):
+            with self.subTest(by_id=bool(context)):
+                self.no_op_estimator.reset_mock()
+                result = compute_recipe_nutrition(self.db, [raw], [], 1, self.no_op_estimator,
+                    fridge_context=context, target_keys=("calories",))
+                trace = result.ingredient_evidence[0]
+                self.assertIsNone(result.nutrition["calories"])
+                self.assertIsNone(result.target_nutrients["calories"]["actual"])
+                self.assertEqual(trace["reason"], reason)
+                self.assertEqual(trace["status"], "incomplete")
+                self.assertNotIn("converted_quantity", trace)
+                self.no_op_estimator.estimate.assert_not_called()
+
+    def test_unknown_basis_is_skipped_without_llm(self):
+        for basis in ("unknown", None):
             with self.subTest(basis=basis):
                 match = NutritionMatch(1, MacroValues(90, 20, 0, 1), "INMU", "synthetic", None, None, basis)
                 with patch("nutrition.calculator.match_ingredient", return_value=match):
