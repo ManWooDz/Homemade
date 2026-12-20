@@ -1,0 +1,12 @@
+[
+  {"name": "เนื้อไก่ดิบลอกหนัง", "source": "USDA", "ref": "171052", "category": "Meat & poultry", "proxy": false},
+  {"name": "เนื้อไก่ดิบพร้อมหนัง", "source": "USDA", "ref": "171447", "category": "Meat & poultry", "proxy": false},
+  {"name": "ข้าวเจ้าขาวดิบ", "source": "USDA", "ref": "169756", "category": "Other", "proxy": false},
+  {"name": "นมโคสดเต็มมันเนย", "source": "USDA", "ref": "172217", "category": "Other", "proxy": false},
+  {"name": "ถั่วลันเตาสด", "source": "USDA", "ref": "170419", "category": "Vegetables", "proxy": false},
+  {"name": "ถั่วลันเตาต้ม", "source": "USDA", "ref": "170420", "category": "Vegetables", "proxy": false},
+  {"name": "ไส้หมูดิบ", "source": "USDA", "ref": "168266", "category": "Meat & poultry", "proxy": false},
+  {"name": "กุ้งต้มแกะเปลือก", "source": "USDA", "ref": "171971", "category": "Meat & poultry", "proxy": true},
+  {"name": "กานพลูแห้ง", "source": "USDA", "ref": "171321", "category": "Other", "proxy": true},
+  {"name": "ดอกจันทน์แห้ง", "source": "USDA", "ref": "170927", "category": "Other", "proxy": true}
+]

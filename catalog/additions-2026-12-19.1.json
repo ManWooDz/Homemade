@@ -1,0 +1,23 @@
+[
+  {
+    "name": "สีผสมอาหารแดงชนิดน้ำ (ตัวเทียบฉลาก American Harvest)",
+    "source": "Product label",
+    "ref": "American Harvest Food Colour Red 28ml",
+    "category": "Other",
+    "proxy": true
+  },
+  {
+    "name": "น้ำปูนใสสำหรับอาหาร (ประมาณจากองค์ประกอบ)",
+    "source": "Ingredient composition",
+    "ref": "RMUTP limewater and JECFA INS 526",
+    "category": "Other",
+    "basis": "100ml"
+  },
+  {
+    "name": "หนังหมูต้ม (ตัวเทียบ BLS U608300)",
+    "source": "BLS 4.0",
+    "ref": "U608300",
+    "category": "Meat & poultry",
+    "proxy": true
+  }
+]

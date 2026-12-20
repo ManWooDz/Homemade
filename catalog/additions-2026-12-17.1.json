@@ -1,0 +1,5 @@
+[
+  {"name": "พริกชี้ฟ้าแดงแห้งเม็ดใหญ่", "source": "INMU reviewed", "ref": "N33", "category": "Vegetables", "proxy": false, "reviewed_inmu": true},
+  {"name": "พริกเหลืองสด", "source": "INMU", "ref": "D340", "category": "Vegetables", "proxy": false},
+  {"name": "พริกขี้หนูสวนสด", "source": "PhilFCT", "ref": "D164", "category": "Vegetables", "proxy": true}
+]

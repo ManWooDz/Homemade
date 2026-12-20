@@ -1,0 +1,16 @@
+[
+  {
+    "name": "น้ำเชื่อม (ตัวเทียบมิตรผลสูตรเข้มข้น 77 บริกซ์)",
+    "source": "Thai product specification estimate",
+    "ref": "Mitr Phol Original Cane Syrup 77 Brix",
+    "category": "Other",
+    "proxy": true
+  },
+  {
+    "name": "เครื่องแกงเผ็ดไม่ใส่กะทิ (เทียบพริกแกงป่าน้ำใจ)",
+    "source": "Thai ingredient composition estimate",
+    "ref": "Namjai Country Style Curry Paste 100g",
+    "category": "Other",
+    "proxy": true
+  }
+]

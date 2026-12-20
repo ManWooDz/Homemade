@@ -1,0 +1,4 @@
+[
+  {"name": "กะปิ (คาร์บรวมประมาณจาก INMU N44)", "source": "INMU estimate", "ref": "N44", "category": "Other", "estimated_carbs": true},
+  {"name": "ผงชูรส อายิโนะโมะโต๊ะ (ตัวเทียบอเมริกาเหนือ)", "source": "Ajinomoto North America", "ref": "Form 5092 08/12", "category": "Other", "proxy": true}
+]

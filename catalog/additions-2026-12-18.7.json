@@ -1,0 +1,13 @@
+[
+  {"name": "ผักกาดดองเปรี้ยวสะเด็ดน้ำ (ตัวเทียบ INMU D76)", "source": "INMU estimate", "ref": "D76", "category": "Vegetables", "proxy": true, "estimated_carbs": true},
+  {"name": "ปลาช่อนย่าง (คาร์บรวมประมาณ)", "source": "INMU estimate", "ref": "G50", "category": "Meat & poultry", "proxy": false, "estimated_carbs": true},
+  {"name": "ปลาช่อนแห้ง (คาร์บรวมประมาณ)", "source": "INMU estimate", "ref": "G51", "category": "Meat & poultry", "proxy": false, "estimated_carbs": true},
+  {"name": "ปลาทูเค็ม (คาร์บรวมประมาณ)", "source": "INMU estimate", "ref": "G82", "category": "Meat & poultry", "proxy": false, "estimated_carbs": true},
+  {"name": "เนื้อกุ้งนางเผา (ตัวเทียบกุ้งก้ามกรามเผา)", "source": "INMU estimate", "ref": "G204", "category": "Meat & poultry", "proxy": true, "estimated_carbs": true},
+  {"name": "เต้าเจี้ยวขาว", "source": "INMU", "ref": "C43", "category": "Other", "proxy": false},
+  {"name": "หางกะทิ (ตัวเทียบกะทิไม่หวานสูตรไลต์)", "source": "Product label", "ref": "Roland Lite Unsweetened Coconut Milk 86014", "category": "Other", "proxy": true, "basis": "100ml"},
+  {"name": "เมล็ดกระวานขาวไทย (เทียบเมล็ดกระวานเขียวแห้ง)", "source": "Product specification", "ref": "Frutex CARD018-1", "category": "Other", "proxy": true},
+  {"name": "น้ำมะขามเปียก (ตัวเทียบ CTF เข้มข้นแบบชั่งก่อนเจือจาง)", "source": "Product label", "ref": "CTF 8851381540010", "category": "Other", "proxy": true},
+  {"name": "ผิวมะนาวสด (PhilFCT E043)", "source": "PhilFCT", "ref": "E043", "category": "Vegetables", "proxy": false},
+  {"name": "เนื้อมะนาวสด (PhilFCT E042)", "source": "PhilFCT", "ref": "E042", "category": "Vegetables", "proxy": false}
+]

@@ -74,7 +74,7 @@ def exercise(url, container):
     result = cli("apply", "--confirm", initial["confirm"])
     assert result["action"] == "installed"
     assert cli("verify")["verified"] == result["verified"]
-    assert counts() == (1071, 92, 9, 18, 0, 2088, 67, 55)
+    assert counts() == (1247, 295, 9, 18, 0, 2088, 67, 55)
     print("installed", result["verified"], flush=True)
     expect_error(r, "Target or plan changed", lambda: run("apply", initial["confirm"]))
     sql("INSERT INTO users(email) VALUES ('fixture@example.invalid')")
