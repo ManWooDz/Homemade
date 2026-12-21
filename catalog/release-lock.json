@@ -1,18 +1,18 @@
 {
-  "version": "2026-12-20.2",
+  "version": "2026-12-20.4",
   "revision": "fd824c6f719a",
-  "sha256": "64842e0a94fa6187435a14bad709fd60a56e847bd53584f2d1afed9c9c87b34c",
+  "sha256": "65f3ec48a492ff4148f73ad5ce1cc2e67657bbada2960c77ce1d7d3dd8591a40",
   "sizes": {
-    "nutrition": 1247,
+    "nutrition": 1251,
     "aliases": 2088,
     "images": 55,
     "legacy": 9
   },
   "state": {
     "counts": {
-      "catalog": 295,
-      "referenced": 265,
-      "labels": 469,
+      "catalog": 299,
+      "referenced": 269,
+      "labels": 473,
       "menus": 9,
       "links": 67
     },
@@ -108,8 +108,8 @@
         }
       ]
     },
-    "catalog": "cf583a69793f1d4d1d14c89ad700b8acce35aeeaf1ea89c40a45a1801e7e5d21",
-    "labels": "72fecf2f36cc16719299fd0ed58fbac69299697348b45938fdbf81849d95d660",
+    "catalog": "67864fd9f3ac7e28b35804bba2bf253398f071981d75942ab161165bad372aaf",
+    "labels": "bdd9ca0bc57995a254ded2f984cf72d69348b70588118f9077581f6d5da81918",
     "menus": "524decfbf56ae29bd1983ddd61c78b384cae6e8c33e0e17c7d62135b08cf6ef4",
     "links": "abb42c7a4e9f8130643e67b9104c02fd85bec8713773b8453db8532e027b5f29"
   }

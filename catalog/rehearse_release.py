@@ -74,7 +74,10 @@ def exercise(url, container):
     result = cli("apply", "--confirm", initial["confirm"])
     assert result["action"] == "installed"
     assert cli("verify")["verified"] == result["verified"]
-    assert counts() == (1247, 295, 9, 18, 0, 2088, 67, 55)
+    sizes = lock["sizes"]
+    managed = lock["state"]["counts"]
+    assert counts() == (sizes["nutrition"], managed["catalog"], managed["menus"],
+                        managed["menus"] * 2, 0, sizes["aliases"], managed["links"], sizes["images"])
     print("installed", result["verified"], flush=True)
     expect_error(r, "Target or plan changed", lambda: run("apply", initial["confirm"]))
     sql("INSERT INTO users(email) VALUES ('fixture@example.invalid')")

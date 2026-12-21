@@ -112,24 +112,26 @@ export function CatalogPicker({ copy, onChoose, suggestions = [], endpoint = "/i
     </div>;
 }
 
-export function QuantityFields({ copy, value, onChange, units = [] }) {
+export function QuantityFields({ copy, value, onChange, units = [], draft = false, draftHint }) {
     const amount = value.amount ?? "";
     const unit = value.unit ?? "";
     return <div className="grid gap-3 sm:grid-cols-2">
         <Field label={copy("ปริมาณ", "Quantity")}>
-            <input className={field} type="number" min="0" max="100000" step="any" value={amount}
+            <input className={field} type="number" aria-describedby={draftHint} min="0" max="100000" step="any" value={amount}
                 onChange={event => onChange({ ...value, amount: event.target.value })} />
         </Field>
         <Field label={copy("หน่วย", "Unit")}>
-            <select className={field} aria-label={copy("หน่วย", "Unit")} value={unit}
-                onChange={event => onChange({ ...value, amount: "", unit: event.target.value })}>
+            <select className={field} aria-describedby={draftHint} aria-label={copy("หน่วย", "Unit")} value={unit}
+                onChange={event => onChange({ ...value, amount: draft && !unit ? amount : "", unit: event.target.value })}>
                 <option value="">{copy("เลือกหน่วย", "Select a unit")}</option>
                 {unit && !units.includes(unit) && <option value={unit} disabled>{unit}</option>}
                 {units.map(choice => <option key={choice} value={choice}>{choice}</option>)}
             </select>
         </Field>
         <Field label={copy("หมายเหตุ เช่น ตามชอบ", "Note, e.g. to taste")}>
-            <input className={field} maxLength={254} value={value.note ?? ""} onChange={event => onChange({ ...value, note: event.target.value })} />
+            {draft ? <textarea className={field} aria-describedby={draftHint} rows={3} maxLength={2048}
+                value={value.note ?? ""} onChange={event => onChange({ ...value, note: event.target.value })} />
+                : <input className={field} maxLength={254} value={value.note ?? ""} onChange={event => onChange({ ...value, note: event.target.value })} />}
         </Field>
     </div>;
 }

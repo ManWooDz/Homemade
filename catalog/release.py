@@ -28,8 +28,8 @@ from selected_references import apply_selected
 from link_menus import link_menus
 from admin_catalog import IngredientDetails, create_ingredient
 
-VERSION = "2026-12-20.2"
-COUNTS = dict(catalog=295, referenced=265, labels=469, menus=9, links=67)
+VERSION = "2026-12-20.4"
+COUNTS = dict(catalog=299, referenced=269, labels=473, menus=9, links=67)
 REVISION = "fd824c6f719a"
 LOCK = HERE / "release-lock.json"
 DEFAULT_FILE = HERE / "private" / f"nutrition-{VERSION}.json"
@@ -218,6 +218,8 @@ def install(db, bundle):
     add_ingredients(db, "additions-2026-12-19.4.json", 2)
     add_ingredients(db, "additions-2026-12-20.1.json", 1)
     add_ingredients(db, "additions-2026-12-20.2.json", 3)
+    add_ingredients(db, "additions-2026-12-20.3.json", 3)
+    add_ingredients(db, "additions-2026-12-20.4.json", 1)
     db.flush()
     db.expire_all()
 
