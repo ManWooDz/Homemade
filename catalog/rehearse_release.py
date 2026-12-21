@@ -1,4 +1,5 @@
 """Run only against a new disposable, loopback-only pgvector container."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -116,7 +117,8 @@ def exercise(url, container):
     print("catalog and source conflicts rejected", flush=True)
 
 
-def main():
+@contextmanager
+def scratch_database():
     if not __debug__:
         raise RuntimeError("Run the rehearsal without -O")
     password = secrets.token_hex(20)
@@ -143,10 +145,15 @@ def main():
             raise RuntimeError("Scratch PostgreSQL did not start")
         subprocess.run([sys.executable, "-B", "-m", "alembic", "upgrade", "head"],
                        cwd=ROOT / "backend", check=True, timeout=100)
-        exercise(url, cid)
-        print("PASS catalog release rehearsal")
+        yield url, cid
     finally:
         docker("stop", cid)
+
+
+def main():
+    with scratch_database() as (url, cid):
+        exercise(url, cid)
+        print("PASS catalog release rehearsal")
 
 
 if __name__ == "__main__":

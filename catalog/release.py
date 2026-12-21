@@ -71,14 +71,14 @@ def published(db):
     return read_recipe_records(db, select(BaseRecipe).where(BaseRecipe.status == "published"))
 
 
-def package(db):
+def package(db, records=None):
     # Keep the original stored pre-link nutrition for the revision 1 snapshots.
-    legacy = {r.seed_key: r.nutrition for r, _ in published(db)}
+    legacy = {r.seed_key: r.nutrition for r, _ in (published(db) if records is None else records)}
     check(legacy.keys() == SEEDS.keys(), "Unexpected seed recipes")
     return dict(version=VERSION, legacy=legacy, **read_references(db))
 
 
-def state(db, expected_counts=COUNTS):
+def state(db, expected_counts=COUNTS, *, records=None):
     """Portable fingerprints of managed records and the live nutrition calculations."""
     refs = {r.id: r.ingredient_name for r in db.scalars(select(IngredientNutrition))}
     entries = list(db.scalars(select(CatalogIngredient)))
@@ -87,7 +87,7 @@ def state(db, expected_counts=COUNTS):
                         refs[r.nutrition_id] if r.nutrition_id else None] for r in entries}
     labels = sorted((names[r.ingredient_id], r.name, r.normalized_name)
                     for r in db.scalars(select(CatalogIngredientName)))
-    records = published(db)
+    records = published(db) if records is None else records
     menus, links, totals = {}, {}, {}
     for (recipe, rows), public in zip(records, public_recipes(db, records), strict=True):
         key = recipe.seed_key
@@ -112,9 +112,9 @@ def state(db, expected_counts=COUNTS):
         (("catalog", catalog), ("labels", labels), ("menus", menus), ("links", links))})
 
 
-def validate(db, lock):
-    check(digest(encode(package(db))) == lock["sha256"], "Nutrition, aliases, images or legacy data differ")
-    actual = state(db)
+def validate(db, lock, *, records=None):
+    check(digest(encode(package(db, records))) == lock["sha256"], "Nutrition, aliases, images or legacy data differ")
+    actual = state(db, records=records)
     for key, expected in lock["state"].items():
         check(actual[key] == expected, f"Verification failed for {key}")
     return actual["counts"]
