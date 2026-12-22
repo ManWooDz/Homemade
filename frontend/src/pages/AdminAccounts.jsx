@@ -35,10 +35,20 @@ function useAccountsData(url) {
     return { ...result, load };
 }
 
-function AccountList({ query, onSelect }) {
+function AccountList({ query, onSelect, returnAccountRef }) {
     const { t } = useLocale();
     const url = `/api/admin/users?q=${encodeURIComponent(query)}`;
     const { data, pending, error, load } = useAccountsData(url);
+
+    useEffect(() => {
+        const id = returnAccountRef.current;
+        if (pending || id == null) return;
+        returnAccountRef.current = null;
+        if (document.activeElement !== document.body) return;
+        const target = document.getElementById(`admin-account-${id}`) ?? document.getElementById("account-search");
+        target?.focus();
+    }, [pending, returnAccountRef]);
+
     return (
         <div className="space-y-3">
             {pending && !error && <p role="status">{t("กำลังโหลดบัญชี")}</p>}
@@ -48,7 +58,7 @@ function AccountList({ query, onSelect }) {
             {!!data?.items.length && (
                 <ul className="admin-list">
                     {data.items.map(account => (
-                        <AdminRow key={account.id} title={account.display_name || t("ผู้ใช้ Homemade")}
+                        <AdminRow key={account.id} id={`admin-account-${account.id}`} title={account.display_name || t("ผู้ใช้ Homemade")}
                             aside={<AccountStatus value={account.account_status} />} onClick={() => onSelect(account.id)}>
                             <span className="admin-row-meta">{account.email}</span>
                         </AdminRow>
@@ -83,6 +93,12 @@ function AccountDetail({ id, goBack }) {
     const [message, setMessage] = useState(null);
     const action = data?.account_status === "active" ? "ระงับบัญชี" : "เปิดใช้งานบัญชี";
     const saving = useRef(false);
+    const accountHeading = useRef(null);
+    const hasAccount = Boolean(data);
+    useEffect(() => {
+        if (hasAccount && document.activeElement === document.body) accountHeading.current?.focus();
+    }, [hasAccount]);
+
     const dateFormat = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "th-TH", {
         dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok",
     });
@@ -130,8 +146,8 @@ function AccountDetail({ id, goBack }) {
                 <section className={card}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
-                            <h2 className="text-xl font-bold wrap-anywhere">{data.display_name || t("ผู้ใช้ Homemade")}</h2>
-                            <p className="admin-row-meta">{data.email}</p>
+                            <h2 ref={accountHeading} tabIndex={-1} className="text-xl font-bold wrap-anywhere">{data.display_name || t("ผู้ใช้ Homemade")}</h2>
+                            <p className="admin-row-meta wrap-anywhere">{data.email}</p>
                         </div>
                         <AccountStatus value={data.account_status} />
                     </div>
@@ -176,10 +192,14 @@ export default function AdminAccounts() {
     const [search, setSearch] = useState("");
     const [query, setQuery] = useState("");
     const [id, setId] = useState(null);
+    const returnAccountRef = useRef(null);
     if (!user?.is_admin) return <Navigate to="/home" replace />;
 
     return <AdminLayout copy={(th, en) => locale === "en" ? en : th} title={t("จัดการบัญชีผู้ใช้")}>
-        {id != null ? <AccountDetail key={id} id={id} goBack={() => setId(null)} /> : <div className="space-y-4">
+        {id != null ? <AccountDetail key={id} id={id} goBack={() => {
+            returnAccountRef.current = id;
+            setId(null);
+        }} /> : <div className="space-y-4">
             <form onSubmit={event => { event.preventDefault(); setQuery(search.trim()); }} className="admin-panel">
                 <label htmlFor="account-search" className="mb-1.5 block text-sm font-semibold">{t("ค้นหาด้วยชื่อหรืออีเมล")}</label>
                 <div className="admin-search-actions">
@@ -188,7 +208,7 @@ export default function AdminAccounts() {
                     <button type="submit" className={secondary}>{t("ค้นหา")}</button>
                 </div>
             </form>
-            <AccountList key={query} query={query} onSelect={setId} />
+            <AccountList key={query} query={query} onSelect={setId} returnAccountRef={returnAccountRef} />
         </div>}
     </AdminLayout>;
 }

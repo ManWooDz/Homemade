@@ -1,5 +1,6 @@
+import { useEffect, useRef } from "react";
 import { ArrowUpRight, BookOpen, Carrot, ChefHat, ChevronDown, ChevronRight, ClipboardList, Search, UsersRound } from "lucide-react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import logo from "../assets/HomeMade_Logo.png";
 import "./adminLayout.css";
 
@@ -16,7 +17,8 @@ function AdminNavigation({ copy, onNavigate }) {
         <nav className="admin-nav" aria-label={copy("เมนูจัดการระบบ", "Administration")}>
             {destinations.map(destination => {
                 const { to, th, en, Icon } = destination;
-                return <NavLink end key={to} to={to} className="admin-nav-link" onClick={onNavigate}>
+                return <NavLink end key={to} to={to} className="admin-nav-link" onClick={onNavigate}
+                    state={onNavigate ? { focusAdminHeading: true } : undefined}>
                     <Icon size={19} strokeWidth={1.75} aria-hidden="true" />
                     <span>{copy(th, en)}</span>
                 </NavLink>;
@@ -25,8 +27,55 @@ function AdminNavigation({ copy, onNavigate }) {
     );
 }
 
+function AdminMobileNavigation({ copy }) {
+    const disclosureRef = useRef(null);
+    const summaryRef = useRef(null);
+
+    useEffect(() => {
+        const disclosure = disclosureRef.current;
+        function closeOnOutsidePress(event) {
+            if (disclosure.open && !disclosure.contains(event.target)) disclosure.open = false;
+        }
+        function closeOnEscape(event) {
+            if (event.key !== "Escape" || !disclosure.open) return;
+            event.preventDefault();
+            disclosure.open = false;
+            summaryRef.current.focus({ preventScroll: true });
+        }
+        function closeWhenHidden() {
+            if (disclosure.open && !disclosure.getClientRects().length) disclosure.open = false;
+        }
+        document.addEventListener("pointerdown", closeOnOutsidePress, true);
+        document.addEventListener("keydown", closeOnEscape);
+        window.addEventListener("resize", closeWhenHidden);
+        return () => {
+            document.removeEventListener("pointerdown", closeOnOutsidePress, true);
+            document.removeEventListener("keydown", closeOnEscape);
+            window.removeEventListener("resize", closeWhenHidden);
+        };
+    }, []);
+
+    return <details ref={disclosureRef} className="admin-mobile-nav" onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+    }}>
+        <summary ref={summaryRef}>
+            {copy("เมนูจัดการระบบ", "Administration")}<ChevronDown size={18} aria-hidden="true" />
+        </summary>
+        <AdminNavigation copy={copy} onNavigate={event => {
+            if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                disclosureRef.current.open = false;
+            }
+        }} />
+    </details>;
+}
+
 export default function AdminLayout({ copy, title, children }) {
-    const navigationLabel = copy("เมนูจัดการระบบ", "Administration");
+    const location = useLocation();
+    const titleRef = useRef(null);
+    useEffect(() => {
+        if (location.state?.focusAdminHeading) titleRef.current.focus();
+    }, [location]);
+
     return (
         <div className="admin-workspace">
             <header className="admin-topbar">
@@ -45,16 +94,9 @@ export default function AdminLayout({ copy, title, children }) {
                 <aside className="admin-sidebar">
                     <AdminNavigation copy={copy} />
                 </aside>
-                <details className="admin-mobile-nav">
-                    <summary>{navigationLabel}<ChevronDown size={18} aria-hidden="true" /></summary>
-                    <AdminNavigation copy={copy} onNavigate={event => {
-                        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-                            event.currentTarget.closest("details").open = false;
-                        }
-                    }} />
-                </details>
+                <AdminMobileNavigation copy={copy} />
                 <main className="admin-content" aria-labelledby="admin-page-title">
-                    <h1 className="admin-title" id="admin-page-title">{title}</h1>
+                    <h1 ref={titleRef} className="admin-title" id="admin-page-title" tabIndex={-1}>{title}</h1>
                     {children}
                 </main>
             </div>
@@ -62,7 +104,7 @@ export default function AdminLayout({ copy, title, children }) {
     );
 }
 
-export function AdminRow({ to, onClick, title, children, aside }) {
+export function AdminRow({ id, to, onClick, title, children, aside }) {
     const content = <>
         <span className="admin-row-text">
             <span className="admin-row-title">{title}</span>
@@ -74,8 +116,8 @@ export function AdminRow({ to, onClick, title, children, aside }) {
         </span>
     </>;
     return <li>{to
-        ? <Link className="admin-row" to={to}>{content}</Link>
-        : <button className="admin-row" type="button" onClick={onClick}>{content}</button>
+        ? <Link id={id} className="admin-row" to={to}>{content}</Link>
+        : <button id={id} className="admin-row" type="button" onClick={onClick}>{content}</button>
     }</li>;
 }
 
