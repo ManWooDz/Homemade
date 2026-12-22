@@ -5,7 +5,7 @@ import {
     CatalogPicker, CatalogStatus, Field, NutritionFacts, QuantityFields, ResourceFeedback, SearchForm,
 } from "./AdminCatalogControls";
 import { button, card, errorText, field, listValues, primary, useAdminMutation, useAdminResource } from "./adminCatalogApi";
-import { AdminEmpty, AdminRow } from "./AdminLayout";
+import { AdminEmpty, AdminRow, AdminStatus } from "./AdminLayout";
 
 function ingredientFields(item) {
     return {
@@ -53,7 +53,17 @@ function IngredientForm({ initial, copy, onSave, onCancel, onReload, references 
                 <Field label={copy("ชื่อหลัก (จำเป็น)", "Name (required)")}><input className={field} required maxLength={200} value={values.name} onChange={capture("name")} /></Field>
                 <Field label={copy("หมวดหมู่ (จำเป็น)", "Category (required)")}><input className={field} required maxLength={100} value={values.category} onChange={capture("category")} /></Field>
                 <Field label={copy("ชื่อเรียกอื่น คั่นด้วยจุลภาค", "Other names, comma-separated")}><input className={field} value={values.aliases} onChange={capture("aliases")} /></Field>
-                <Field label={copy("หน่วยที่อนุญาต คั่นด้วยจุลภาค", "Allowed units, comma-separated")}><input className={field} placeholder="g, ml" value={values.units} onChange={capture("units")} /></Field>
+                <div className="min-w-0 space-y-2">
+                    <Field label={copy("หน่วยที่อนุญาต คั่นด้วยจุลภาค", "Allowed units, comma-separated")}>
+                        <input className={field} placeholder="g, ml" value={values.units} onChange={capture("units")} aria-describedby="ingredient-unit-help" />
+                    </Field>
+                    <p id="ingredient-unit-help" className="text-sm text-gray-600">
+                        {copy("ตัวอย่าง g, ml · หน่วยที่เมนูเผยแพร่ใช้อยู่ต้องคงไว้", "Example: g, ml. Keep units that published menus still use.")}
+                    </p>
+                    {allowedUnits.length > 0 && <ul className="flex flex-wrap gap-2" aria-label={copy("หน่วยในฟอร์มนี้", "Units in this form")}>
+                        {allowedUnits.map(unit => <li key={unit}><AdminStatus>{unit}</AdminStatus></li>)}
+                    </ul>}
+                </div>
                 <Field label={copy("ลิงก์รูป", "Image URL")}><input className={field} maxLength={2048} value={values.image} onChange={capture("image")} /></Field>
                 <Field label={copy("แหล่งยืนยันตัววัตถุดิบ", "Ingredient reference")}><input className={field} maxLength={2048} value={values.source_ref} onChange={capture("source_ref")} /></Field>
             </div>
@@ -163,27 +173,36 @@ function References({ item, rows, copy, onReload, reloading }) {
     };
 
     const menuCount = new Set(published.map(row => row.recipe_id)).size;
-    return <section className={card}>
+    return <section className={card} id="ingredient-references">
         <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold">{copy("เมนูที่ใช้วัตถุดิบนี้", "Menus using this ingredient")}</h2>
             {editable && <span className="rounded-full bg-amber-50 px-3 py-1 text-sm font-semibold text-amber-900">{copy("รอเปลี่ยน", "Awaiting replacement")} {menuCount}</span>}
         </div>
         {rows.length === 0 && <p className="text-gray-600">{copy("ไม่มีเมนูที่อ้างถึง", "No menus reference this ingredient")}</p>}
-        {editable && published.length > 0 && <div className="space-y-2">
+        {editable && published.length > 0 && <>
+            <div className="admin-editor-actions" role="group" aria-label={copy("การแทนวัตถุดิบ", "Ingredient replacement")}>
+                <span className="admin-editor-state" role="status">{copy("เลือก", "Selected")} {checked.length} · {copy("พร้อมยืนยัน", "Ready")} {ready.length}</span>
+                <button type="button" className={primary} disabled={!ready.length || busy} onClick={save}>
+                    {copy("ยืนยันแถวที่พร้อม", "Confirm ready rows")} ({ready.length})
+                </button>
+            </div>
             <button type="button" className={button} disabled={!checked.length || busy}
                 aria-expanded={bulk} onClick={() => setBulk(current => !current)}>
                 {copy("เลือกวัตถุดิบแทนแถวที่เลือก", "Choose one replacement for selected rows")}
             </button>
             {bulk && <fieldset disabled={busy}><CatalogPicker copy={copy} onChoose={option => choose(option, checked)} /></fieldset>}
-        </div>}
+        </>}
         <ul className="space-y-3">
             {rows.map(row => <li key={row.row_id} className="space-y-2 rounded-xl border border-gray-200 p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                    {editable && row.status === "published" && <input type="checkbox" className="size-5" checked={Boolean(selection[row.row_id])}
-                        aria-label={copy("เลือกแถว", "Select row") + " " + row.recipe_name + " " + (row.position + 1)}
-                        disabled={busy} onChange={event => setSelection(current => ({ ...current, [row.row_id]: event.target.checked }))} />}
+                    {editable && row.status === "published" && <label className="admin-touch-check">
+                        <input type="checkbox" className="size-5" checked={Boolean(selection[row.row_id])}
+                            aria-label={copy("เลือกแถว", "Select row") + " " + row.recipe_name + " " + (row.position + 1)}
+                            disabled={busy} onChange={event => setSelection(current => ({ ...current, [row.row_id]: event.target.checked }))} />
+                        <span>{copy("เลือกแถว", "Select row")} {row.position + 1}</span>
+                    </label>}
                     <Link to={"/admin/base-recipes?menu=" + row.recipe_id + "&view=" + (row.status === "published" ? "review" : "draft") + "&row=" + row.row_id}
-                        className="min-h-11 inline-flex items-center font-semibold text-[#9F351F] underline">{row.recipe_name}</Link>
+                        className="min-h-11 inline-flex items-center font-semibold text-[#9F351F] underline wrap-anywhere">{row.recipe_name}</Link>
                     <CatalogStatus status={row.status} copy={copy} />
                 </div>
                 <p className="text-sm text-gray-700 wrap-anywhere">{[row.amount, row.unit, row.note].filter(value => value !== null && value !== undefined && value !== "").join(" ") || copy("ยังไม่ระบุปริมาณ", "Quantity not specified")}</p>
@@ -201,8 +220,6 @@ function References({ item, rows, copy, onReload, reloading }) {
                 </fieldset>}
             </li>)}
         </ul>
-        {editable && published.length > 0 && <button type="button" className={primary} disabled={!ready.length || busy}
-            onClick={save}>{copy("ยืนยันแถวที่พร้อม", "Confirm ready rows")} ({ready.length})</button>}
         {reviewResult?.completed.length > 0 && <p role="status" className="text-green-800">{copy("บันทึกแถวที่ยืนยันแล้ว", "Confirmed rows saved")} {reviewResult.completed.length}</p>}
         {reviewResult?.failed.length > 0 && <p role="alert" className="text-red-800">{copy("ตรวจข้อมูลล่าสุดก่อนลองใหม่", "Check the latest details and try again")}: {reviewResult.failed.join(", ")}</p>}
     </section>;
@@ -243,6 +260,10 @@ function IngredientDetail({ id, copy, onBack }) {
                 <h2 className="text-2xl font-bold wrap-anywhere">{item.name}</h2>
                 <CatalogStatus status={item.status} copy={copy} />
             </div>
+            {item.status === "pending_retirement" && references.data?.some(row => row.status === "published") && <p className="text-sm text-amber-900">
+                {copy("เมนูเผยแพร่ยังใช้วัตถุดิบนี้อยู่", "Published menus still use this ingredient.")}{" "}
+                <a className="admin-text-action" href="#ingredient-references">{copy("ดูเมนูที่ต้องเปลี่ยน", "View menus needing replacement")}</a>
+            </p>}
             <p className="text-sm text-gray-700 wrap-anywhere">{[item.category, item.aliases?.join(", "), item.units?.join(", ")].filter(Boolean).join(" · ")}</p>
             {item.source_ref && <p className="text-sm text-gray-600 wrap-anywhere">{item.source_ref}</p>}
             <NutritionFacts item={item.nutrition} copy={copy} />

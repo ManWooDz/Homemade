@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLocale } from "../context/LocaleContext";
+import { useAdminWorkingDraft } from "../context/useAdminWorkingDraft";
 import { Field, ResourceFeedback } from "./AdminCatalogControls";
 import AdminLayout, { AdminEmpty, AdminRow, AdminSearchInput, AdminStatus } from "./AdminLayout";
 import { button, card, field, primary, useAdminMutation, useAdminResource } from "./adminCatalogApi";
@@ -210,20 +211,28 @@ function BannerPreview({ draft, copy }) {
     </section>;
 }
 
-function ImageField({ kind, draft, copy, onUpload, onRemove }) {
+function ImageField({ kind, draft, savedId, copy, onUpload, onRemove, uploading }) {
     const cover = kind === "cover";
     const name = cover ? copy("รูปปก", "Cover image") : copy("รูปแบนเนอร์", "Banner image");
     const label = cover ? copy("อัปโหลดรูปปก", "Upload cover image") : copy("อัปโหลดรูปแบนเนอร์", "Upload banner image");
+    const hasImage = Boolean(draft[`${kind}_url`]);
+    const isSaved = draft[`${kind}_id`] === savedId;
     return <div className="min-w-0 space-y-2">
-        <Field label={label}>
-            <input className="block min-h-11 w-full cursor-pointer rounded-xl border border-gray-300 p-2 text-sm file:mr-2 file:rounded-md file:border-0 file:bg-[#FDECE5] file:font-medium file:text-[#9F351F] disabled:opacity-50"
+        <h3 className="font-semibold">{name}</h3>
+        <p role="status" className={`${quiet} wrap-anywhere`}>
+            {uploading ? copy("กำลังอัปโหลด…", "Uploading…") : hasImage ? (isSaved ? copy("บันทึกในร่างแล้ว", "Saved in the draft")
+                : copy("อัปโหลดแล้ว · รอบันทึกร่าง", "Uploaded · save the draft to keep it")) : copy("ยังไม่มีรูป", "No image selected")}
+        </p>
+        <label className="admin-button admin-upload-trigger">
+            <input className="sr-only"
                 type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
                     const [file] = event.target.files;
                     event.target.value = "";
                     if (file) onUpload(kind, file);
                 }} />
-        </Field>
-        {draft[`${kind}_url`] && <div className="flex flex-wrap items-center gap-2">
+            {label}
+        </label>
+        {hasImage && <div className="flex flex-wrap items-center gap-2">
             <img className="h-14 w-24 rounded-lg border border-gray-200 object-cover" src={draft[`${kind}_url`]} alt={name} />
             <button className={button} type="button" onClick={() => onRemove(kind)}>
                 {cover ? copy("เอารูปปกออก", "Remove cover") : copy("เอารูปแบนเนอร์ออก", "Remove banner")}
@@ -240,13 +249,19 @@ function draftFields(draft) {
 function ArticleEditor({ initial, copy, categories }) {
     const { apiFetch } = useAuth();
     const mutation = useAdminMutation();
-    const [article, setArticle] = useState(initial);
-    const [draft, setDraft] = useState(initial.draft);
-    const [latest, setLatest] = useState(null);
+    const { restored, remember } = useAdminWorkingDraft(`article:${initial.id}`);
+    const [article, setArticle] = useState(restored?.article ?? initial);
+    const [draft, setDraft] = useState(restored?.values ?? initial.draft);
+    const [latest, setLatest] = useState(() => restored && (restored.article.draft_version !== initial.draft_version
+        || restored.article.version !== initial.version) ? initial : null);
     const [needsLatest, setNeedsLatest] = useState(false);
     const [notice, setNotice] = useState("");
+    const [uploading, setUploading] = useState(null);
     const target = `${articlePath}/${article.id}`;
     const dirty = JSON.stringify(draftFields(draft)) !== JSON.stringify(draftFields(article.draft));
+    useLayoutEffect(() => {
+        remember(dirty ? { article, values: draft } : null);
+    }, [article, dirty, draft, remember]);
     const conflict = Boolean(latest || needsLatest || mutation.error?.status === 409);
     const completeDraft = Boolean(draft.title.trim() && draft.body?.trim() && draft.category_id != null);
     const draftMatchesPublic = article.status === "published" && article.published
@@ -255,6 +270,7 @@ function ArticleEditor({ initial, copy, categories }) {
 
     async function upload(kind, file) {
         setNotice("");
+        setUploading(kind);
         const uploaded = await mutation.run(async () => {
             if (file.size > 5 * 1024 * 1024) throw Object.assign(new Error("Image too large"), { status: 413 });
             const body = new FormData();
@@ -264,6 +280,7 @@ function ArticleEditor({ initial, copy, categories }) {
             if (!response.ok || payload?.status !== "success") throw Object.assign(new Error("Image upload failed"), { status: response.status });
             return payload.data;
         });
+        setUploading(null);
         if (uploaded) setDraft(current => ({ ...current, [`${kind}_id`]: uploaded.id, [`${kind}_url`]: uploaded.url }));
     }
 
@@ -275,6 +292,7 @@ function ArticleEditor({ initial, copy, categories }) {
             method: "PUT", body: { ...draftFields(draft), expected_draft_version: article.draft_version },
         }));
         if (saved) {
+            remember(null, draft);
             setArticle(saved);
             setDraft(saved.draft);
             setNotice(copy("บันทึกร่างแล้ว", "Draft saved."));
@@ -326,8 +344,12 @@ function ArticleEditor({ initial, copy, categories }) {
                 <Link className={link} to={`/food-blog/${article.id}`}>{copy("เปิดหน้าอ่าน", "Open article")}</Link>
             </div>}
         </section>
-        <form className={card} onSubmit={save}>
+        <form className={`${card} admin-editor`} onSubmit={save}>
             <h2 className="text-lg font-bold">{copy("แก้ไขฉบับร่าง", "Edit draft")}</h2>
+            <div className="admin-editor-actions">
+                <span className="admin-editor-state" role="status">{dirty ? copy("ยังไม่ได้บันทึก", "Unsaved changes") : copy("บันทึกแล้ว", "Saved")}</span>
+                <button className={primary} type="submit" disabled={mutation.busy || conflict || !dirty || !draft.title.trim()}>{copy("บันทึกร่าง", "Save draft")}</button>
+            </div>
             <fieldset disabled={mutation.busy || conflict} className={`${layout} min-w-0`}>
                 <Field label={copy("ชื่อบทความ", "Article title")}>
                     <input className={field} required maxLength={160} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} />
@@ -345,19 +367,19 @@ function ArticleEditor({ initial, copy, categories }) {
                         onChange={event => setDraft({ ...draft, body: event.target.value })} />
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-2">
-                    {["cover", "banner"].map(kind => <ImageField key={kind} kind={kind} copy={copy} draft={draft} onUpload={upload}
+                    {["cover", "banner"].map(kind => <ImageField key={kind} kind={kind} copy={copy} draft={draft} savedId={article.draft[`${kind}_id`]}
+                        uploading={uploading === kind} onUpload={upload}
                         onRemove={key => setDraft(current => ({ ...current, [`${key}_id`]: null, [`${key}_url`]: null }))} />)}
                 </div>
                 <p className={quiet}>{copy("รองรับ JPG, PNG และ WebP ขนาดไม่เกิน 5 MB ต่อรูป", "JPG, PNG, or WebP up to 5 MB per image.")}</p>
                 <BannerPreview draft={draft} copy={copy} />
                 <div className="flex flex-wrap gap-2">
-                    <button className={button} type="submit" disabled={!dirty || !draft.title.trim()}>{copy("บันทึกร่าง", "Save draft")}</button>
                     <button className={primary} type="button" disabled={!canPublish} onClick={() => changeVisibility("publish")}>
                         {copy("เผยแพร่ฉบับนี้", "Publish this draft")}
                     </button>
                 </div>
                 {!completeDraft && <p className={quiet}>{copy("ก่อนเผยแพร่ให้กรอกชื่อ เนื้อหา และเลือกหมวดหมู่", "Enter a title and content, and choose a category before publishing.")}</p>}
-                {dirty && <p role="status" className={quiet}>{copy("มีการแก้ไขที่ยังไม่ได้บันทึก", "There are unsaved edits.")}</p>}
+                {dirty && <p className={quiet}>{copy("บันทึกร่างก่อนเผยแพร่", "Save the draft before publishing.")}</p>}
             </fieldset>
             {notice && <p role="status" className="text-sm font-medium text-green-800">{notice}</p>}
             <ErrorMessage error={mutation.error} copy={copy} />
@@ -388,11 +410,11 @@ function ArticleEditor({ initial, copy, categories }) {
 function ArticleDetail({ id, copy }) {
     const resource = useAdminResource(`${articlePath}/${id}`);
     const categories = useAdminResource(categoryPath);
-    return <>
+    return <div className={layout}>
         <Link className={link} to="/admin/food-blog">{copy("กลับไปรายการบทความ", "Back to articles")}</Link>
         <ResourceFeedback resource={resource} copy={copy} />
         {resource.data && <ArticleEditor initial={resource.data} copy={copy} categories={categories} />}
-    </>;
+    </div>;
 }
 
 function orderedItems(settings) {
@@ -442,7 +464,7 @@ function HomeBanners({ initial, copy }) {
     }
 
     return <div className="admin-blog-home">
-        <section className={card} aria-label={copy("ลำดับแบนเนอร์", "Banner order")}>
+        <section className={card} id="blog-banner-order" aria-label={copy("ลำดับแบนเนอร์", "Banner order")}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-lg font-bold">{copy("ลำดับแบนเนอร์หน้า Home", "Home banner order")}</h2>
                 <span className="text-sm font-semibold tabular-nums">{selection.length} / 5</span>
@@ -474,6 +496,10 @@ function HomeBanners({ initial, copy }) {
         </section>
         <section className={card} aria-label={copy("เลือกบทความเผยแพร่", "Choose published articles")}>
             <h2 className="text-lg font-bold">{copy("เลือกบทความเผยแพร่", "Choose published articles")}</h2>
+            <div className="admin-inline-actions">
+                <span className={quiet} role="status">{copy("เลือกแล้ว", "Selected")} {selection.length} / 5</span>
+                <a className="admin-text-action" href="#blog-banner-order">{copy("ไปจัดลำดับและบันทึก", "Go to order and save")}</a>
+            </div>
             <SearchArticles copy={copy} onSearch={value => { setQuery(value); setCursors([]); }} />
             <ResourceFeedback resource={resource} copy={copy} />
             {!resource.pending && !resource.error && !items.length && <p className={quiet}>{copy("ไม่พบบทความเผยแพร่", "No published articles found.")}</p>}

@@ -5,6 +5,7 @@ import "./index.css";
 import App from "./App.jsx";
 import AdminAccounts from "./pages/AdminAccounts.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
+import AdminWorkingDrafts from "./context/AdminWorkingDrafts.jsx";
 import { LocaleProvider } from "./context/LocaleContext.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import Loading from "./pages/auth/Loading.jsx";
@@ -26,6 +27,7 @@ createRoot(document.getElementById("root")).render(
         <BrowserRouter>
             <AuthProvider>
                 <LocaleProvider>
+                <AdminWorkingDrafts>
                 <Routes>
                     <Route path="/" element={<Loading />} />
                     <Route path="/login" element={<Login />} />
@@ -53,6 +55,7 @@ createRoot(document.getElementById("root")).render(
                     />
                     <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
+                </AdminWorkingDrafts>
                 </LocaleProvider>
             </AuthProvider>
         </BrowserRouter>

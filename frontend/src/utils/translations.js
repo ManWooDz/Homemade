@@ -491,6 +491,8 @@ COPY.push(
     ["เปิดใช้งานบัญชี", "Reactivate account"],
     ["เหตุผลที่จะแสดงให้ผู้ใช้เห็น", "Reason shown to the user"],
     ["เหตุผลที่เปิดใช้งานบัญชีอีกครั้ง", "Reason for reactivating the account"],
+    ["การระงับจะออกจากระบบทุกอุปกรณ์และป้องกันการเข้าสู่ระบบ", "Suspending this account ends its active sessions and blocks sign-in."],
+    ["เมื่อเปิดใช้งานอีกครั้ง ผู้ใช้จะเข้าสู่ระบบใหม่ได้", "Reactivating this account lets the user sign in again."],
     ["บันทึกสถานะบัญชีแล้ว", "Account status saved"],
     ["บันทึกสถานะบัญชีไม่สำเร็จ กรุณาลองอีกครั้ง", "Could not update the account. Try again."],
     ["สถานะบัญชีเปลี่ยนแล้ว กรุณาตรวจสอบก่อนยืนยันอีกครั้ง", "The account status changed. Review it before confirming again."],

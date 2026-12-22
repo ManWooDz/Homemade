@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AdminSearchInput, AdminStatus } from "./AdminLayout";
-import { button, field, errorText, useAdminResource } from "./adminCatalogApi";
+import { button, field, errorText, primary, useAdminResource } from "./adminCatalogApi";
 
 export function CatalogStatus({ status, copy }) {
     const labels = {
@@ -30,13 +30,17 @@ export function ResourceFeedback({ resource, copy }) {
     </div>;
 }
 
-export function SearchForm({ label, copy, onSearch }) {
+export function SearchForm({ label, copy, onSearch, focusOnMount = false }) {
     const [query, setQuery] = useState("");
+    const inputRef = useRef(null);
+    useEffect(() => {
+        if (focusOnMount) inputRef.current?.focus();
+    }, [focusOnMount]);
     return <div className="admin-search-form">
         <div className="admin-search-actions">
             <div className="min-w-0 flex-1">
                 <Field label={label}>
-                    <AdminSearchInput maxLength={200} className={field} value={query} onChange={event => setQuery(event.target.value)}
+                    <AdminSearchInput ref={inputRef} maxLength={200} className={field} value={query} onChange={event => setQuery(event.target.value)}
                         onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); onSearch(query.trim()); } }} />
                 </Field>
             </div>
@@ -85,7 +89,7 @@ export function CatalogPicker({ copy, onChoose, suggestions = [], endpoint = "/i
     const [expanded, setExpanded] = useState({});
     return <div className="min-w-0 space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
         <SearchForm label={nutrition ? copy("ค้นในฐานโภชนาการ", "Search nutrition references") : copy("ค้นหาวัตถุดิบกลาง", "Search catalog ingredients")}
-            copy={copy} onSearch={setQuery} />
+            copy={copy} onSearch={setQuery} focusOnMount />
         <ResourceFeedback resource={resource} copy={copy} />
         {query !== null && !resource.pending && !resource.error && choices.length === 0 && <p className="text-sm text-gray-600">{copy("ไม่พบรายการที่ตรงกับคำค้น", "No matching items")}</p>}
         {choices.length > 0 && <ul className="grid max-h-96 gap-2 overflow-y-auto overscroll-contain p-1 md:grid-cols-2">
@@ -97,11 +101,11 @@ export function CatalogPicker({ copy, onChoose, suggestions = [], endpoint = "/i
                         : copy("ยังไม่เชื่อมโภชนาการ", "No nutrition link yet"),
                 ].filter(Boolean).join(" · ")}</p>}
                 <div className="flex flex-wrap gap-2">
+                    <button type="button" className={primary} onClick={() => onChoose(item)}>{copy("เลือกรายการนี้", "Select this item")}</button>
                     <button type="button" className={button} aria-expanded={Boolean(expanded[item.id])}
                         onClick={() => setExpanded(current => ({ ...current, [item.id]: !current[item.id] }))}>
                         {expanded[item.id] ? copy("ซ่อนข้อมูลโภชนาการ", "Hide nutrition") : copy("ดูข้อมูลโภชนาการ", "View nutrition")}
                     </button>
-                    <button type="button" className={button} onClick={() => onChoose(item)}>{copy("เลือกรายการนี้", "Select this item")}</button>
                 </div>
                 {expanded[item.id] && <>
                     {!nutrition && item.source_ref && <p className="text-xs text-gray-600 wrap-anywhere">{item.source_ref}</p>}
@@ -115,23 +119,39 @@ export function CatalogPicker({ copy, onChoose, suggestions = [], endpoint = "/i
 export function QuantityFields({ copy, value, onChange, units = [], draft = false, draftHint }) {
     const amount = value.amount ?? "";
     const unit = value.unit ?? "";
-    return <div className="grid gap-3 sm:grid-cols-2">
+    const [previous, setPrevious] = useState(null);
+    const [noteOpen, setNoteOpen] = useState(Boolean(value.note));
+    const id = useId();
+    const showPrevious = previous && amount === "" && unit === previous.nextUnit;
+    const hints = [draftHint, showPrevious ? `${id}-previous` : null].filter(Boolean).join(" ") || undefined;
+    return <div className="admin-quantity-fields">
         <Field label={copy("ปริมาณ", "Quantity")}>
-            <input className={field} type="number" aria-describedby={draftHint} min="0" max="100000" step="any" value={amount}
-                onChange={event => onChange({ ...value, amount: event.target.value })} />
+            <input className={field} type="number" inputMode="decimal" aria-describedby={hints} min="0" max="100000" step="any" value={amount}
+                onChange={event => { if (event.target.value !== "") setPrevious(null); onChange({ ...value, amount: event.target.value }); }} />
         </Field>
         <Field label={copy("หน่วย", "Unit")}>
-            <select className={field} aria-describedby={draftHint} aria-label={copy("หน่วย", "Unit")} value={unit}
-                onChange={event => onChange({ ...value, amount: draft && !unit ? amount : "", unit: event.target.value })}>
+            <select className={field} aria-describedby={hints} aria-label={copy("หน่วย", "Unit")} value={unit}
+                onChange={event => {
+                    const nextUnit = event.target.value;
+                    const keepAmount = draft && !unit;
+                    setPrevious(keepAmount ? null : amount !== "" ? { amount, unit, nextUnit }
+                        : previous && { ...previous, nextUnit });
+                    onChange({ ...value, amount: keepAmount ? amount : "", unit: nextUnit });
+                }}>
                 <option value="">{copy("เลือกหน่วย", "Select a unit")}</option>
                 {unit && !units.includes(unit) && <option value={unit} disabled>{unit}</option>}
                 {units.map(choice => <option key={choice} value={choice}>{choice}</option>)}
             </select>
         </Field>
-        <Field label={copy("หมายเหตุ เช่น ตามชอบ", "Note, e.g. to taste")}>
+        {showPrevious && <p id={`${id}-previous`} className="admin-quantity-note draft-issue" role="status">
+            {copy("ค่าเดิม", "Previous amount")} {previous.amount} {previous.unit} · {copy("ระบุปริมาณสำหรับหน่วยใหม่", "Enter the amount for the new unit")}
+        </p>}
+        {draft && !noteOpen && !value.note ? <button type="button" className="admin-quantity-note admin-text-action" onClick={() => setNoteOpen(true)}>
+            {copy("เพิ่มหมายเหตุ", "Add a note")}
+        </button> : <div className="admin-quantity-note"><Field label={copy("หมายเหตุ เช่น ตามชอบ", "Note, e.g. to taste")}>
             {draft ? <textarea className={field} aria-describedby={draftHint} rows={3} maxLength={2048}
                 value={value.note ?? ""} onChange={event => onChange({ ...value, note: event.target.value })} />
                 : <input className={field} maxLength={254} value={value.note ?? ""} onChange={event => onChange({ ...value, note: event.target.value })} />}
-        </Field>
+        </Field></div>}
     </div>;
 }

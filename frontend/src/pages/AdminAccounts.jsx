@@ -35,19 +35,19 @@ function useAccountsData(url) {
     return { ...result, load };
 }
 
-function AccountList({ query, onSelect, returnAccountRef }) {
+function AccountList({ query, onSelect, returnAccountRef, visible, updatedAccounts }) {
     const { t } = useLocale();
     const url = `/api/admin/users?q=${encodeURIComponent(query)}`;
     const { data, pending, error, load } = useAccountsData(url);
 
     useEffect(() => {
         const id = returnAccountRef.current;
-        if (pending || id == null) return;
+        if (!visible || pending || id == null) return;
         returnAccountRef.current = null;
         if (document.activeElement !== document.body) return;
         const target = document.getElementById(`admin-account-${id}`) ?? document.getElementById("account-search");
         target?.focus();
-    }, [pending, returnAccountRef]);
+    }, [pending, returnAccountRef, visible]);
 
     return (
         <div className="space-y-3">
@@ -59,7 +59,8 @@ function AccountList({ query, onSelect, returnAccountRef }) {
                 <ul className="admin-list">
                     {data.items.map(account => (
                         <AdminRow key={account.id} id={`admin-account-${account.id}`} title={account.display_name || t("ผู้ใช้ Homemade")}
-                            aside={<AccountStatus value={account.account_status} />} onClick={() => onSelect(account.id)}>
+                            aside={<AccountStatus value={updatedAccounts[account.id]?.session_version > account.session_version
+                                ? updatedAccounts[account.id].account_status : account.account_status} />} onClick={() => onSelect(account.id)}>
                             <span className="admin-row-meta">{account.email}</span>
                         </AdminRow>
                     ))}
@@ -83,7 +84,7 @@ function AccountStatus({ value }) {
     </AdminStatus>;
 }
 
-function AccountDetail({ id, goBack }) {
+function AccountDetail({ id, goBack, onAccountChanged }) {
     const { t, locale } = useLocale();
     const { apiFetch } = useAuth();
     const url = `/api/admin/users/${id}`;
@@ -120,13 +121,16 @@ function AccountDetail({ id, goBack }) {
             });
             if (response.status === 409) {
                 const latest = await load();
+                if (latest) onAccountChanged(latest);
                 if (latest && latest.account_status !== data.account_status) setReason("");
                 setMessage({ error: true, text: "สถานะบัญชีเปลี่ยนแล้ว กรุณาตรวจสอบก่อนยืนยันอีกครั้ง" });
                 return;
             }
             if (!response.ok) throw new Error("Account update failed");
             setReason("");
-            await load();
+            const updated = await response.json();
+            const latest = await load();
+            if (latest ?? updated.data) onAccountChanged(latest ?? updated.data);
             setMessage({ error: false, text: "บันทึกสถานะบัญชีแล้ว" });
         } catch {
             setMessage({ error: true, text: "บันทึกสถานะบัญชีไม่สำเร็จ กรุณาลองอีกครั้ง" });
@@ -158,6 +162,11 @@ function AccountDetail({ id, goBack }) {
                         <textarea id="account-reason" className={field} rows={3} maxLength={500} required
                             value={reason} disabled={pendingSave} onChange={event => setReason(event.target.value)} />
                         {message && <p role={message.error ? "alert" : "status"} className={message.error ? "text-red-800" : "text-green-800"}>{t(message.text)}</p>}
+                        <p className="text-sm text-gray-700">
+                            {data.account_status === "active"
+                                ? t("การระงับจะออกจากระบบทุกอุปกรณ์และป้องกันการเข้าสู่ระบบ")
+                                : t("เมื่อเปิดใช้งานอีกครั้ง ผู้ใช้จะเข้าสู่ระบบใหม่ได้")}
+                        </p>
                         <button type="submit" className={primary} disabled={pendingSave || error || !reason.trim()}>
                             {t(pendingSave ? "กำลังบันทึก..." : action)}
                         </button>
@@ -192,14 +201,16 @@ export default function AdminAccounts() {
     const [search, setSearch] = useState("");
     const [query, setQuery] = useState("");
     const [id, setId] = useState(null);
+    const [updatedAccounts, setUpdatedAccounts] = useState({});
     const returnAccountRef = useRef(null);
     if (!user?.is_admin) return <Navigate to="/home" replace />;
 
     return <AdminLayout copy={(th, en) => locale === "en" ? en : th} title={t("จัดการบัญชีผู้ใช้")}>
-        {id != null ? <AccountDetail key={id} id={id} goBack={() => {
+        {id != null && <AccountDetail key={id} id={id} onAccountChanged={account => setUpdatedAccounts(current => ({ ...current, [account.id]: account }))} goBack={() => {
             returnAccountRef.current = id;
             setId(null);
-        }} /> : <div className="space-y-4">
+        }} />}
+        <div className="space-y-4" hidden={id != null}>
             <form onSubmit={event => { event.preventDefault(); setQuery(search.trim()); }} className="admin-panel">
                 <label htmlFor="account-search" className="mb-1.5 block text-sm font-semibold">{t("ค้นหาด้วยชื่อหรืออีเมล")}</label>
                 <div className="admin-search-actions">
@@ -208,7 +219,8 @@ export default function AdminAccounts() {
                     <button type="submit" className={secondary}>{t("ค้นหา")}</button>
                 </div>
             </form>
-            <AccountList key={query} query={query} onSelect={setId} returnAccountRef={returnAccountRef} />
-        </div>}
+            <AccountList key={query} query={query} onSelect={setId} returnAccountRef={returnAccountRef}
+                visible={id == null} updatedAccounts={updatedAccounts} />
+        </div>
     </AdminLayout>;
 }

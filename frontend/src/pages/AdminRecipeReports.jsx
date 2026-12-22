@@ -151,6 +151,7 @@ function Review({ report, copy, locale, disabled, onReload }) {
     const [internalEdit, setInternalEdit] = useState(null);
     const [message, setMessage] = useState("");
     const [submittedVersion, setSubmittedVersion] = useState(null);
+    const [confirmClose, setConfirmClose] = useState(false);
     const mutation = useAdminMutation();
     const savedNote = report.internal_note ?? "";
     const internalNote = internalEdit?.value ?? savedNote;
@@ -169,6 +170,7 @@ function Review({ report, copy, locale, disabled, onReload }) {
             },
         }));
         if (result) {
+            setConfirmClose(false);
             setInternalEdit(null);
             setMessage(status === "closed" ? copy("ปิดเรื่องและแจ้งผลแล้ว", "Report closed and reporter notified.")
                 : copy("บันทึกว่าเริ่มตรวจสอบแล้ว", "Report marked as in review."));
@@ -179,7 +181,7 @@ function Review({ report, copy, locale, disabled, onReload }) {
     const conflict = mutation.error?.status === 409 && report.version === submittedVersion;
     const busy = disabled || mutation.busy || conflict || noteConflict;
     const error = conflict || (mutation.error && mutation.error.status !== 409);
-    return <section className={card}>
+    return <section className={`${card} admin-review-summary`} id="report-review" tabIndex={-1}>
         <h2 className="text-lg font-bold">{copy("ผลการตรวจสอบ", "Review result")}</h2>
         {report.status === "closed" ? <div className="space-y-3">
             <p className="font-medium">{label(outcomes, report.outcome, copy)}</p>
@@ -192,28 +194,47 @@ function Review({ report, copy, locale, disabled, onReload }) {
                 <h3 className="text-sm font-semibold">{copy("บันทึกภายใน", "Internal notes")}</h3>
                 <p className="whitespace-pre-wrap text-sm wrap-anywhere">{report.internal_note}</p>
             </div>}
-        </div> : <form className="space-y-4" onSubmit={event => { event.preventDefault(); void save("closed"); }}>
+        </div> : <form className="space-y-4" onSubmit={event => {
+            event.preventDefault();
+            if (confirmClose) void save("closed");
+            else {
+                setConfirmClose(true);
+                requestAnimationFrame(() => document.getElementById("report-close-preview")?.focus());
+            }
+        }}>
             <fieldset disabled={busy} className="space-y-4">
+                {report.status === "received" && <button className={button} type="button" onClick={() => save("reviewing")}>
+                    {copy("เริ่มตรวจสอบ", "Start review")}
+                </button>}
                 <Field label={copy("บันทึกภายใน", "Internal notes")}>
                     <textarea rows={3} maxLength={1000} className={field} value={internalNote}
                         onChange={event => setInternalEdit({ value: event.target.value, from: savedNote })} />
                 </Field>
-                {report.status === "received" && <button className={button} type="button" onClick={() => save("reviewing")}>
-                    {copy("เริ่มตรวจสอบ", "Start review")}
-                </button>}
                 <Field label={copy("สรุปผลสำหรับปิดเรื่อง", "Resolution for closing the report")}>
-                    <select required className={field} value={outcome} onChange={event => setOutcome(event.target.value)}>
+                    <select required className={field} value={outcome} onChange={event => { setOutcome(event.target.value); setConfirmClose(false); }}>
                         <option value="">{copy("เลือกผลการตรวจสอบ", "Choose a resolution")}</option>
                         {Object.entries(outcomes).map(([value, names]) => <option key={value} value={value}>{copy(...names)}</option>)}
                     </select>
                 </Field>
                 <Field label={copy("ข้อความเพิ่มเติมที่ผู้แจ้งจะเห็น", "Additional message to the reporter")}>
                     <textarea rows={3} maxLength={1000} className={field} value={publicMessage}
-                        onChange={event => setPublicMessage(event.target.value)} />
+                        onChange={event => { setPublicMessage(event.target.value); setConfirmClose(false); }} />
                 </Field>
-                <button className={primary} type="submit" disabled={!outcome || busy}>
-                    {copy("ปิดเรื่องและแจ้งผล", "Close and notify reporter")}
-                </button>
+                {confirmClose ? <section className="admin-disclosure space-y-2" id="report-close-preview" tabIndex={-1}>
+                    <h3 className="font-semibold">{copy("ตรวจผลก่อนแจ้งผู้รายงาน", "Review the result before notifying the reporter")}</h3>
+                    <p className="font-medium">{label(outcomes, outcome, copy)}</p>
+                    <p className="text-sm whitespace-pre-wrap wrap-anywhere">{publicMessage.trim() || copy("ไม่มีข้อความเพิ่มเติม", "No additional message")}</p>
+                    <p className="text-sm">{copy("เมื่อปิดเรื่องแล้วจะแก้ผลตรวจไม่ได้", "The result cannot be edited after closing the report.")}</p>
+                    <div className="admin-inline-actions">
+                        <button className={primary} type="submit" disabled={!outcome || busy}>{copy("ยืนยันปิดเรื่องและแจ้งผล", "Confirm close and notify")}</button>
+                        <button className={button} type="button" onClick={() => {
+                            setConfirmClose(false);
+                            requestAnimationFrame(() => document.getElementById("report-preview-button")?.focus());
+                        }}>{copy("กลับไปแก้ไข", "Back to editing")}</button>
+                    </div>
+                </section> : <button id="report-preview-button" className={primary} type="submit" disabled={!outcome || busy}>
+                    {copy("ตรวจผลก่อนปิดเรื่อง", "Review before closing")}
+                </button>}
             </fieldset>
         </form>}
         {noteConflict && report.status !== "closed" && <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-amber-950">
@@ -261,29 +282,36 @@ function ReportDetail({ id, copy, locale, goBack }) {
                     <h3 className="text-sm font-semibold">{copy("รายละเอียดที่แจ้ง", "Reported details")}</h3>
                     <p className="whitespace-pre-wrap text-sm wrap-anywhere">{report.description}</p>
                 </div>}
+                <div className="admin-section-links">
+                    <a href="#report-review">{copy("ไปที่ผลการตรวจสอบ", "Go to review result")}</a>
+                    <a href="#report-snapshots">{copy("ดูสำเนาสูตร", "View recipe snapshots")}</a>
+                </div>
             </section>
-            <section className={card}>
+            <Review report={report} copy={copy} locale={locale} disabled={resource.pending || Boolean(resource.error)}
+                onReload={resource.reload} />
+            <section className={`${card} admin-review-summary`} id="report-snapshots" tabIndex={-1}>
                 <div>
                     <h2 className="font-bold">{copy("สำเนาสูตรที่ถูกรายงาน", "Reported recipe snapshot")}</h2>
                     <p className="text-sm text-gray-600">{label(origins, report.snapshot_origin, copy)}
                         {report.source_revision != null && ` · ${copy("ฉบับ", "Revision")} ${report.source_revision}`}
                     </p>
                 </div>
-                {report.recipe_snapshot && <Snapshot snapshot={report.recipe_snapshot} copy={copy} />}
+                {report.recipe_snapshot && <details className="admin-disclosure">
+                    <summary>{copy("ดูสำเนาที่ระบบเก็บไว้", "View the saved recipe snapshot")}</summary>
+                    <Snapshot snapshot={report.recipe_snapshot} copy={copy} />
+                </details>}
                 {report.source === "base_recipe" && report.source_id != null && (
                     <Link className={`${button} mt-2`} to={`/admin/base-recipes?menu=${report.source_id}`}>
                         {copy("เปิดเมนูต้นแบบฉบับปัจจุบัน", "Open current base menu")}
                     </Link>
                 )}
-                {report.displayed_snapshot && <details className="space-y-3 border-t border-gray-200 pt-2">
-                    <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">
+                {report.displayed_snapshot && <details className="admin-disclosure">
+                    <summary>
                         {copy("ดูข้อมูลที่แสดงกับผู้แจ้งเพิ่มเติม", "View additional details shown to the reporter")}
                     </summary>
                     <Snapshot snapshot={report.displayed_snapshot} copy={copy} />
                 </details>}
             </section>
-            <Review report={report} copy={copy} locale={locale} disabled={resource.pending || Boolean(resource.error)}
-                onReload={resource.reload} />
         </>}
     </div>;
 }

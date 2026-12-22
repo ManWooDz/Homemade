@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { CatalogPicker, CatalogStatus, Field, NutritionFacts, QuantityFields, ResourceFeedback, SearchForm } from "./AdminCatalogControls";
@@ -7,6 +7,7 @@ import { AdminEmpty, AdminRow } from "./AdminLayout";
 import { reviewedIngredient } from "../utils/menuIngredientName";
 import AdminDraftReadiness, { MenuViews, SavedCheck } from "./AdminDraftReadiness";
 import { draftRowIssues, issueLabels } from "./draftReadiness";
+import { useAdminWorkingDraft } from "../context/useAdminWorkingDraft";
 
 const basePath = "/base-recipes";
 
@@ -45,23 +46,27 @@ function hydrateDraft(draft) {
     };
 }
 
-function DraftRow({ row, index, copy, onChange, onRemove, issues }) {
-    const [open, setOpen] = useState(false);
+function DraftRow({ row, index, copy, onChange, onRemove, issues, open, onToggle }) {
+    const rowRef = useRef(null);
     const resource = useAdminResource(row.catalog_ingredient_id && !row.catalog_ingredient ? "/ingredients/" + row.catalog_ingredient_id : null);
     const item = row.catalog_ingredient ?? resource.data;
     const hint = issues.length ? "draft-issue-" + index : undefined;
-    return <li className="space-y-3 rounded-xl border border-gray-200 p-3" tabIndex={-1}
+    return <li ref={rowRef} className="admin-ingredient-row" tabIndex={-1}
         id={"draft-row-" + (index + 1)} aria-describedby={hint}>
         <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-semibold wrap-anywhere">{index + 1}. {item?.name ?? copy("เลือกวัตถุดิบกลาง", "Select catalog ingredient")}</p>
-            <button type="button" className={button} onClick={onRemove}>{copy("นำแถวนี้ออก", "Remove row")}</button>
+            <button type="button" className="admin-text-action" onClick={onRemove}>{copy("นำแถวนี้ออก", "Remove row")}</button>
         </div>
         <ResourceFeedback resource={resource} copy={copy} />
         {item && item.status !== "active" && <CatalogStatus status={item.status} copy={copy} />}
-        <button type="button" className={button} aria-expanded={open} onClick={() => setOpen(previous => !previous)}>
+        <button type="button" className={button} aria-expanded={open} onClick={onToggle}>
             {item ? copy("เปลี่ยนวัตถุดิบ", "Change ingredient") : copy("เลือกวัตถุดิบ", "Choose ingredient")}
         </button>
-        {open && <CatalogPicker copy={copy} onChoose={chosen => { onChange(chooseIngredient(row, chosen)); setOpen(false); }} />}
+        {open && <CatalogPicker copy={copy} onChoose={chosen => {
+            onChange(chooseIngredient(row, chosen));
+            onToggle();
+            requestAnimationFrame(() => rowRef.current?.querySelector('input[type="number"]')?.focus());
+        }} />}
         {hint && <p id={hint} className="draft-issue">{issues.map(code => copy(...issueLabels[code])).join(" · ")}</p>}
         <QuantityFields copy={copy} value={row} units={item?.units} onChange={onChange} draftHint={hint} draft />
     </li>;
@@ -70,20 +75,33 @@ function DraftRow({ row, index, copy, onChange, onRemove, issues }) {
 function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing, onReview }) {
     const [params] = useSearchParams();
     const [jump, setJump] = useState(() => ({ target: params.get("target"), version: params.get("version") }));
-    const [baseline, setBaseline] = useState(initial);
-    const [values, setValues] = useState(() => hydrateDraft(initial));
+    const { restored, remember } = useAdminWorkingDraft(`menu:${id}`);
+    const [baseline, setBaseline] = useState(restored?.baseline ?? initial);
+    const [values, setValues] = useState(() => restored?.values ?? hydrateDraft(initial));
+    const [removed, setRemoved] = useState(restored?.removed ?? null);
+    const [openRow, setOpenRow] = useState(null);
+    const [restoredTarget] = useState(() => restored && params.get("target"));
     const [lastInitial, setLastInitial] = useState(initial);
     const [message, setMessage] = useState("");
     const [confirmDisable, setConfirmDisable] = useState(false);
+    const [publishing, setPublishing] = useState(false);
     const mutation = useAdminMutation();
     const capture = key => event => setValues(current => ({ ...current, [key]: event.target.value }));
     const changed = JSON.stringify(values) !== JSON.stringify(hydrateDraft(baseline));
+    const newerDraft = changed && initial.version > baseline.version;
     const stale = baseline.stale || (baseline.base_revision != null && baseline.base_revision !== recipe.revision);
+    useLayoutEffect(() => {
+        remember(changed ? { baseline, values, removed } : null);
+    }, [baseline, changed, remember, removed, values]);
+    useLayoutEffect(() => {
+        if (restoredTarget) document.getElementById(`draft-${restoredTarget}`)?.focus();
+    }, [restoredTarget]);
     if (lastInitial !== initial) {
         setLastInitial(initial);
         if (!changed) {
             setBaseline(initial);
             setValues(hydrateDraft(initial));
+            setRemoved(null);
         }
     }
     const lines = values.instructions.split("\n").map(line => line.trim()).filter(Boolean);
@@ -107,9 +125,20 @@ function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing,
         copy("วัตถุดิบพร้อมปริมาณและหน่วย หรือหมายเหตุว่าตามชอบ", "Ingredients with quantities and units, or a to-taste note")],
     ];
     const missing = checks.filter(([complete]) => !complete).map(([, label]) => label);
+    const undoRemoval = removed && <li className="admin-inline-actions">
+        <span role="status">{copy("นำแถวออกจากร่างแล้ว", "Row removed from this draft")}</span>
+        <button id="draft-undo-row" type="button" className={button} onClick={() => {
+            setValues(current => ({ ...current, ingredients: [
+                ...current.ingredients.slice(0, removed.index), removed.row, ...current.ingredients.slice(removed.index),
+            ] }));
+            setRemoved(null);
+            requestAnimationFrame(() => document.getElementById(`draft-row-${removed.index + 1}`)?.focus());
+        }}>{copy("คืนแถว", "Undo removal")}</button>
+    </li>;
 
     const save = async event => {
         event.preventDefault();
+        setPublishing(false);
         const data = {
             name: values.name.trim(), short_description: values.short_description.trim() || null,
             image: values.image.trim() || null, tags: listValues(values.tags), servings: servings || null,
@@ -127,14 +156,20 @@ function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing,
             },
         }));
         if (result) {
+            remember(null, values);
             setJump({ target: "summary" });
             setBaseline({ ...result, saved: true });
             setValues(hydrateDraft(result));
+            setRemoved(null);
+            setOpenRow(null);
             setMessage(copy("บันทึกร่างแล้ว", "Draft saved"));
             onChangeRecipe();
+        } else {
+            requestAnimationFrame(() => document.getElementById("draft-save-error")?.focus());
         }
     };
     const updateState = async (kind) => {
+        setPublishing(true);
         const payload = { expected_revision: recipe.revision };
         if (kind === "publish") payload.expected_version = baseline.version;
         const result = await mutation.run(request => request(basePath + "/" + id + "/" + kind, { method: "POST", body: payload }));
@@ -149,20 +184,44 @@ function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing,
         }
     };
     const reloadDraft = async () => {
+        setPublishing(false);
         const result = await mutation.run(request => request(basePath + "/" + id + "/draft"));
         if (result) {
             setBaseline(result);
             setValues(hydrateDraft(result));
+            setRemoved(null);
+            setOpenRow(null);
         }
         onChangeRecipe();
     };
 
     return <section className={card} hidden={!active}>
-        <form onSubmit={save} className="space-y-4">
+        <form onSubmit={save} className="admin-editor space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-xl font-bold">{copy("ร่างเมนูต้นแบบ", "Base menu draft")}</h2>
-                {changed && <p className="text-xs font-semibold text-amber-900">{copy("มีการแก้ไขที่ยังไม่ได้บันทึก", "Unsaved changes")}</p>}
             </div>
+            <div className="admin-editor-actions">
+                <span className="admin-editor-state" role="status">{changed ? copy("ยังไม่ได้บันทึก", "Unsaved changes")
+                    : baseline.saved ? copy("บันทึกแล้ว", "Saved") : copy("ร่างใหม่", "New draft")}</span>
+                <button className={primary} type="submit" value={stale ? "rebase" : undefined}
+                    disabled={mutation.busy || syncing || newerDraft || !values.name.trim() || (!stale && !changed && baseline.saved)}>
+                    {mutation.busy ? copy("กำลังบันทึก…", "Saving…") : stale ? copy("ยืนยันร่างกับฉบับล่าสุด", "Confirm draft against the latest revision")
+                        : copy("บันทึกร่าง", "Save draft")}
+                </button>
+            </div>
+            <nav className="admin-section-links" aria-label={copy("ส่วนของร่างเมนู", "Draft sections")}>
+                <a href="#draft-details">{copy("ข้อมูลเมนู", "Menu details")}</a>
+                <a href="#draft-ingredients-section">{copy("วัตถุดิบ", "Ingredients")}</a>
+                <a href="#draft-method">{copy("ขั้นตอน", "Instructions")}</a>
+                <a href="#draft-publish">{copy("เผยแพร่", "Publishing")}</a>
+            </nav>
+            {newerDraft && <p role="alert" className="draft-issue">
+                {copy("มีร่างที่บันทึกใหม่กว่า การแก้ไขของคุณยังอยู่ในหน้านี้", "A newer draft was saved. Your edits are still here.")}
+            </p>}
+            {!publishing && mutation.error && <p id="draft-save-error" tabIndex={-1} role="alert" className="text-red-800">{errorText(mutation.error, copy)}</p>}
+            {(newerDraft || (!publishing && mutation.error?.status === 409)) && <button type="button" className={button} onClick={reloadDraft}>
+                {copy("ทิ้งการแก้ไขในหน้านี้และโหลดร่างล่าสุด", "Discard these edits and load the latest draft")}
+            </button>}
             {baseline.saved && !changed && active && <SavedCheck key={baseline.version} baseline={baseline}
                 copy={copy} {...jump} message={message} />}
             {stale && <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
@@ -170,6 +229,8 @@ function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing,
                 <button type="button" className={button} onClick={onReview}>{copy("ทบทวนวัตถุดิบฉบับล่าสุด", "Review the latest ingredients")}</button>
             </div>}
             <fieldset disabled={mutation.busy} className="min-w-0 space-y-4">
+                <section id="draft-details" className="admin-editor-section">
+                <h3 className="font-bold">{copy("ข้อมูลเมนู", "Menu details")}</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={copy("ชื่อเมนู (จำเป็น)", "Menu name (required)")}><input className={field} required maxLength={200} value={values.name} onChange={capture("name")} /></Field>
                     <Field label={copy("จำนวนเสิร์ฟ", "Servings")}><input id="draft-servings" type="number" min="1" max="1000" step="1" className={field} value={values.servings} onChange={capture("servings")} /></Field>
@@ -186,36 +247,50 @@ function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing,
                             onChange={capture("servings_evidence")} placeholder={values.servings_basis === "estimated_from_yield"
                                 ? copy("เช่น ต้นฉบับตักได้ 2 ชาม ทีมยืนยันว่าหนึ่งชามเป็นหนึ่งเสิร์ฟ", "For example, the source yields two bowls and the team confirmed one bowl per serving") : undefined} />
                     </Field>
-                    <Field label={copy("ลิงก์รูป", "Image URL")}><input className={field} value={values.image} maxLength={2048} onChange={capture("image")} /></Field>
-                    <Field label={copy("แท็ก คั่นด้วยจุลภาค", "Tags, comma-separated")}><input className={field} value={values.tags} onChange={capture("tags")} /></Field>
                     <Field label={copy("คำอธิบายสั้น", "Short description")}><input className={field} value={values.short_description} onChange={capture("short_description")} /></Field>
                     <Field label={copy("แหล่งอ้างอิงสูตร", "Recipe source")}><input id="draft-source_ref" className={field} value={values.source_ref} maxLength={2048} onChange={capture("source_ref")} /></Field>
                 </div>
-                <Field label={copy("ขั้นตอนการทำ (หนึ่งขั้นต่อบรรทัด)", "Cooking instructions (one step per line)")}>
-                    <textarea id="draft-instructions" className={field} rows={5} value={values.instructions} onChange={capture("instructions")} />
-                </Field>
-                <section className="space-y-3">
+                <details className="admin-disclosure">
+                    <summary>{copy("รูปและแท็ก", "Image and tags")}</summary>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label={copy("ลิงก์รูป", "Image URL")}><input className={field} inputMode="url" value={values.image} maxLength={2048} onChange={capture("image")} /></Field>
+                        <Field label={copy("แท็ก คั่นด้วยจุลภาค", "Tags, comma-separated")}><input className={field} value={values.tags} onChange={capture("tags")} /></Field>
+                    </div>
+                </details>
+                </section>
+                <section id="draft-ingredients-section" className="admin-editor-section">
                     <h3 className="font-bold">{copy("วัตถุดิบของเมนู", "Menu ingredients")}</h3>
                     <ul className="space-y-3">
-                        {values.ingredients.map((row, index) => <DraftRow key={row.key} row={row} index={index} copy={copy}
-                            issues={issues[index]}
+                        {values.ingredients.map((row, index) => <Fragment key={row.key}>
+                            {removed?.index === index && undoRemoval}
+                            <DraftRow row={row} index={index} copy={copy}
+                            issues={issues[index]} open={openRow === row.key} onToggle={() => setOpenRow(current => current === row.key ? null : row.key)}
                             onChange={next => setValues(current => ({ ...current, ingredients: current.ingredients.map(entry => entry.key === row.key ? next : entry) }))}
-                            onRemove={() => setValues(current => ({ ...current, ingredients: current.ingredients.filter(entry => entry.key !== row.key) }))} />)}
+                            onRemove={() => {
+                                setRemoved({ row, index });
+                                if (openRow === row.key) setOpenRow(null);
+                                setValues(current => ({ ...current, ingredients: current.ingredients.filter(entry => entry.key !== row.key) }));
+                                requestAnimationFrame(() => document.getElementById("draft-undo-row")?.focus());
+                            }} />
+                        </Fragment>)}
+                        {removed?.index >= values.ingredients.length && undoRemoval}
                     </ul>
                     <button id="draft-ingredients" className={button} type="button" onClick={() => {
                         setValues(current => ({ ...current, ingredients: [...current.ingredients, {
-                            key: Math.max(-1, ...current.ingredients.map(row => row.key)) + 1,
+                            key: Math.max((baseline.data.ingredients?.length ?? 0) - 1, removed?.row.key ?? -1,
+                                ...current.ingredients.map(row => row.key)) + 1,
                         }] }));
                     }}>{copy("เพิ่มแถววัตถุดิบ", "Add ingredient row")}</button>
                 </section>
+                <section id="draft-method" className="admin-editor-section">
+                    <h3 className="font-bold">{copy("ขั้นตอน", "Instructions")}</h3>
+                    <Field label={copy("ขั้นตอนการทำ (หนึ่งขั้นต่อบรรทัด)", "Cooking instructions (one step per line)")}>
+                        <textarea id="draft-instructions" className={field} rows={5} value={values.instructions} onChange={capture("instructions")} />
+                    </Field>
+                </section>
             </fieldset>
-            {stale ? <button className={primary} type="submit" value="rebase" disabled={mutation.busy || syncing || !values.name.trim()}>
-                {copy("ยืนยันร่างกับฉบับล่าสุด", "Confirm draft against the latest revision")}
-            </button> : <button className={primary} type="submit" disabled={mutation.busy || syncing || !values.name.trim() || (!changed && baseline.saved)}>
-                {copy("บันทึกร่าง", "Save draft")}
-            </button>}
         </form>
-        <section className="space-y-3 border-t border-gray-200 pt-4">
+        <section id="draft-publish" className="space-y-3 border-t border-gray-200 pt-4">
             <h3 className="font-bold">{copy("เผยแพร่เมนู", "Publish menu")}</h3>
             {missing.length > 0 && <p className="text-sm text-amber-900 wrap-anywhere">{copy("ก่อนเผยแพร่ให้กรอก", "Before publishing, add")}: {missing.join(", ")}</p>}
             {changed && <p className="text-sm text-gray-700">{copy("บันทึกร่างก่อนเผยแพร่", "Save the draft before publishing")}</p>}
@@ -231,16 +306,16 @@ function DraftForm({ id, recipe, initial, copy, onChangeRecipe, active, syncing,
             </div>}
         </section>
         {message && !baseline.saved && <p role="status" className="text-green-800">{message}</p>}
-        {mutation.error && <p role="alert" className="text-red-800">{errorText(mutation.error, copy)}</p>}
-        {mutation.error?.status === 409 && <button type="button" className={button} onClick={reloadDraft}>
+        {publishing && mutation.error && <p role="alert" className="text-red-800">{errorText(mutation.error, copy)}</p>}
+        {publishing && mutation.error?.status === 409 && <button type="button" className={button} onClick={reloadDraft}>
             {copy("ทิ้งการแก้ไขในหน้านี้และโหลดร่างล่าสุด", "Discard these edits and load the latest draft")}
         </button>}
     </section>;
 }
 
-function ReviewRow({ row, copy, chosen, onChange, highlight, readOnly, recommendation }) {
-    const [open, setOpen] = useState(highlight && !readOnly);
-    return <li className={"space-y-3 rounded-xl border p-3 " + (highlight ? "border-[#B93E25]" : "border-gray-200")}>
+function ReviewRow({ row, copy, chosen, onChange, highlight, readOnly, recommendation, open, onToggle }) {
+    const rowRef = useRef(null);
+    return <li ref={rowRef} className="admin-ingredient-row" data-highlighted={highlight || undefined}>
         <div className="flex flex-wrap items-center gap-2">
             <strong className="wrap-anywhere">{row.position + 1}. {row.original_name}</strong>
             <CatalogStatus status={row.catalog_ingredient_id == null ? "review" : "verified"} copy={copy} />
@@ -250,8 +325,12 @@ function ReviewRow({ row, copy, chosen, onChange, highlight, readOnly, recommend
             {copy("ชนิดที่แนะนำในเมนูนี้", "Suggested for this recipe")} · {recommendation[0]}
         </p>}
         {row.catalog_ingredient && <p className="text-sm font-medium">{copy("เชื่อมกับ", "Linked to")} {row.catalog_ingredient.name}</p>}
-        {!readOnly && <button type="button" className={button} aria-expanded={open} onClick={() => setOpen(value => !value)}>{copy("ดูและเลือกตัวเลือก", "View and choose a match")}</button>}
-        {open && !readOnly && <CatalogPicker copy={copy} suggestions={row.suggestions} onChoose={item => onChange(chooseIngredient(chosen ?? row, item))} />}
+        {!readOnly && <button type="button" className={button} aria-expanded={open} onClick={onToggle}>{copy("ดูและเลือกตัวเลือก", "View and choose a match")}</button>}
+        {open && !readOnly && <CatalogPicker copy={copy} suggestions={row.suggestions} onChoose={item => {
+            onChange(chooseIngredient(chosen ?? row, item));
+            onToggle();
+            requestAnimationFrame(() => rowRef.current?.querySelector('input[type="number"]')?.focus());
+        }} />}
         {chosen && !readOnly && <div className="space-y-3 rounded-xl bg-gray-50 p-3">
             <p className="font-semibold wrap-anywhere">{copy("เลือกไว้", "Selected")}: {chosen.catalog_ingredient.name}</p>
             <NutritionFacts item={chosen.catalog_ingredient.nutrition} copy={copy} />
@@ -269,6 +348,7 @@ function MenuReview({ id, recipe, copy, focusRow, onChangeRecipe, active, readOn
     const [selected, setSelected] = useState({});
     const [notice, setNotice] = useState("");
     const [pendingOnly, setPendingOnly] = useState(false);
+    const [openRow, setOpenRow] = useState(focusRow);
     const data = resource.data;
     const pending = data?.items.filter(row => row.catalog_ingredient_id == null) ?? [];
     const visible = pendingOnly ? pending : (data?.items ?? []);
@@ -321,6 +401,7 @@ function MenuReview({ id, recipe, copy, focusRow, onChangeRecipe, active, readOn
             <fieldset disabled={mutation.busy} className="min-w-0">
                 <ul className="space-y-3">
                     {visible.map(row => <ReviewRow key={row.row_id} row={row} copy={copy} chosen={selected[row.row_id]} highlight={focusRow === row.row_id} readOnly={readOnly}
+                        open={openRow === row.row_id} onToggle={() => setOpenRow(current => current === row.row_id ? null : row.row_id)}
                         recommendation={data.revision === recipe.revision && reviewedIngredient(recipe, row.original_name)}
                         onChange={value => setSelected(current => ({ ...current, [row.row_id]: value }))} />)}
                 </ul>
@@ -343,10 +424,10 @@ function MenuDetail({ id, copy, recipe, view, setView, onChangeRecipe, focusRow,
     const body = resource.data;
     return <>
         <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-xl font-bold">{recipe.name}</h2>
+            <h2 className="min-w-0 text-xl font-bold wrap-anywhere">{recipe.name}</h2>
             <CatalogStatus status={recipe.status} copy={copy} />
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="draft-views">
             <button className={button} type="button" aria-pressed={view !== "review"} onClick={() => { setLoaded(true); setView("draft"); }}>{copy("ร่างและเผยแพร่", "Draft and publish")}</button>
             <button className={button} type="button" aria-pressed={view === "review"} onClick={() => { setLoaded(true); setView("review"); }}>{copy("ตรวจวัตถุดิบรายแถว", "Review ingredient matches")}</button>
         </div>
