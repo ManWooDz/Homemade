@@ -598,7 +598,7 @@ export default function Profile({
 
           <div className="border-b border-gray-200">
             <MenuRow icon={<History className="w-5 h-5" />} label={t("Cooking History")} onClick={() => setView("history")} />
-            {user?.is_admin && <Link to="/admin" className="flex min-h-11 items-center text-sm font-semibold text-[#9F351F] underline underline-offset-4">{t("จัดการบัญชีผู้ใช้")}</Link>}
+            {user?.is_admin && <Link to="/admin" className="flex min-h-11 items-center text-sm font-semibold text-[#9F351F] underline underline-offset-4">{t("หน้าจัดการข้อมูลสำหรับผู้ดูแลระบบ")}</Link>}
           </div>
 
           <section aria-labelledby="profile-settings-heading" className="mt-6">

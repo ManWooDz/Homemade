@@ -476,6 +476,7 @@ COPY.push(
 );
 
 COPY.push(
+    ["หน้าจัดการข้อมูลสำหรับผู้ดูแลระบบ", "Data management for administrators"],
     ["จัดการบัญชีผู้ใช้", "Manage user accounts"],
     ["กลับหน้า Home", "Back to Home"],
     ["ค้นหาด้วยชื่อหรืออีเมล", "Search by name or email"],
