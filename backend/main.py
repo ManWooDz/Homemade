@@ -48,6 +48,7 @@ from auth import (
 from csrf import verify_same_origin
 from admin_accounts import router as admin_accounts_router
 from admin_catalog import router as admin_catalog_router
+from admin_dashboard import router as admin_dashboard_router
 from recipe_reports import router as recipe_reports_router
 from food_blog import router as food_blog_router
 from barcode_nutrition import BarcodeNutritionLookupError, load_barcode_binding, product_display_nutrition
@@ -130,6 +131,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Homemade Recipe API", lifespan=lifespan)
 app.include_router(admin_accounts_router)
 app.include_router(admin_catalog_router)
+app.include_router(admin_dashboard_router)
 app.include_router(recipe_reports_router)
 app.include_router(food_blog_router)
 

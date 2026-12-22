@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
-import { ArrowUpRight, BookOpen, Carrot, ChefHat, ChevronDown, ChevronRight, ClipboardList, Search, UsersRound } from "lucide-react";
+import { ArrowUpRight, BookOpen, Carrot, ChefHat, ChevronDown, ChevronRight, ClipboardList, LayoutDashboard, Search, UsersRound } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import logo from "../assets/HomeMade_Logo.png";
 import "./adminLayout.css";
 
 const destinations = [
-    { to: "/admin", th: "บัญชีผู้ใช้", en: "User accounts", Icon: UsersRound },
+    { to: "/admin", th: "ภาพรวมระบบ", en: "System overview", Icon: LayoutDashboard },
+    { to: "/admin/users", th: "บัญชีผู้ใช้", en: "User accounts", Icon: UsersRound },
     { to: "/admin/ingredients", th: "วัตถุดิบกลาง", en: "Ingredients", Icon: Carrot },
     { to: "/admin/base-recipes", th: "เมนูต้นแบบ", en: "Base menus", Icon: ChefHat },
     { to: "/admin/recipe-reports", th: "รายงานปัญหาสูตร", en: "Recipe reports", Icon: ClipboardList },

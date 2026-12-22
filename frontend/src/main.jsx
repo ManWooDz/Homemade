@@ -16,6 +16,7 @@ import OtpVerify from "./pages/auth/OtpVerify.jsx";
 import ResetPasswordConfirm from "./pages/auth/ResetPasswordConfirm.jsx";
 
 const AdminCatalog = lazy(() => import("./pages/AdminCatalog.jsx"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard.jsx"));
 const AdminRecipeReports = lazy(() => import("./pages/AdminRecipeReports.jsx"));
 const AdminFoodBlog = lazy(() => import("./pages/AdminFoodBlog.jsx"));
 const FoodBlog = lazy(() => import("./pages/FoodBlog.jsx"));
@@ -34,7 +35,8 @@ createRoot(document.getElementById("root")).render(
                     <Route path="/reset-password" element={<ResetPasswordEmail />} />
                     <Route path="/reset-password/otp" element={<OtpVerify />} />
                     <Route path="/reset-password/confirm" element={<ResetPasswordConfirm />} />
-                    <Route path="/admin" element={<ProtectedRoute><AdminAccounts /></ProtectedRoute>} />
+                    <Route path="/admin" element={<ProtectedRoute><Suspense><AdminDashboard /></Suspense></ProtectedRoute>} />
+                    <Route path="/admin/users" element={<ProtectedRoute><AdminAccounts /></ProtectedRoute>} />
                     <Route path="/admin/ingredients" element={<ProtectedRoute><Suspense><AdminCatalog section="ingredients" /></Suspense></ProtectedRoute>} />
                     <Route path="/admin/base-recipes" element={<ProtectedRoute><Suspense><AdminCatalog section="recipes" /></Suspense></ProtectedRoute>} />
                     <Route path="/admin/recipe-reports" element={<ProtectedRoute><Suspense><AdminRecipeReports /></Suspense></ProtectedRoute>} />

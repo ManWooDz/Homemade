@@ -2,6 +2,28 @@
 
 Canonical language for Homemade's recipe, fridge, account and account-recovery domain. Terms here describe product meaning, not implementation details.
 
+## Administration
+
+**Admin Dashboard (ภาพรวมระบบ)**
+
+The main page of Homemade's administration area, where administrators see summary figures for the service.
+
+**Total System Accounts (บัญชีทั้งหมดในระบบ)**
+
+All accounts that exist in the system, including administrator accounts and suspended accounts. An application awaiting registration confirmation does not count as an account.
+
+**AI Recipes Saved to History (สูตร AI ที่บันทึกในประวัติ)**
+
+The number of AI-generated full recipes successfully saved as [History Entries](#recipe-history-and-ratings), including recipes adapted from a base menu and full recipes generated through Custom Cooking. Each history entry contributes one to the total.
+
+**Most Favorited Base Menus (เมนูต้นแบบที่มีคนบันทึกเป็นรายการโปรดมากที่สุด)**
+
+Published base menus ranked by the number of accounts that currently have each menu in their favorites.
+
+**Open Recipe Reports (รายงานปัญหาสูตรที่ยังไม่ปิด)**
+
+Recipe reports the administration team has received or is currently reviewing. A report stops counting when the team closes it.
+
 ## Barcode Ingredient Entry
 
 **Camera Barcode Reading**:
