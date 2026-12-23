@@ -2,13 +2,13 @@
 
 ระบบสร้างและดัดแปลงสูตรอาหารจากวัตถุดิบในตู้เย็น สำหรับโครงงาน capstone โดยเน้นบริบทอาหารไทย การตรวจการแพ้อาหาร และข้อมูลโภชนาการที่ตรวจสอบที่มาได้
 
-อัปเดตจากโค้ดและสถานะโปรเจกต์วันที่ **14 ตุลาคม 2026** รายละเอียดในหน้านี้แยกความสามารถที่อยู่บน `main` แล้วออกจากงานที่ยังไม่ได้ commit ในเครื่อง
+อัปเดตจากโค้ดและชุดข้อมูลวันที่ **23 ธันวาคม 2026** เริ่มบนเครื่องใหม่ได้สองแบบ คือฐานทดสอบที่สร้างจาก Git หรือฐานสำหรับสาธิตที่ติดตั้งวัตถุดิบกลางและเมนูเผยแพร่ครบ 95 รายการ
 
 ## ความสามารถปัจจุบัน
 
 ความสามารถต่อไปนี้มีโค้ดบน `main` ที่เผยแพร่แล้ว:
 
-- **ตู้เย็น:** เพิ่ม ดู และลบวัตถุดิบ ระบุปริมาณ/หน่วยและวันหมดอายุได้ พร้อมเรียงและแสดงสถานะใกล้หมดอายุ การส่งให้ AI ใช้รายการชนิดวัตถุดิบ ไม่ใช่หลักฐานว่ามีปริมาณพอหรือระบบหักสต็อกอัตโนมัติ
+- **ตู้เย็น:** เพิ่ม ดู แก้ไข และลบวัตถุดิบ ระบุปริมาณ หน่วย และวันหมดอายุได้ พร้อมเรียงและแสดงสถานะใกล้หมดอายุ การส่งให้ AI ใช้รายการชนิดวัตถุดิบ
 - **บาร์โค้ด:** อ่านผ่านกล้องหรือกรอกเลข 8–14 หลัก ค้น Open Food Facts แล้วเติมข้อมูลในฟอร์มที่แก้ไขได้ ผู้ใช้ต้องกดบันทึกเอง และเพิ่มด้วยมือได้เมื่อค้นไม่พบ
 - **สูตรอาหาร:** เลือกเมนูตั้งต้นหรือสร้างสูตรใหม่ด้วย Gemini พร้อมจำนวนที่เสิร์ฟ วัตถุดิบและขั้นตอน เมนูตั้งต้นแสดงช่วงเวลารวมโดยประมาณตามขั้นตอนของสูตร
 - **ตรวจสูตรและลองแก้:** ตรวจรูปแบบผลลัพธ์ก่อนเข้า validation 6 ขั้น ส่งเหตุผลแรกที่ไม่ผ่านกลับไปให้ AI โดยสร้างได้สูงสุด **3 ครั้งรวมครั้งแรก**
@@ -16,17 +16,8 @@
 - **Nutrition Engine:** แยกผลคำนวณจากวัตถุดิบ/ปริมาณและข้อมูล INMU/USDA ออกจากค่าประมาณของ AI พร้อมสถานะความครบถ้วนของข้อมูล
 - **บัญชีและโปรไฟล์:** สมัคร/เข้าสู่ระบบด้วย JWT ใน HttpOnly cookies, refresh/logout, รีเซ็ตรหัสผ่านด้วย email OTP, บันทึก preferences ชื่อ รูปโปรไฟล์ที่ครอปได้ และภาษาไทย/อังกฤษ
 - **ประวัติและความชอบ:** เก็บสูตรที่สร้างสำเร็จ รายการโปรดของเมนูตั้งต้นและสูตรที่สร้าง คะแนน/แท็ก/ข้อความ feedback และดึงประวัติที่มีคะแนนมาเป็นบริบทของคำขอใหม่ผ่าน embeddings + pgvector เป็น personalization ใน prompt ไม่ใช่การฝึกโมเดลรายผู้ใช้
-
-### งานล่าสุดที่ยังอยู่ใน working tree
-
-ณ วันที่อัปเดต README งานต่อไปนี้มีโค้ดในเครื่องแต่ยังไม่ได้ commit/push จึง **ยังไม่รวมใน fresh clone ของ remote `main`**:
-
-- แก้ไขวัตถุดิบในตู้เย็น: ชื่อ หมวดหมู่ ปริมาณ หน่วย และวันหมดอายุ
-- หน้ารายละเอียดโภชนาการที่แยกผลคำนวณ/ค่าประมาณ/ข้อมูลไม่ครบ และคำนวณโภชนาการเมนูตั้งต้นใหม่จากปริมาณในสูตร
-- ปรับข้อความภาษาไทย ฟอนต์ Noto Sans Thai ที่ให้บริการจากไฟล์ในโปรเจกต์ และแก้หน้า Favorites
-- utility และ tests สำหรับการแก้ค่า total carbohydrate ของ N3 แบบ project-derived; หลักฐานและการแก้ข้อมูล dev DB เป็นคนละส่วนกับการเผยแพร่ source
-
-การ clone และ seed ใหม่ไม่ได้ทำซ้ำข้อมูล nutrition ที่ผ่านการทบทวนและแก้ใน dev DB ทั้งหมด ดู [แนวทางดูแล nutrition และหลักฐานส่วนตัว](NUTRITION_MAINTENANCE.md)
+- หน้า `/admin` แสดงภาพรวมและเข้าไปจัดการบัญชี วัตถุดิบกลาง เมนูต้นแบบ รายงานสูตร และบทความอาหารได้ เปิดสิทธิ์ให้บัญชีท้องถิ่นที่ทีมเลือกผ่าน `ADMIN_USER_IDS` ตาม [สัญญาข้อมูลบัญชีแอดมิน](docs/data-contracts/admin-accounts.md)
+- ผู้ใช้ดูการแจ้งเตือนวัตถุดิบใกล้หมดอายุและเหตุการณ์สูตรในแอปได้ตามการตั้งค่าบัญชี
 
 ## ขอบเขต validation และข้อจำกัด
 
@@ -45,7 +36,7 @@
 
 กฎเหล่านี้ยังไม่ใช่การยืนยันความปลอดภัยในการปรุง รสชาติ ความถูกต้องทางคลินิก หรือการตรวจสารก่อภูมิแพ้ทุกข้อความในขั้นตอนทำอาหาร ข้อมูลชื่อวัตถุดิบ แหล่งโภชนาการ ปริมาณต่อหน่วย และ proxy ยังมีช่องว่าง; ค่าที่คำนวณได้ไม่ได้แปลว่ามีหลักฐานแหล่งข้อมูลครบ และยังไม่มีการปรับการสูญเสียสารอาหารจากการปรุง/การดูดซับน้ำมัน
 
-ยังไม่มีระบบส่งแจ้งเตือนอัตโนมัติหรือหน้า admin จัดการ catalog ส่วน YOLO ไม่ได้ใช้ใน flow ปัจจุบัน แม้ยังมีไฟล์และ dependency เดิมอยู่ งาน Local LLM/finetune เป็นส่วนทดลองแยกจาก API สร้างสูตรที่ใช้งานอยู่
+งาน Local LLM/finetune เป็นส่วนทดลองแยกจาก API สร้างสูตรที่ใช้งานอยู่ โค้ดและ dependency ของ YOLO เป็นส่วนที่เก็บไว้จากการทดลองเดิม
 
 ## Tech stack
 
@@ -64,9 +55,12 @@ SQLite ใช้กับ test fixtures และมีสคริปต์เ�
 
 ## ตั้งค่า local development
 
-ตัวอย่างใช้ **PowerShell บน Windows** ต้องมี Python พร้อม `venv`, Node.js ที่ Vite 7 รองรับ (`20.19+` ในสาย 20 หรือ `22.12+` ขึ้นไป), npm และ Docker Desktop ที่กำลังทำงาน
+ตัวอย่างใช้ **PowerShell บน Windows** ต้องมี Git, Python พร้อม `venv` (ซ้อมด้วย 3.12), Node.js ที่ Vite 7 รองรับ (`20.19+` ในสาย 20 หรือ `22.12+` ขึ้นไป), npm และ Docker Desktop ที่กำลังทำงาน
 
-คำสั่งติดตั้งด้านล่างเป็นคู่มือสำหรับผู้พัฒนา ไม่ใช่สิ่งที่รันอัตโนมัติเมื่ออัปเดต README
+```powershell
+git clone https://github.com/ManWooDz/Homemade.git
+cd Homemade
+```
 
 ### 1. Backend environment
 
@@ -75,23 +69,22 @@ SQLite ใช้กับ test fixtures และมีสคริปต์เ�
 ```powershell
 cd backend
 python -m venv venv
-.\venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-สร้าง `backend/.env` โดยใช้ secret ใหม่แยกกันสำหรับ JWT และ OTP สร้างแต่ละค่าด้วย `python -c "import secrets; print(secrets.token_hex(32))"`:
+สร้าง `backend/.env` บนเครื่องใหม่ ใช้ `python -c "import secrets; print(secrets.token_hex(32))"` สองครั้งเพื่อได้ secret แยกกันสำหรับ JWT และ OTP ใส่คีย์ Gemini ของเครื่องนี้เมื่อต้องการสร้างสูตรด้วย AI
 
 ```dotenv
 DATABASE_URL=postgresql+psycopg://homemade:homemade_dev_only@localhost:5432/homemade
-GEMINI_API_KEY=replace_with_your_gemini_api_key
+GEMINI_API_KEY=
 JWT_SECRET_KEY=replace_with_a_random_secret_at_least_32_bytes
 OTP_HMAC_SECRET=replace_with_another_random_secret_at_least_32_bytes
 EMAIL_BACKEND=console
 COOKIE_SECURE=false
-PERSONALIZATION_ENABLED=1
+PERSONALIZATION_ENABLED=0
 ```
 
-`homemade_dev_only` เป็นรหัสผ่านฐานข้อมูลตัวอย่างใน Compose สำหรับ local development เท่านั้น ห้าม commit `.env` หรือใช้ secret ตัวอย่างเป็นค่าจริง `EMAIL_BACKEND` ต้องกำหนดชัดเจน; `console` เขียน email/OTP ลง log และใช้เฉพาะ dev หากใช้ HTTPS ให้ตั้ง cookie policy ให้เหมาะกับ deployment
+`homemade_dev_only` เป็นรหัสผ่านของ Compose สำหรับ local development ห้าม commit `.env` หรือใช้ secret ตัวอย่างเป็นค่าจริง `EMAIL_BACKEND=console` เขียน OTP ลง log ของ backend เพื่อสมัครบัญชีบนเครื่องทดสอบ หากใช้ HTTPS ให้ตั้ง cookie policy ให้เหมาะกับ deployment
 
 หากต้องส่ง OTP จริง ให้เปลี่ยนเป็น `EMAIL_BACKEND=smtp` และเพิ่ม:
 
@@ -109,43 +102,59 @@ backend ตรวจ config อีเมลตอน startup และ SMTP ใ�
 
 - `PEXELS_API_KEY`: สำหรับค้นรูปจาก Pexels
 - `USDA_API_KEY`: สำหรับงาน import USDA ที่ผู้ดูแลเลือกทำแยก ไม่จำเป็นต่อการเปิด API ด้วยฐานข้อมูลที่เตรียมไว้แล้ว
-- `PERSONALIZATION_ENABLED=0`: ปิด retrieval, embedding และงาน vector ที่เกี่ยวข้อง
+- `PERSONALIZATION_ENABLED=1`: เปิด personalization เมื่อตั้งคีย์ Gemini แล้ว
 - `LOCAL_LLM_BASE_URL` / `LOCAL_LLM_MODEL`: สำหรับ `LocalLLMGenerator` ในงานทดลอง ไม่ได้สลับ model ของ API ปัจจุบันโดยอัตโนมัติ
 
-### 2. Database และ migrations
+### 2. เตรียม PostgreSQL บนเครื่องใหม่
 
 เปิดอีก terminal ที่ **root โปรเจกต์**:
 
 ```powershell
-docker compose up -d db
+docker compose up -d --wait db
 ```
 
-ใน terminal backend ที่ activate venv และตั้ง `.env` แล้ว:
+ใน terminal ที่อยู่ใน `backend/` และสร้าง `.env` แล้ว รัน migration และตรวจ revision ปัจจุบัน
 
 ```powershell
-alembic current
-alembic upgrade head
+.\venv\Scripts\python.exe -m alembic upgrade head
+.\venv\Scripts\python.exe -m alembic current
 ```
 
-ตรวจ migration ที่เปลี่ยนและสำรองข้อมูลก่อนใช้กับฐานข้อมูลที่มีข้อมูลจริง ต้อง apply migration ใหม่เมื่ออัปเดต source; ไม่ใช่ทำเฉพาะครั้งแรก `upgrade head` เดินจาก revision ปัจจุบันไป revision ล่าสุดตาม [คู่มือ Alembic](https://alembic.sqlalchemy.org/en/latest/tutorial.html)
+ชุดข้อมูลด้านล่างใช้ revision `fd824c6f719a` หากเครื่องปลายทางมีฐานใช้งานอยู่แล้ว ให้สำรองและตรวจ migration ก่อนใช้ `upgrade head` และข้ามขั้นตอนเติมข้อมูลสำหรับฐานว่างทั้งสองแบบ
 
-**เฉพาะฐานข้อมูล dev ใหม่ที่ยังไม่มีข้อมูล** สามารถเติมเมนูตัวอย่างและกราฟสารก่อภูมิแพ้จาก `backend/`:
+#### แบบ A — ฐานทดสอบจาก Git
+
+รันจาก `backend/` เพื่อสร้างเมนูตัวอย่าง 9 รายการ เหมาะกับการเปิดหน้าเว็บและพัฒนาโดยยังไม่มีชุดข้อมูลส่วนตัว ข้อมูลโภชนาการที่คำนวณไม่ได้จะใช้ค่าตัวอย่างของ seed ส่วนวัตถุดิบกลางยังว่าง
 
 ```powershell
-python database/seed_postgres.py
-python -m database.seed_allergen_graph
+.\venv\Scripts\python.exe -m database.seed_postgres
 ```
 
-schema/migration ไม่ได้เตรียมข้อมูล nutrition ให้ครบ สคริปต์เมนูตัวอย่างอาจใช้ค่า nutrition ที่กรอกไว้เมื่อคำนวณไม่ได้ และสามารถอัปเดตข้อมูลเมนูเดิมได้ จึงห้ามใช้ reseed เพื่อซ่อมฐานข้อมูลเดิมโดยไม่ทบทวน diff ข้อมูลก่อน งานนำเข้า INMU/USDA, aliases, portions, reviewed corrections และ embedding backfill ต้องเตรียมและตรวจแยกตาม [NUTRITION_MAINTENANCE.md](NUTRITION_MAINTENANCE.md) ไม่ใช่ bootstrap อัตโนมัติ
+#### แบบ B — ฐานสาธิตพร้อมวัตถุดิบกลางและเมนูเผยแพร่ 95 รายการ
 
-กราฟที่ยังไม่พร้อมอาจทำให้คำขอสร้างสูตรที่ระบุการแพ้ถูกปฏิเสธตามนโยบายปัจจุบัน ข้อมูลเก็บใน named volume `pgdata` ของ Compose; อย่าลบ volume เพื่อแก้ปัญหาการรัน
+ใช้ PostgreSQL ที่เพิ่ง migrate และยังว่าง ข้าม seed ในแบบ A รับไฟล์สองชุดผ่านช่องทางส่วนตัว แล้ววางใต้ `catalog/private/` โดยคงชื่อไฟล์เดิม หากได้รับเป็น ZIP ให้แตกไฟล์ JSON ทั้งสองลงในโฟลเดอร์นี้
+
+- `nutrition-2026-12-20.4.json` ติดตั้งวัตถุดิบกลาง 299 ชนิด ข้อมูลโภชนาการอ้างอิง 1,251 ระเบียน และเมนูเริ่มต้น 9 รายการ
+- `published-menus-2026-12-21.json` เติมเมนูเผยแพร่อีก 86 รายการ รวมเป็น 95 รายการ
+
+จาก root เปิดใช้ venv ด้วย `.\backend\venv\Scripts\Activate.ps1` ตั้ง `CATALOG_DATABASE_URL` ให้ชี้ไปยังฐานใหม่เดียวกับ `DATABASE_URL` และให้ `JWT_SECRET_KEY` ใน process ใช้ค่าที่ตั้งสำหรับ backend เครื่องนี้ ทำ `preview → apply → verify` ของวัตถุดิบกลางก่อน แล้วทำชุดเมนูเพิ่ม เมื่อติดตั้งครบ `catalog/published_menu_release.py verify` ควรรายงาน `public_menus: 95` ดูคำสั่งและการยืนยันแผนต่อฐานใน [คู่มือติดตั้งข้อมูล](catalog/RELEASE.md)
+
+ชุดนี้ใช้เฉพาะข้อมูลอ้างอิงและเมนูเผยแพร่ตามรุ่น บัญชี ตู้เย็น ประวัติผู้ใช้ ร่างเมนูและข้อมูลบทความให้เริ่มใหม่บนเครื่องปลายทาง เก็บไฟล์ JSON นอก Git ตาม [บันทึกแหล่งข้อมูลและการใช้ซ้ำ](backend/nutrition/data/NOTICE.md)
+
+#### เติมกราฟสารก่อภูมิแพ้ในฐานใหม่ทั้งสองแบบ
+
+```powershell
+.\venv\Scripts\python.exe -m database.seed_allergen_graph
+```
+
+รันจาก `backend/` หลังเติมข้อมูลเมนู กราฟที่ยังไม่พร้อมอาจทำให้คำขอสร้างสูตรที่ระบุการแพ้ถูกปฏิเสธ ข้อมูลเก็บใน named volume `pgdata` ของ Compose การ clone Git ไปเครื่องใหม่จะสร้าง volume ใหม่บนเครื่องนั้น
 
 ### 3. รัน API และ frontend
 
-จาก `backend/` ที่ activate venv แล้ว:
+จาก `backend/`:
 
 ```powershell
-uvicorn main:app --reload
+.\venv\Scripts\python.exe -m uvicorn main:app --reload
 ```
 
 API: [http://127.0.0.1:8000](http://127.0.0.1:8000) · Swagger: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
@@ -161,6 +170,16 @@ npm run dev
 ```
 
 เปิด [http://localhost:5173](http://localhost:5173) ตาม URL ที่ Vite แสดง `frontend/vite.config.js` ส่ง `/api` ไป `http://127.0.0.1:8000` ผ่าน [Vite proxy](https://vite.dev/config/server-options.html#server-proxy) หาก port 5173 ถูกใช้อยู่ ให้จัดการ port ให้ตรงกับ origin ที่ backend อนุญาต
+
+ตรวจว่า API อ่านฐานได้ แล้วเปิด Home เพื่อตรวจเมนู จาก PowerShell ให้รัน
+
+```powershell
+$recipes = Invoke-RestMethod http://127.0.0.1:8000/api/recipes
+$recipes.status
+@($recipes.data).Count
+```
+
+ผลสำหรับฐานใหม่คือ `success` และ 9 เมนูในแบบ A หรือ 95 เมนูในแบบ B สมัครบัญชีใหม่และอ่าน OTP จาก log ของ backend เมื่อใช้ `EMAIL_BACKEND=console`
 
 `docker compose up` ไม่ได้เปิด API/frontend ให้ และ `npm run build` สร้าง frontend assets เท่านั้น การ deploy ต้องจัดการการเสิร์ฟ assets, API routing, HTTPS/cookies และ secrets เพิ่มเติม
 
@@ -184,7 +203,7 @@ python tests/run_offline.py 'test_nutrition_*.py'
 
 offline runner ใช้ fixtures โดยปิด network/provider และ persistent DB จึงไม่ใช่ผลทดสอบ PostgreSQL, Gemini, SMTP หรือกล้องจริง การตรวจหลักฐาน nutrition ส่วนตัวแยกจาก default suite และอาจต้องใช้ bundle ที่ไม่ได้เผยแพร่
 
-มีประวัติ frontend suite ล้มใน assertions ของ CookingPage/quantity contract และ lint บางจุด รวมถึง bundle-size warning; อ่านผลรันปัจจุบันก่อนสรุปว่าผ่านทั้งหมด การอัปเดต README นี้ตรวจความตรงกับ source และเอกสาร ไม่ได้รัน application test suites ใหม่
+มีประวัติ frontend suite ล้มใน assertions ของ CookingPage และ Fridge และมี bundle-size warning ผลรันล่าสุดของแต่ละงานอยู่ใน [spec.md](spec.md)
 
 ## โครงสร้างที่ใช้จริง
 
