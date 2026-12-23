@@ -15,6 +15,7 @@ import { toUserIngredientCreate } from "../utils/ingredientPayload";
 import { manualNutritionCopy, manualNutritionDraft, parseManualNutrition } from "../utils/manualNutrition";
 import FridgeNutritionSource from "../components/FridgeNutritionSource";
 import FoodThumbnail from "../components/FoodThumbnail";
+import { hasFoodPhoto } from "../utils/foodThumbnail";
 import { hasIncompleteExpiryTime, INCOMPLETE_EXPIRY_TIME_MESSAGE, sortByExpiry } from "../utils/expiry";
 import { QUANTITY_UNITS, ENGLISH_QUANTITY_LABELS } from "../utils/quantityUnits";
 import { useAuth } from "../context/AuthContext";
@@ -43,14 +44,10 @@ export default function AddIngredient({
     const [searchResults, setSearchResults] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
     const [searchError, setSearchError] = useState("");
-    // Never start blank — an empty src is a real (pre-existing) latent bug:
-    // saving before the fallback-image fetch below resolves would send
-    // image: "" to the backend, which the browser then warns about when
-    // later rendering <img src="">. Seed with the same static fallback path
-    // the backend itself defaults to (UserIngredientCreate.image).
-    const [selectedImage, setSelectedImage] = useState(
-        prefill?.image || recipeIngredient?.image || "/images/No-image-available.png",
-    );
+    const [photoOverride, setPhotoOverride] = useState("");
+    const catalogPhoto = hasFoodPhoto(catalogItem?.image, true) ? catalogItem.image : "";
+    const selectedImage = photoOverride || catalogPhoto || prefill?.image || "/images/No-image-available.png";
+    const photoQuery = searchTerm.trim() || (catalogPhoto ? "" : name.trim());
     const [isSaving, setIsSaving] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [expiryDate, setExpiryDate] = useState("");
@@ -84,39 +81,15 @@ export default function AddIngredient({
     const inputClass = "w-full min-w-0 min-h-12 bg-white border border-gray-300 rounded-xl px-4 py-3 text-base text-gray-900 placeholder:text-gray-500 focus:outline-2 focus:outline-[#B93E25]";
 
     useEffect(() => {
-        const fetchFallback = async () => {
-            try {
-                const response = await fetch(
-                    "/api/ingredient-images",
-                );
-                const result = await response.json();
-                if (result.status === "success") {
-                    // don't stomp an image already set from a barcode prefill
-                    setSelectedImage((prev) => prev || result.data.fallback);
-                }
-            } catch (error) {
-                console.error("Error fetching fallback image:", error);
-            }
-        };
-        fetchFallback();
-    }, []);
-
-    // debounced online image search, keyed off the ingredient name
-    useEffect(() => {
-        const query = searchTerm.trim() || name.trim();
-        if (!query) {
-            setSearchResults([]);
-            setSearchError("");
-            setIsSearching(false);
-            return;
-        }
+        setSearchResults([]);
+        setSearchError("");
+        setIsSearching(Boolean(photoQuery));
+        if (!photoQuery) return;
         const controller = new AbortController();
         const timer = setTimeout(async () => {
-            setIsSearching(true);
-            setSearchError("");
             try {
                 const response = await fetch(
-                    `/api/ingredient-images/search?q=${encodeURIComponent(query)}`,
+                    `/api/ingredient-images/search?q=${encodeURIComponent(photoQuery)}`,
                     { signal: controller.signal },
                 );
                 const result = await response.json();
@@ -139,7 +112,7 @@ export default function AddIngredient({
             clearTimeout(timer);
             controller.abort();
         };
-    }, [searchTerm, name]);
+    }, [photoQuery]);
 
     const handleFileChange = (e) => {
         const file = e.target.files?.[0];
@@ -167,7 +140,7 @@ export default function AddIngredient({
             const result = await response.json();
             if (controller.signal.aborted) return;
             if (response.ok && result.status === "success") {
-                setSelectedImage(result.data.image);
+                setPhotoOverride(result.data.image);
             } else {
                 setUploadError("Upload failed");
             }
@@ -294,11 +267,17 @@ export default function AddIngredient({
                                 </div>
                                 <h3 id="ingredient-image-heading" className="text-lg font-bold text-gray-900">{t("Find an Image")}</h3>
                             </div>
+                            {catalogPhoto && <button type="button" aria-pressed={selectedImage === catalogPhoto}
+                                onClick={() => setPhotoOverride("")} disabled={isUploading || isSaving}
+                                className="mb-3 min-h-11 rounded-xl border border-gray-300 px-3 text-sm font-semibold text-[#9F351F] aria-pressed:bg-orange-50 disabled:opacity-50">
+                                {t("ใช้รูปจากวัตถุดิบกลาง")}
+                            </button>}
+                            <label htmlFor="ingredient-photo-query" className="mb-2 block text-sm font-semibold text-gray-700">{t("คำค้นรูป")}</label>
                             <div className="relative mb-3">
                                 <Search className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2" />
                                 <input
                                     type="text"
-                                    aria-labelledby="ingredient-image-heading"
+                                    id="ingredient-photo-query"
                                     placeholder={
                                         name.trim()
                                             ? t('ค้นหารูป "{name}"...', { name: name.trim() })
@@ -311,6 +290,7 @@ export default function AddIngredient({
                                     }
                                 />
                             </div>
+                            <p className="text-sm text-gray-600">{t("ลองระบุชนิดวัตถุดิบหรือใช้ชื่อภาษาอังกฤษ คำค้นนี้ไม่เปลี่ยนชื่อวัตถุดิบ")}</p>
 
                             {isSearching && (
                                 <div role="status" className="flex items-center gap-2 text-sm text-gray-600 py-2">
@@ -324,8 +304,9 @@ export default function AddIngredient({
 
                             {!isSearching &&
                                 !searchError &&
+                                photoQuery &&
                                 searchResults.length === 0 && (
-                                    <p className="text-sm leading-relaxed text-gray-600 py-2">{t("No results yet. Type an ingredient name to search, or upload your own.")}</p>
+                                    <p className="text-sm leading-relaxed text-gray-600 py-2">{t("ไม่พบรูปสำหรับคำค้นนี้ ลองเปลี่ยนคำค้นหรืออัปโหลดรูปเอง")}</p>
                                 )}
 
                             {searchResults.length > 0 && (
@@ -337,7 +318,7 @@ export default function AddIngredient({
                                             aria-label={`${t("Ingredient option")} ${idx + 1}`}
                                             aria-pressed={selectedImage === img}
                                             onClick={() =>
-                                                setSelectedImage(img)
+                                                setPhotoOverride(img)
                                             }
                                             className={`aspect-square min-w-0 rounded-xl overflow-hidden border-2 transition-colors ${selectedImage === img ? "border-[#B93E25] p-0.5" : "border-transparent"}`}
                                         >
@@ -481,7 +462,7 @@ export default function AddIngredient({
                             onChange={changeExpiryTime} inputClass={inputClass} />}
 
                         <FridgeNutritionSource apiFetch={apiFetch} item={catalogItem} source={nutritionSource} disabled={isSaving} onChange={source => { setNutritionSource(source); setManualError(""); }}>
-                        <ManualNutritionFields draft={manualDraft} error={manualError} disabled={isSaving}
+                        <ManualNutritionFields draft={manualDraft} error={manualError} disabled={isSaving} alwaysOpen={nutritionSource === "manual"}
                             onChange={(field, value) => {
                                 setManualDraft(current => ({ ...current, [field]: value }));
                                 setManualError("");

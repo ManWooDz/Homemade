@@ -28,10 +28,7 @@ export default function CookingPage({
   reportFetch,
 }) {
     const { t } = useLocale();
-  console.log("CookingPage");
-
   const ratingDialog = useRef(null);
-  const promptedHistoryId = useRef(null);
   const pendingDestination = useRef(null);
   const ratingPending = useRef(false);
   const [selectedRating, setSelectedRating] = useState(0);
@@ -52,13 +49,7 @@ export default function CookingPage({
   };
 
   const leaveRecipe = destination => {
-    const historyId = generatedRecipe?._historyId;
     if (ratingDialog.current?.open) return;
-    if (historyId == null || historyItem?.stars > 0 || promptedHistoryId.current === historyId) {
-      destination();
-      return;
-    }
-    promptedHistoryId.current = historyId;
     pendingDestination.current = destination;
     setSelectedRating(0);
     setHoverRating(0);
@@ -82,7 +73,7 @@ export default function CookingPage({
         tag: selectedTag,
         feedback: feedbackText,
       });
-      if (ok) completeRating();
+      if (ok) completeExit();
       else setRatingError("บันทึกไม่สำเร็จ ลองอีกครั้ง");
     } catch {
       setRatingError("บันทึกไม่สำเร็จ ลองอีกครั้ง");
@@ -92,7 +83,7 @@ export default function CookingPage({
     }
   };
 
-  const completeRating = () => {
+  const completeExit = () => {
     const destination = pendingDestination.current;
     pendingDestination.current = null;
     ratingDialog.current?.close();
@@ -125,11 +116,13 @@ export default function CookingPage({
     );
   }
 
+  const canRate = generatedRecipe._historyId != null && !(historyItem?.stars > 0);
   const renderRatingModal = () => (
-      <AppDialog dialogRef={ratingDialog} busy={ratingSubmitting} title={t("How do you like it?")}
-        description={t("Rate your meal with this recipe?")}>
+      <AppDialog dialogRef={ratingDialog} busy={ratingSubmitting}
+        title={t(canRate ? "How do you like it?" : "ออกจากหน้าสูตรอาหารหรือไม่?")}
+        description={t(canRate ? "ให้คะแนนแล้วไปยังหน้าที่เลือก หรือกดข้ามเพื่อไปต่อ" : "กดข้ามเพื่อไปยังหน้าที่เลือก")}>
         <fieldset disabled={ratingSubmitting} className="mt-4 min-w-0 space-y-4">
-
+          {canRate && <>
           <div className="flex flex-wrap items-center justify-center gap-1">
             {[1, 2, 3, 4, 5].map((n) => {
               const filled = n <= (hoverRating || selectedRating);
@@ -197,10 +190,11 @@ export default function CookingPage({
           >
             {ratingSubmitting ? t("กำลังส่ง...") : t("ส่งคะแนน")}
           </button>
+          </>}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" autoFocus onClick={() => { pendingDestination.current = null; ratingDialog.current?.close(); }}
               className="min-h-11 rounded-full border border-gray-400 px-2 text-sm font-semibold text-gray-700 hover:bg-gray-100">{t("อ่านสูตรต่อ")}</button>
-            <button type="button" onClick={completeRating}
+            <button type="button" onClick={completeExit}
               className="min-h-11 rounded-full border border-gray-400 px-2 text-sm font-semibold text-gray-700 hover:bg-gray-100">{t("ข้าม")}</button>
           </div>
         </fieldset>

@@ -17,15 +17,18 @@ export default function ManualNutritionFields({
     onConfirmChange,
     error,
     disabled,
+    alwaysOpen = false,
 }) {
     const { locale } = useLocale();
     const copy = manualNutritionCopy[locale];
     const id = useId();
     const [open, setOpen] = useState(false);
+    const expanded = alwaysOpen || open;
     const pending = savedLabel?.active === false;
 
     return (
         <section className="rounded-2xl border border-gray-200 p-4">
+            {alwaysOpen ? <p className="text-sm text-gray-600">{copy.optional}</p> :
             <button type="button" aria-expanded={open} aria-controls={id} disabled={disabled}
                 onClick={() => setOpen(!open)}
                 className="flex min-h-11 w-full items-center justify-between gap-3 text-start font-semibold text-gray-900 focus-visible:outline-2 focus-visible:outline-[#B93E25] disabled:opacity-60">
@@ -33,13 +36,13 @@ export default function ManualNutritionFields({
                     {!savedLabel && <span className="block text-xs font-normal text-gray-600">{copy.optional}</span>}
                 </span>
                 <ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 ${open ? "rotate-180" : ""}`} />
-            </button>
+            </button>}
             {(pending || productChanged) && !removing && !confirmed && <p className="mt-1 text-sm text-amber-900">
                 {productChanged ? copy.productChange : copy.pending}
             </p>}
             {removing && <p role="status" className="mt-1 text-sm text-gray-700">{copy.removing}</p>}
-            <div id={id} hidden={!open}>
-                {open && <fieldset disabled={disabled} className="mt-3 space-y-3 disabled:opacity-60">
+            <div id={id} hidden={!expanded}>
+                {expanded && <fieldset disabled={disabled} className="mt-3 space-y-3 disabled:opacity-60">
                     {removing ? (
                         <button type="button" className={textButtonClass} onClick={() => onRemoveChange(false)}>{copy.undo}</button>
                     ) : <>

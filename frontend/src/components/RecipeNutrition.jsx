@@ -227,19 +227,24 @@ export default function RecipeNutrition({ recipe, compact = false }) {
                         </ul>}
                         <p>{t("เป็นผลรวมสารอาหารจากวัตถุดิบ ยังไม่ปรับการสูญเสียจากการปรุงหรือการดูดซับน้ำมัน")}</p>
                     </> : ingredientEvidence.length ? <div>
-                        <h4 className="font-semibold text-gray-900">{t("แหล่งข้อมูลรายวัตถุดิบ")}</h4>
+                        <h4 className="mb-1 text-base font-semibold text-gray-900">{t("แหล่งข้อมูลรายวัตถุดิบ")}</h4>
                         <ul className="divide-y divide-gray-200">
                             {ingredientEvidence.map((item, index) => {
                                 const manualLabel = item.source === "manual_product_label";
                                 const productLabel = item.source === "product_label";
                                 const labelBasis = manualLabel && item.basis?.kind === "serving"
                                     ? "ฉลากต่อหนึ่งหน่วยบริโภค ({quantity})" : "ฉลากต่อ {quantity}";
-                                return <li key={index} className="py-2 wrap-anywhere">
-                                    <p className="text-gray-900"><span className="font-medium">{item.raw || item.ingredient}</span>
-                                        {" · "}{t(Object.hasOwn(INGREDIENT_SOURCES, item.source) ? INGREDIENT_SOURCES[item.source] : "แหล่งข้อมูลทั่วไป")}
+                                return <li key={index} className="py-3 wrap-anywhere">
+                                    <p className="text-base font-medium leading-snug text-gray-900">{item.raw || item.ingredient}</p>
+                                    <p className="mt-1 text-xs leading-relaxed text-gray-700">
+                                        {t(Object.hasOwn(INGREDIENT_SOURCES, item.source) ? INGREDIENT_SOURCES[item.source] : "แหล่งข้อมูลทั่วไป")}
                                         {!manualLabel && typeof item.source_ref === "string" && ` ${t("เลขที่ {ref}", { ref: item.source_ref })}`}</p>
-                                    <details className="mt-1">
-                                    <summary className="min-h-11 cursor-pointer py-2.5 font-semibold text-[#9F351F]">{t("รายละเอียดแหล่งข้อมูล")}</summary>
+                                    <details className="group/source">
+                                    <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-lg text-xs font-semibold text-[#9F351F] focus-visible:outline-2 focus-visible:outline-[#B93E25]">
+                                        {t("รายละเอียดแหล่งข้อมูล")}
+                                        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open/source:rotate-180" />
+                                    </summary>
+                                    <div className="space-y-2 rounded-xl bg-gray-50 px-3 py-2.5 text-xs leading-relaxed">
                                     {Object.hasOwn(INGREDIENT_STATUSES, item.status) && <p>{t(INGREDIENT_STATUSES[item.status])}</p>}
                                     {item.product_name && <p>{item.product_name}</p>}
                                     {productLabel && item.label_source === "manufacturer" && <p>{t("ข้อมูลจากผู้ผลิต")}</p>}
@@ -262,6 +267,7 @@ export default function RecipeNutrition({ recipe, compact = false }) {
                                     </>}
                                     {[...new Set([item.reason, item.manual_label_reason])].filter(reason => Object.hasOwn(INGREDIENT_REASONS, reason))
                                         .map(reason => <p key={reason}>{t(INGREDIENT_REASONS[reason])}</p>)}
+                                    </div>
                                     </details>
                                 </li>;
                             })}

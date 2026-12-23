@@ -75,7 +75,7 @@
 .ingredient-detail-screen input { caret-color: #b93e25; }
 .ingredient-detail-screen form button[type="submit"] { background: #b93e25; }
 .ingredient-detail-screen form button[type="submit"]:hover { background: #9f351f; }
-:is(.add-ingredient-screen, .ingredient-detail-screen) .page-header-back { position: absolute; top: 50%; left: 24px; }
+.add-ingredient-screen .page-header-back { position: absolute; top: 50%; left: 24px; }
 
 /* Recipe sheets share real viewport bounds; only the handle owns a drag gesture. */
 .recipe-sheet {
