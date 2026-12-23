@@ -66,7 +66,7 @@ from email_sender import send_otp_email, validate_email_config
 import otp
 import registration
 from fridge_repository import (
-    barcode_binding, delete_user_ingredient, insert_user_ingredient,
+    barcode_binding, delete_user_ingredient, insert_user_ingredient, nutrition_source,
     list_user_ingredients, load_owned_fridge_items, manual_label, nutrition_binding_revision, update_user_ingredient,
 )
 from recipe_contracts import ingredient_names, validate_generated_recipe_shape
@@ -242,15 +242,18 @@ def check_allergy(recipe, user_prefs, resolved_blocks=None):
 # -------------------------------
 # Main Validation Pipeline
 # -------------------------------
-def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None):
+def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None, *, diagnostics=False):
+    def failure(reason, stage, code):
+        result = {"status": "fail", "reason": reason}
+        if diagnostics:
+            result.update(stage=stage, reason_code=code)
+        return result
+
     if isinstance(recipe, dict) and FORMAT_ERROR in recipe:
-        return {"status": "fail", "reason": recipe[FORMAT_ERROR]}
+        return failure(recipe[FORMAT_ERROR], "format", "proposal_format_invalid")
     valid, msg = validate_generated_recipe_shape(recipe)
     if not valid:
-        return {
-            "status": "fail",
-            "reason": msg
-        }
+        return failure(msg, "format", "recipe_shape_invalid")
 
     # check_allergy runs right after check_ingredients, ahead of the
     # quality checks (flavor/logic/nutrition) -- this pipeline is
@@ -260,18 +263,18 @@ def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None):
     # evaluated at all, silently hiding a real violation. Found via the
     # local-LLM-generator benchmark (2026-09-20), see spec.md.
     checks = [
-        check_ingredients,
-        check_allergy,
-        check_flavor,
-        check_logic,
-        check_nutrition,
-        check_core
+        ("ingredients", check_ingredients),
+        ("allergy", check_allergy),
+        ("flavor", check_flavor),
+        ("logic", check_logic),
+        ("nutrition", check_nutrition),
+        ("core", check_core),
     ]
 
     # Map each check to how it should be called
     single_arg_checks = {check_flavor, check_logic, check_nutrition}
 
-    for check in checks:
+    for stage, check in checks:
         if check in single_arg_checks:
             valid, msg = check(recipe)
         elif check == check_allergy:
@@ -280,10 +283,7 @@ def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None):
             valid, msg = check(recipe, user_ingredients)
 
         if not valid:
-            return {
-                "status": "fail",
-                "reason": msg
-            }
+            return failure(msg, stage, f"{stage}_check_failed")
 
     return {
         "status": "pass",
@@ -407,10 +407,13 @@ def get_all_recipes(db: Session = Depends(get_db)):
 @app.get("/api/ingredient-catalog")
 def get_ingredient_catalog(
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
+    id: int | None = Query(None, ge=1, le=2_147_483_647),
     _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return {"status": "success", "data": catalog_payloads(db, catalog_entries(db, q, active_only=True))}
+    return {"status": "success", "data": catalog_payloads(
+        db, catalog_entries(db, q, active_only=True, ingredient_id=id), include_nutrition=True,
+    )}
 
 
 
@@ -435,6 +438,7 @@ QuantityUnit = Literal[
     "ชิ้น", "กรัม", "กก.", "มล.", "ลิตร", "ขวด", "ถุง", "แพ็ค", "ฟอง", "หัว", "ลูก", "ห่อ",
 ]
 BarcodeCode = Annotated[str, Field(strict=True, pattern=r"^[0-9]{8,14}$")]
+NutritionSource = Literal["catalog", "manual"]
 ExpiryTime = Annotated[str, Field(strict=True, min_length=5, max_length=5,
                                   pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 
@@ -447,6 +451,7 @@ class UserIngredientCreate(BaseModel):
     expiry_time: ExpiryTime | None = None
     nutrition_data: Optional[NutritionData] = None
     manual_nutrition: ManualNutrition | None = None
+    nutrition_source: NutritionSource | None = None
     barcode_code: BarcodeCode | None = None
     catalog_ingredient_id: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)] | None = None
     # Real, user-entered quantity — distinct from the legacy `quantity`
@@ -463,6 +468,8 @@ class UserIngredientCreate(BaseModel):
             raise ValueError("expiry_time requires expiry_date")
         if self.quantity_unit is not None and self.quantity_amount is None:
             raise ValueError("quantity_unit requires quantity_amount")
+        if self.nutrition_source is not None and self.catalog_ingredient_id is None:
+            raise ValueError("nutrition_source requires a catalog ingredient")
         return self
 
 class UserIngredientUpdate(BaseModel):
@@ -477,6 +484,8 @@ class UserIngredientUpdate(BaseModel):
     manual_nutrition: ManualNutrition | None = None
     expected_manual_nutrition_revision: Annotated[str, Field(strict=True, pattern=r"^[a-f0-9]{32}$")] | None = None
     expected_manual_nutrition_identity: Annotated[str, Field(strict=True, pattern=r"^[a-f0-9]{64}$")] | None = None
+    nutrition_source: NutritionSource | None = None
+    expected_nutrition_source_version: Annotated[str, Field(strict=True, pattern=r"^[a-f0-9]{64}$")] | None = None
     catalog_ingredient_id: Annotated[int, Field(strict=True, ge=1, le=2_147_483_647)] | None = None
 
     @field_validator("name")
@@ -497,6 +506,11 @@ class UserIngredientUpdate(BaseModel):
         supplied = label_fields.intersection(self.model_fields_set)
         if supplied and (supplied != label_fields or self.expected_manual_nutrition_identity is None):
             raise ValueError("manual_nutrition requires its expected revision and product identity")
+        source_fields = {"nutrition_source", "expected_nutrition_source_version"}
+        if self.model_fields_set & source_fields and (
+            not source_fields <= self.model_fields_set or self.expected_nutrition_source_version is None
+        ):
+            raise ValueError("nutrition_source requires its expected version")
         return self
 
 
@@ -700,6 +714,7 @@ def _save_new_ingredient(db, user_id, ingredient, binding, display_nutrition):
             quantity_amount=ingredient.quantity_amount,
             quantity_unit=ingredient.quantity_unit,
             catalog_ingredient_id=ingredient.catalog_ingredient_id,
+            nutrition_source_mode=ingredient.nutrition_source,
         )
         return {"status": "success", "data": created}
     except HTTPException:
@@ -1288,15 +1303,26 @@ def run_generation_with_validation(generate_fn, ingredients, ingredients_name_on
             print("Recipe generation failed: provider_error")
             return recipe, attempts_log
 
-        result = validate_recipe(recipe, ingredients_name_only, user_prefs, resolved_blocks=resolved_blocks)
+        result = validate_recipe(recipe, ingredients_name_only, user_prefs, resolved_blocks=resolved_blocks,
+                                 diagnostics=selected_option is not None)
         if result["status"] == "pass" and selected_option is not None:
             mismatch = custom_cooking.check_selected_dish(recipe, selected_option, ingredients)
             if mismatch:
-                result = {"status": "fail", "reason": mismatch}
+                code = {
+                    "Keep recipe_name equal to the selected dish's English title.": "selected_title_mismatch",
+                    "Declare and use all the selected dish's main ingredients.": "selected_ingredients_mismatch",
+                    "Use the selected dish's cooking method for the main ingredients.": "selected_method_mismatch",
+                }.get(mismatch, "selected_dish_mismatch")
+                result = {"status": "fail", "reason": mismatch, "stage": "selected_dish", "reason_code": code}
         if result["status"] == "fail":
             feedback = result["reason"]
             attempts_log.append({"attempt": attempt, "status": "fail", "reason": feedback})
             print("Recipe rejected: validation_failed")
+            if selected_option is not None:
+                logging.getLogger("custom_cooking").warning(
+                    "[Custom Cooking] validation attempt=%s stage=%s reason_code=%s",
+                    attempt, result["stage"], result["reason_code"],
+                )
         else:
             attempts_log.append({"attempt": attempt, "status": "pass", "reason": None})
             print("Recipe approved")
@@ -1380,7 +1406,7 @@ def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=Fals
         rows = load_owned_fridge_items(db, user_id, ids)
         catalog_ids = {identity for row in rows.values()
                        if (identity := getattr(row, "catalog_ingredient_id", None)) is not None}
-        catalog = {entry.id: (entry.name, entry.nutrition_id) for entry in db.scalars(
+        catalog_entries_by_id = {entry.id: entry for entry in db.scalars(
             select(CatalogIngredient).where(CatalogIngredient.id.in_(catalog_ids))
         )} if catalog_ids else {}
         fallback_refs = unique_catalog_references(
@@ -1391,17 +1417,22 @@ def _selected_fridge_bindings(db, user_id, items, names, *, resolve_aliases=Fals
             name = row.name.strip()
             binding = barcode_binding(row)
             label = manual_label(row)
+            source = nutrition_source(row)
             fallback = None
             if binding and not binding["active"]:
                 fallback = "product_relink_required"
             elif binding is None and label is None and row.nutrition_data:
                 fallback = "product_legacy_basis"
-            reference = catalog.get(getattr(row, "catalog_ingredient_id", None))
+            entry = catalog_entries_by_id.get(getattr(row, "catalog_ingredient_id", None))
+            reference = (entry.name, entry.nutrition_id) if entry is not None else None
             if reference is None and getattr(row, "catalog_ingredient_id", None) is None:
                 reference = fallback_refs.get(catalog_key(name))
             canonical_name, nutrition_id = reference or (name, None)
+            if source == "catalog" and (entry is None or entry.status != "active"):
+                nutrition_id = None
             context = FridgeNutritionContext(barcode=binding, fallback=fallback, manual_label=label, item_name=name,
-                                             catalog_name=canonical_name if reference else None, nutrition_id=nutrition_id)
+                                             catalog_name=canonical_name if reference else None, nutrition_id=nutrition_id,
+                                             source_mode=source)
             owned[item_id] = (name, canonical_name, nutrition_binding_revision(row), context)
     finally:
         db.close()
@@ -1475,6 +1506,9 @@ def _evaluate_generated_recipe(final_output, ingredients_list_for_llm, fridge_bi
                 for raw in adjusted_ingredients
                 if (identity := parse_ingredient_declaration(raw, ingredients_list_for_llm)[0]) in fridge_bindings
             }
+        selected_sources = any(context.source_mode for context in nutrition_options.get("fridge_context", {}).values())
+        if selected_sources:
+            final_output["nutrition_uses_selected_sources"] = True
         # Named nutrition_db so it never shadows the request-scoped `db`
         # parameter that save_generate_history uses below.
         nutrition_db = SessionLocal()
@@ -1501,6 +1535,8 @@ def _evaluate_generated_recipe(final_output, ingredients_list_for_llm, fridge_bi
             # as fully grounded"). The computed value is still exposed
             # separately as `computed_nutrition`.
             final_output["nutrition_partially_estimated"] = True
+            if selected_sources:
+                final_output["nutrition"] = nutrition_result.nutrition
             print(f"[Nutrition Engine] partially_estimated; reasons={len(nutrition_result.partially_estimated_reasons)}")
         else:
             # Sanity bound on the COMPUTED result -- log and flag only,
@@ -1510,9 +1546,11 @@ def _evaluate_generated_recipe(final_output, ingredients_list_for_llm, fridge_bi
             # like the partially-estimated branch above: flag it, and
             # leave `nutrition` as the LLM's guess.
             computed_calories = nutrition_result.nutrition.get("calories", 0)
-            if computed_calories < 0 or computed_calories > 3000:
+            if computed_calories is not None and (computed_calories < 0 or computed_calories > 3000):
                 print("[Nutrition Engine] sanity_check_failed")
                 final_output["nutrition_partially_estimated"] = True
+                if selected_sources:
+                    final_output["nutrition"] = None
             else:
                 final_output["nutrition"] = nutrition_result.nutrition
                 final_output["nutrition_partially_estimated"] = False
@@ -1530,6 +1568,8 @@ def _evaluate_generated_recipe(final_output, ingredients_list_for_llm, fridge_bi
     except Exception as e:
         nutrition_result = None
         print(f"[Nutrition Engine] calculation_failed: {type(e).__name__}")
+        if final_output.get("nutrition_uses_selected_sources"):
+            final_output["nutrition"] = None
         final_output["llm_estimated_nutrition"] = llm_estimated_nutrition
         final_output["nutrition_partially_estimated"] = True
     if bounds:

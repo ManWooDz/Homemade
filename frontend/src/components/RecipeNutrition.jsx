@@ -52,6 +52,8 @@ const INGREDIENT_REASONS = {
     manual_label_quantity_unresolved: "ปริมาณในสูตรไม่ชัดเจนพอที่จะใช้ฉลากที่คุณกรอก",
     manual_label_reconfirm: "ยืนยันฉลากที่คุณกรอกอีกครั้งใน My Fridge",
     manual_label_unverified: "ข้อมูลจากฉลากที่คุณกรอกยังไม่ได้รับการตรวจยืนยัน",
+    selected_catalog_unavailable: "วัตถุดิบกลางที่เลือกยังไม่มีข้อมูลโภชนาการที่ใช้ได้",
+    selected_manual_unavailable: "ยังไม่มีข้อมูลโภชนาการที่คุณกรอกสำหรับรายการนี้",
 };
 const quantityLabel = (unit, locale) => unit === "ml" ? (locale === "en" ? "mL" : "มล.") : (locale === "en" ? "g" : "กรัม");
 const TARGET_STATUS_LABELS = { met: "เข้าเป้า", outside: "นอกเป้า", insufficient_data: "ข้อมูลไม่พอ" };
@@ -124,9 +126,12 @@ export default function RecipeNutrition({ recipe, compact = false }) {
         return Object.hasOwn(CATALOG_REASONS, code)
             ? [{ code, reason, name: reason.slice(separator + 2) }] : [];
     });
-    const unavailable = baseCalculation && !computed;
+    const selectedSources = recipe.nutrition_uses_selected_sources === true;
+    const unavailable = (baseCalculation || selectedSources) && !nutrition;
     const partial = recipe.nutrition_partially_estimated === true;
-    const partialExplanation = ingredientEvidence.some(({ source }) => source === "manual_product_label")
+    const partialExplanation = selectedSources
+        ? "ตัวเลขใช้แหล่งโภชนาการที่เลือกในตู้เย็น รายการที่ข้อมูลไม่พอจะแสดงเป็นขีด"
+        : ingredientEvidence.some(({ source }) => source === "manual_product_label")
         ? "ตัวเลขหลักเป็นค่าประมาณของ AI รายละเอียดการคำนวณรวมฉลากที่คุณกรอกซึ่งยังไม่ได้ตรวจยืนยัน"
         : "ตัวเลขหลักเป็นค่าประมาณของ AI ผลคำนวณยังไม่ผ่านเงื่อนไขข้อมูลครบถ้วน";
     const calculated = recipe.nutrition_partially_estimated === false && computed && MACROS.every(([key]) => hasValue(computed[key]));
@@ -141,7 +146,7 @@ export default function RecipeNutrition({ recipe, compact = false }) {
         calculatedStatus = "คำนวณจากฉลากสินค้า";
         calculatedTitle = "ผลคำนวณจากฉลากสินค้า";
     }
-    const status = unavailable ? "ยังคำนวณไม่ได้" : calculated ? calculatedStatus : baseCalculation ? "คำนวณแล้ว แต่ข้อมูลยังมีข้อจำกัด" : partial ? "ยังมีค่าประมาณ" : "ไม่ระบุวิธีคำนวณ";
+    const status = unavailable ? "ยังคำนวณไม่ได้" : calculated ? calculatedStatus : baseCalculation || selectedSources ? "คำนวณแล้ว แต่ข้อมูลยังมีข้อจำกัด" : partial ? "ยังมีค่าประมาณ" : "ไม่ระบุวิธีคำนวณ";
     const format = (value, unit) => hasValue(value)
         ? `${new Intl.NumberFormat(locale === "en" ? "en-US" : "th-TH", { maximumFractionDigits: 1 }).format(value)} ${t(unit)}`
         : "—";
@@ -169,7 +174,7 @@ export default function RecipeNutrition({ recipe, compact = false }) {
                     </div>;
                 })}
             </div>}
-            <div className="mb-4 rounded-2xl border border-gray-200 p-4 text-sm text-gray-700">
+            <div className="mb-4 border-b border-gray-200 pb-3 text-sm text-gray-700">
                 <p className="font-semibold text-gray-900">{t(status)}</p>
                 <p className="mt-1">{t(baseCalculation
                     ? unavailable
@@ -230,10 +235,12 @@ export default function RecipeNutrition({ recipe, compact = false }) {
                                 const labelBasis = manualLabel && item.basis?.kind === "serving"
                                     ? "ฉลากต่อหนึ่งหน่วยบริโภค ({quantity})" : "ฉลากต่อ {quantity}";
                                 return <li key={index} className="py-2 wrap-anywhere">
-                                    <p className="font-medium text-gray-900">{item.raw || item.ingredient}</p>
-                                    <p>{t(Object.hasOwn(INGREDIENT_SOURCES, item.source) ? INGREDIENT_SOURCES[item.source] : "แหล่งข้อมูลทั่วไป")}
-                                        {Object.hasOwn(INGREDIENT_STATUSES, item.status) && ` · ${t(INGREDIENT_STATUSES[item.status])}`}</p>
-                                    {!manualLabel && typeof item.source_ref === "string" && <p>{item.source_ref}</p>}
+                                    <p className="text-gray-900"><span className="font-medium">{item.raw || item.ingredient}</span>
+                                        {" · "}{t(Object.hasOwn(INGREDIENT_SOURCES, item.source) ? INGREDIENT_SOURCES[item.source] : "แหล่งข้อมูลทั่วไป")}
+                                        {!manualLabel && typeof item.source_ref === "string" && ` ${t("เลขที่ {ref}", { ref: item.source_ref })}`}</p>
+                                    <details className="mt-1">
+                                    <summary className="min-h-11 cursor-pointer py-2.5 font-semibold text-[#9F351F]">{t("รายละเอียดแหล่งข้อมูล")}</summary>
+                                    {Object.hasOwn(INGREDIENT_STATUSES, item.status) && <p>{t(INGREDIENT_STATUSES[item.status])}</p>}
                                     {item.product_name && <p>{item.product_name}</p>}
                                     {productLabel && item.label_source === "manufacturer" && <p>{t("ข้อมูลจากผู้ผลิต")}</p>}
                                     {(manualLabel || productLabel) && <>
@@ -255,6 +262,7 @@ export default function RecipeNutrition({ recipe, compact = false }) {
                                     </>}
                                     {[...new Set([item.reason, item.manual_label_reason])].filter(reason => Object.hasOwn(INGREDIENT_REASONS, reason))
                                         .map(reason => <p key={reason}>{t(INGREDIENT_REASONS[reason])}</p>)}
+                                    </details>
                                 </li>;
                             })}
                         </ul>

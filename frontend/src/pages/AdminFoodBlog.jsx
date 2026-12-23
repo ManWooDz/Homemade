@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -249,6 +249,7 @@ function draftFields(draft) {
 function ArticleEditor({ initial, copy, categories }) {
     const { apiFetch } = useAuth();
     const mutation = useAdminMutation();
+    const categoryMutation = useAdminMutation();
     const { restored, remember } = useAdminWorkingDraft(`article:${initial.id}`);
     const [article, setArticle] = useState(restored?.article ?? initial);
     const [draft, setDraft] = useState(restored?.values ?? initial.draft);
@@ -257,6 +258,23 @@ function ArticleEditor({ initial, copy, categories }) {
     const [needsLatest, setNeedsLatest] = useState(false);
     const [notice, setNotice] = useState("");
     const [uploading, setUploading] = useState(null);
+    const [addingCategory, setAddingCategory] = useState(false);
+    const [categoryName, setCategoryName] = useState("");
+    const [createdCategory, setCreatedCategory] = useState(null);
+    const categoryPicker = useRef(null);
+    const categoryInput = useRef(null);
+    const categoryTrigger = useRef(null);
+    const categoryFocusAfterClose = useRef(null);
+    useLayoutEffect(() => {
+        if (addingCategory) categoryInput.current?.focus();
+        else if (categoryFocusAfterClose.current) {
+            categoryFocusAfterClose.current.current?.focus();
+            categoryFocusAfterClose.current = null;
+        }
+    }, [addingCategory]);
+    const categoryOptions = categories.data ?? [];
+    const selectableCategories = createdCategory && !categoryOptions.some(item => item.id === createdCategory.id)
+        ? [...categoryOptions, createdCategory] : categoryOptions;
     const target = `${articlePath}/${article.id}`;
     const dirty = JSON.stringify(draftFields(draft)) !== JSON.stringify(draftFields(article.draft));
     useLayoutEffect(() => {
@@ -267,6 +285,18 @@ function ArticleEditor({ initial, copy, categories }) {
     const draftMatchesPublic = article.status === "published" && article.published
         && JSON.stringify(draftFields(draft)) === JSON.stringify(draftFields(article.published));
     const canPublish = completeDraft && !draftMatchesPublic && !dirty;
+
+    async function addCategory() {
+        if (!categoryName.trim()) return;
+        const category = await categoryMutation.run(request => request(categoryPath, { method: "POST", body: { name: categoryName.trim() } }));
+        if (!category) return;
+        setCreatedCategory(category);
+        setDraft(current => ({ ...current, category_id: category.id }));
+        setCategoryName("");
+        categoryFocusAfterClose.current = categoryPicker;
+        setAddingCategory(false);
+        categories.reload();
+    }
 
     async function upload(kind, file) {
         setNotice("");
@@ -355,13 +385,32 @@ function ArticleEditor({ initial, copy, categories }) {
                     <input className={field} required maxLength={160} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} />
                 </Field>
                 <Field label={copy("หมวดหมู่", "Category")}>
-                    <select className={field} aria-label={copy("หมวดหมู่", "Category")} value={draft.category_id ?? ""}
+                    <select ref={categoryPicker} className={field} disabled={selectableCategories.length === 0} aria-label={copy("หมวดหมู่", "Category")} value={draft.category_id ?? ""}
                         onChange={event => setDraft({ ...draft, category_id: event.target.value ? Number(event.target.value) : null })}>
                         <option value="">{copy("เลือกหมวดหมู่", "Choose a category")}</option>
-                        {(categories.data ?? []).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        {selectableCategories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                     </select>
                 </Field>
                 <ResourceFeedback resource={categories} copy={copy} />
+                {categories.data && !selectableCategories.length && <p className={quiet}>{copy("ยังไม่มีหมวดหมู่ เพิ่มหมวดหมู่ก่อนเผยแพร่บทความ", "Add the first category before publishing the article.")}</p>}
+                {addingCategory ? <div className="space-y-2">
+                    <Field label={copy("ชื่อหมวดหมู่ใหม่", "New category name")}>
+                        <input ref={categoryInput} className={field} maxLength={100} value={categoryName} onChange={event => setCategoryName(event.target.value)}
+                            onKeyDown={event => {
+                                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                                event.preventDefault();
+                                if (!categoryMutation.busy) void addCategory();
+                            }} />
+                    </Field>
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" className={primary} disabled={categoryMutation.busy || !categoryName.trim()} onClick={addCategory}>{copy("เพิ่มและเลือกหมวดหมู่", "Add and select category")}</button>
+                        <button type="button" className={button} disabled={categoryMutation.busy} onClick={() => {
+                            categoryFocusAfterClose.current = categoryTrigger;
+                            setAddingCategory(false);
+                        }}>{copy("ยกเลิก", "Cancel")}</button>
+                    </div>
+                    {categoryMutation.error && <ErrorMessage error={categoryMutation.error} copy={copy} />}
+                </div> : <button ref={categoryTrigger} type="button" className={`${button} justify-self-start`} onClick={() => setAddingCategory(true)}>{copy("เพิ่มหมวดหมู่", "Add category")}</button>}
                 <Field label={copy("เนื้อหา", "Content")}>
                     <textarea className={`${field} min-h-48 resize-y`} aria-label={copy("เนื้อหา", "Content")} value={draft.body ?? ""} maxLength={12000}
                         onChange={event => setDraft({ ...draft, body: event.target.value })} />
@@ -371,7 +420,7 @@ function ArticleEditor({ initial, copy, categories }) {
                         uploading={uploading === kind} onUpload={upload}
                         onRemove={key => setDraft(current => ({ ...current, [`${key}_id`]: null, [`${key}_url`]: null }))} />)}
                 </div>
-                <p className={quiet}>{copy("รองรับ JPG, PNG และ WebP ขนาดไม่เกิน 5 MB ต่อรูป", "JPG, PNG, or WebP up to 5 MB per image.")}</p>
+                <p className={quiet}>{copy("JPG, PNG หรือ WebP ไม่เกิน 5 MB ต่อรูป", "JPG, PNG, or WebP up to 5 MB per image.")}</p>
                 <BannerPreview draft={draft} copy={copy} />
                 <div className="flex flex-wrap gap-2">
                     <button className={primary} type="button" disabled={!canPublish} onClick={() => changeVisibility("publish")}>

@@ -5,6 +5,7 @@ import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
 import RecipeSheet from "../components/RecipeSheet";
 import RecipeInstructions from "../components/RecipeInstructions";
 import RecipeReportAction from "../components/RecipeReportAction";
+import FoodThumbnail from "../components/FoodThumbnail";
 import { useLocale } from "../context/LocaleContext";
 import { useEffect, useRef, useState } from "react";
 import { Star, Clock } from "lucide-react";
@@ -44,8 +45,10 @@ export default function RecipeDetail({
   const ingredients = (recipe?.ingredients ?? []).map((ingredient, index) => ({
     ...(typeof ingredient === "string" ? { name: ingredient } : ingredient),
     id: index + 1,
-    image: ingredient?.image || "/images/No-image-available.png",
   }));
+  const hasRating = Number.isFinite(recipe?.ratings) && recipe.ratings > 0;
+  const hasReviews = Number.isSafeInteger(recipe?.review) && recipe.review > 0;
+  const description = typeof recipe?.short_description === "string" ? recipe.short_description.trim() : "";
   const [unchecked, setUnchecked] = useState(savedSelection?.unchecked ?? []);
   const [products, setProducts] = useState(savedSelection?.products ?? {});
   const focusIngredient = useRef(null);
@@ -87,11 +90,7 @@ export default function RecipeDetail({
           </div>
           {/* Image */}
           <div className="w-64 h-64 rounded-full overflow-hidden shadow-sm">
-            <img
-              src={recipe?.image || "backend/images/No-image-available.png"}
-              alt={t(recipe?.name || "Error Recipe Name")}
-              className="w-full h-full object-cover"
-            />
+            <FoodThumbnail image={recipe?.image} />
           </div>
         </div>
 
@@ -107,12 +106,11 @@ export default function RecipeDetail({
               sourceId={recipe?.id} sourceRevision={recipe?.revision} />}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-2">
               <div className="flex items-center gap-2">
-                <Star className="w-5 h-5 text-orange-400 fill-orange-400" />
+                <Star aria-hidden="true" className={`h-5 w-5 ${hasRating ? "fill-orange-400 text-orange-600" : "text-gray-500"}`} />
                 <span className="font-bold text-black text-sm">
-                  {recipe?.ratings || t("error")}
+                  {hasRating ? recipe.ratings : t("ยังไม่มีคะแนน")}
                 </span>
-                <span className="text-gray-500 text-sm mb-0">
-                  ({recipe?.review || t("error")} {t("Reviews)")}</span>
+                {hasReviews && <span className="text-gray-600 text-sm">{t("{count} รีวิว", { count: recipe.review })}</span>}
               </div>
               <div className="flex items-center gap-1.5">
                 <Clock className="w-4 h-4 text-gray-400" />
@@ -144,10 +142,7 @@ export default function RecipeDetail({
               </section>
             )}
 
-            <h3 className="text-xl font-medium text-black mb-2">{t("Description")}</h3>
-            <p className="text-black text-sm mb-6 leading-relaxed">
-              {t(recipe?.short_description) || t("error")}
-            </p>
+            {description && <p className="my-4 text-sm leading-relaxed text-gray-800">{t(description)}</p>}
 
             {recipe?.servings_basis === "estimated_from_yield" && Number.isSafeInteger(recipe.servings) && recipe.servings > 0 && (
               <p className="text-sm text-gray-700 mb-2">
@@ -178,6 +173,9 @@ export default function RecipeDetail({
                 const hasNewOption = focused && options.some(item => item.id === addedStockId);
                 const canAdd = !readOnly && ing.catalog_ingredient_id != null
                   && ing.catalog_status === "active" && onAddFridgeItem;
+                const hasProvenance = /ข้อความต้นทาง:|\((estimated_weight|explicit_weight|household_conversion)\)|มาตรฐานโครงการ/.test(ing.note ?? "");
+                const estimate = hasProvenance && /ปริมาณประมาณ|estimated_weight/.test(ing.note);
+                const note = hasProvenance ? (estimate ? t("ปริมาณโดยประมาณ") : "") : ing.note && t(ing.note);
                 const choice = item => {
                   const isCurrent = product?.id === item.id
                     && product?.barcode_product?.revision === item.barcode_product?.revision;
@@ -197,18 +195,22 @@ export default function RecipeDetail({
                       <label className={`recipe-ingredient-choice ${readOnly ? "cursor-default!" : ""}`}>
                       <div className="flex items-center gap-4">
                         <span className="w-12 h-12 shrink-0 bg-white rounded-full overflow-hidden p-1 shadow-sm">
-                          <img src={ing.image} alt="" className="w-full h-full object-cover rounded-full" />
+                          <FoodThumbnail ingredient image={ing.image} category={ing.catalog_category} className="rounded-full" />
                         </span>
                         <span className="min-w-0">
                           <span className="block font-medium text-black text-base wrap-anywhere">{name}</span>
-                          {(ing.amount != null || ing.note) && <span className="block text-sm text-gray-600">
-                            {[ing.amount, ing.unit && t(ing.unit), ing.note && t(ing.note)].filter(value => value != null && value !== "").join(" ")}
+                          {(ing.amount != null || note) && <span className="block text-sm text-gray-600">
+                            {[ing.amount, ing.unit && t(ing.unit), note].filter(value => value != null && value !== "").join(" ")}
                           </span>}
                         </span>
                       </div>
                       {!readOnly && <input type="checkbox" checked={selected} onChange={() => toggleIngredient(ing.id)}
                         aria-label={name} aria-describedby="recipe-ingredient-help" className="h-5 w-5 shrink-0 accent-[#B93E25]" />}
                     </label>
+                    {hasProvenance && <details className="px-4 pb-1 text-sm text-gray-700">
+                      <summary className="min-h-11 cursor-pointer py-2.5 text-[#9F351F]">{t("ที่มาของปริมาณ")}</summary>
+                      <p className="pb-2 whitespace-pre-wrap wrap-anywhere">{ing.note}</p>
+                    </details>}
                     {(options.length > 0 || product || canAdd) && <div className="px-3 pb-2">
                       {(options.length > 0 || product) && <span className="inline-block rounded-full bg-green-100 text-green-900 px-2.5 py-1 text-xs font-semibold">
                         {t(product ? "ใช้จาก My Fridge" : "มีใน My Fridge")}
@@ -235,7 +237,7 @@ export default function RecipeDetail({
                 );
               })}
             </ul>
-            <RecipeInstructions instructions={recipe?.instructions?.map(step => t(step))} compact />
+            <RecipeInstructions instructions={recipe?.instructions} compact catalog />
             {!readOnly && <button
               onClick={() => onConfirm(recipeSelection(ingredients, unchecked, products), { unchecked, products })}
               className="recipe-primary-action"

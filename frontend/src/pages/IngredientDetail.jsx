@@ -7,6 +7,9 @@ import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import NutritionBox from "../components/NutritionBox";
 import IngredientEditor from "../components/IngredientEditor";
+import AppDialog from "../components/AppDialog";
+import FoodThumbnail from "../components/FoodThumbnail";
+import FridgeNutritionSource from "../components/FridgeNutritionSource";
 import { expiryBadgeLabel, sortByExpiry } from "../utils/expiry";
 import { useAuth } from "../context/AuthContext";
 import { barcodeProductDescription } from "../utils/ingredientPayload";
@@ -14,7 +17,6 @@ import { barcodeProductDescription } from "../utils/ingredientPayload";
 export default function IngredientDetail({
     ingredient,
     expiryTimeEnabled = false,
-    userIngredients,
     setUserIngredients,
     onBack,
     onDeleted,
@@ -35,6 +37,8 @@ export default function IngredientDetail({
     const [barcodeError, setBarcodeError] = useState("");
     const editButton = useRef(null);
     const relinkPending = useRef(false);
+    const deleteDialog = useRef(null);
+    const deletePending = useRef(false);
 
     if (!ingredient) {
         onBack();
@@ -72,9 +76,8 @@ export default function IngredientDetail({
     };
 
     const handleDelete = async () => {
-        if (!window.confirm(t('ลบ "{name}" ออกจากตู้เย็นของฉัน?', { name: ingredient.name }))) {
-            return;
-        }
+        if (deletePending.current) return;
+        deletePending.current = true;
         setIsDeleting(true);
         setDeleteError("");
         try {
@@ -83,10 +86,11 @@ export default function IngredientDetail({
                 { method: "DELETE" },
             );
             const result = await response.json();
-            if (result.status === "success") {
+            if (response.ok && result.status === "success") {
                 setUserIngredients(
-                    userIngredients.filter((ing) => ing.id !== ingredient.id),
+                    items => items.filter(ing => ing.id !== ingredient.id),
                 );
+                deleteDialog.current?.close();
                 onDeleted();
             } else {
                 setDeleteError("ลบไม่สำเร็จ ลองใหม่อีกครั้ง");
@@ -94,6 +98,7 @@ export default function IngredientDetail({
         } catch {
             setDeleteError("ลบไม่สำเร็จ ลองใหม่อีกครั้ง");
         } finally {
+            deletePending.current = false;
             setIsDeleting(false);
         }
     };
@@ -115,18 +120,7 @@ export default function IngredientDetail({
                     {/* Image Preview */}
                     <div className="flex items-center gap-5 mb-8">
                         <div className="w-24 h-24 shrink-0 bg-gray-100 rounded-full overflow-hidden">
-                            <img
-                                src={
-                                    ingredient.image ||
-                                    "/images/No-image-available.png"
-                                }
-                                alt={ingredient.name}
-                                className="w-full h-full object-cover"
-                                onError={(e) => {
-                                    e.target.src =
-                                        "/images/No-image-available.png";
-                                }}
-                            />
+                            <FoodThumbnail ingredient image={ingredient.image} category={ingredient.category} />
                         </div>
                         <div className="min-w-0">
                             <h2 className="text-2xl leading-snug font-bold text-gray-900 wrap-anywhere">
@@ -189,14 +183,18 @@ export default function IngredientDetail({
                         className="w-full mt-6 min-h-12 flex items-center justify-center gap-2 rounded-full bg-[#B93E25] text-white font-semibold hover:bg-[#9F351F] transition-colors disabled:opacity-50"
                     ><PenLine className="w-5 h-5" />{t("แก้ไขวัตถุดิบ")}</button>}
 
-                    {!editing && (ingredient.manual_nutrition || ingredient.nutrition_data) && <section className="mt-8 space-y-3" aria-label={t("Nutrition")}>
-                        <NutritionBox nutrition={ingredient.manual_nutrition} manual />
-                        <NutritionBox nutrition={ingredient.nutrition_data} />
+                    {!editing && (ingredient.nutrition_source || ingredient.manual_nutrition || ingredient.nutrition_data) && <section className="mt-8 space-y-3" aria-label={t("Nutrition")}>
+                        {ingredient.nutrition_source === "catalog" ? <FridgeNutritionSource apiFetch={apiFetch}
+                            item={{ id: ingredient.catalog_ingredient_id }} source="catalog" /> : <>
+                            <NutritionBox nutrition={ingredient.manual_nutrition} manual />
+                            {ingredient.nutrition_source === "manual" && !ingredient.manual_nutrition && <p className="text-sm text-gray-700">{t("ยังไม่มีข้อมูลโภชนาการที่คุณกรอกสำหรับรายการนี้")}</p>}
+                            {!ingredient.nutrition_source && <NutritionBox nutrition={ingredient.nutrition_data} />}
+                        </>}
                     </section>}
 
                     {!editing && ingredient.barcode_product && <p className="mt-3 text-sm text-gray-700 wrap-anywhere">
                         {barcodeProductDescription(ingredient.barcode_product)}
-                        {ingredient.barcode_product.active === false && <span className="block">{t("สแกนบาร์โค้ดอีกครั้งเพื่อใช้ข้อมูลฉลากกับสูตร")}</span>}
+                        {!ingredient.nutrition_source && ingredient.barcode_product.active === false && <span className="block">{t("สแกนบาร์โค้ดอีกครั้งเพื่อใช้ข้อมูลฉลากกับสูตร")}</span>}
                     </p>}
 
                     {barcodeCandidate ? <section className="mt-6 rounded-2xl border border-gray-200 p-4" aria-labelledby="confirm-ingredient-barcode">
@@ -214,14 +212,9 @@ export default function IngredientDetail({
                         <Barcode aria-hidden="true" className="w-5 h-5" />{t("สแกนเพื่อผูกบาร์โค้ด")}
                     </button>}
 
-                    {deleteError && (
-                        <p role="alert" className="text-sm text-red-700 mt-4 text-center">
-                            {t(deleteError)}
-                        </p>
-                    )}
-
                     {!editing && !barcodeCandidate && <button
-                        onClick={handleDelete}
+                        onClick={() => { setDeleteError(""); deleteDialog.current?.showModal(); }}
+                        aria-haspopup="dialog"
                         disabled={isDeleting}
                         className="w-full mt-6 min-h-11 flex items-center justify-center gap-2 rounded-full text-red-700 text-sm font-medium hover:bg-red-50 transition-colors disabled:opacity-50"
                     >
@@ -229,6 +222,16 @@ export default function IngredientDetail({
                         {isDeleting ? t("กำลังลบ...") : t("ลบออกจาก My Fridge")}
                     </button>}
                 </main>
+
+                <AppDialog dialogRef={deleteDialog} busy={isDeleting} title={t('ลบ "{name}" ออกจากตู้เย็นของฉัน?', { name: ingredient.name })}>
+                    {deleteError && <p role="alert" className="mt-3 text-sm text-red-800">{t(deleteError)}</p>}
+                    <div className="mt-5 flex flex-wrap justify-end gap-2">
+                        <button type="button" autoFocus disabled={isDeleting} onClick={() => deleteDialog.current?.close()}
+                            className="min-h-11 rounded-full border border-gray-400 px-4 font-semibold hover:bg-gray-100 disabled:opacity-60">{t("ยกเลิก")}</button>
+                        <button type="button" disabled={isDeleting} onClick={handleDelete}
+                            className="min-h-11 rounded-full bg-red-700 px-4 font-semibold text-white hover:bg-red-800 disabled:opacity-60">{t(isDeleting ? "กำลังลบ..." : "ลบวัตถุดิบ")}</button>
+                    </div>
+                </AppDialog>
 
                 {/* === Bottom Navigation === */}
                 <BottomMenu activeTab={activeTab} setActiveTab={tab => { if (!isSaving) setActiveTab(tab); }} />

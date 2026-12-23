@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, RotateCcw, UserRound } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLocale } from "../context/LocaleContext";
-import { isValidDisplayName, profileAgeValue, profileErrorKey, profileImageError } from "../utils/profileValidation";
+import { hasDisplayNameControls, isValidDisplayName, profileAgeValue, profileErrorKey, profileImageError } from "../utils/profileValidation";
 import { loadCookingPreferences } from "../utils/cookingPreferences.js";
 import AvatarCropper from "./AvatarCropper";
 
@@ -20,6 +20,7 @@ export default function ProfileEditor({ avatarUrl, onCancel, onSaved }) {
     const [source, setSource] = useState("");
     const [preview, setPreview] = useState("");
     const [error, setError] = useState("");
+    const [nameError, setNameError] = useState(false);
     const [busy, setBusy] = useState(false);
     const input = useRef(null);
     const nameInput = useRef(null);
@@ -56,7 +57,7 @@ export default function ProfileEditor({ avatarUrl, onCancel, onSaved }) {
         event.preventDefault();
         if (request.current) return;
         if (!isValidDisplayName(name)) {
-            setError(profileErrorKey("profile_name_invalid"));
+            setNameError(true);
             nameInput.current?.focus();
             return;
         }
@@ -83,6 +84,7 @@ export default function ProfileEditor({ avatarUrl, onCancel, onSaved }) {
         setBusy(false);
         if (result.success) onSaved();
         else if (result.code === "profile_age_invalid") setAgeError(true);
+        else if (result.code === "profile_name_invalid") { setNameError(true); nameInput.current?.focus(); }
         else setError(profileErrorKey(result.code));
     };
     if (source) return <AvatarCropper key={source} source={source} onCancel={() => setSource("")} onConfirm={blob => {
@@ -110,8 +112,16 @@ export default function ProfileEditor({ avatarUrl, onCancel, onSaved }) {
             </section>
             <div className="mt-6 flex flex-col gap-2">
                 <label htmlFor="profile-name" className="text-base font-semibold text-gray-900">{t("ชื่อแสดง")}</label>
-                <input ref={nameInput} id="profile-name" value={name} disabled={busy} onChange={event => setName(event.target.value)} aria-describedby={`profile-name-help${error ? " profile-editor-error" : ""}`} aria-invalid={!!error && !isValidDisplayName(name)} placeholder={t("ผู้ใช้ Homemade")} className="min-h-12 w-full rounded-full border border-gray-400 px-4 text-base text-gray-900 placeholder:text-gray-500" />
+                <input ref={nameInput} id="profile-name" value={name} disabled={busy}
+                    onChange={event => { setName(event.target.value); setNameError(false); }}
+                    onPaste={event => {
+                        if (!hasDisplayNameControls(event.clipboardData.getData("text"))) return;
+                        event.preventDefault();
+                        setNameError(true);
+                    }}
+                    aria-describedby={`profile-name-help${nameError ? " profile-name-error" : ""}`} aria-invalid={nameError} placeholder={t("ผู้ใช้ Homemade")} className="min-h-12 w-full rounded-full border border-gray-400 px-4 text-base text-gray-900 placeholder:text-gray-500" />
                 <p id="profile-name-help" className="text-caption text-gray-600">{t("ชื่อซ้ำกับผู้อื่นได้ ไม่ใช่อีเมลเข้าสู่ระบบ")}</p>
+                {nameError && <p id="profile-name-error" role="alert" className="text-sm text-red-800">{t(profileErrorKey("profile_name_invalid"))}</p>}
             </div>
             <div className="mt-6 flex flex-col gap-2">
                 <label htmlFor="profile-age" className="text-base font-semibold text-gray-900">{t("อายุ (ไม่บังคับ)")}</label>

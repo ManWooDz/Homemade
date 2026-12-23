@@ -14,6 +14,7 @@ from notification_repository import lock_notification_owner, withdraw_ingredient
 
 _BARCODE_BINDING_KEY = "_barcode_product"
 _MANUAL_LABEL_KEY = "_manual_label"
+_NUTRITION_SOURCE_KEY = "_nutrition_source"
 
 
 def barcode_binding(row: UserIngredient):
@@ -24,13 +25,18 @@ def manual_label(row: UserIngredient):
     return (row.nutrition_data or {}).get(_MANUAL_LABEL_KEY)
 
 
+def nutrition_source(row: UserIngredient):
+    source = (row.nutrition_data or {}).get(_NUTRITION_SOURCE_KEY)
+    return source["mode"] if source else None
+
+
 def manual_nutrition_identity(row: UserIngredient):
     barcode = barcode_binding(row)
     identity = (row.name, getattr(row, "catalog_ingredient_id", None), barcode["revision"] if barcode else None)
     return sha256(json.dumps(identity, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
-def nutrition_binding_revision(row: UserIngredient):
+def _label_binding_revision(row: UserIngredient):
     barcode = barcode_binding(row)
     barcode_revision = barcode["revision"] if barcode else None
     label = manual_label(row)
@@ -39,9 +45,19 @@ def nutrition_binding_revision(row: UserIngredient):
     return barcode_revision
 
 
+def nutrition_source_version(row: UserIngredient):
+    stored = (row.nutrition_data or {}).get(_NUTRITION_SOURCE_KEY)
+    identity = (manual_nutrition_identity(row), _label_binding_revision(row), stored)
+    return sha256(json.dumps(identity, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def nutrition_binding_revision(row: UserIngredient):
+    return nutrition_source_version(row) if nutrition_source(row) else _label_binding_revision(row)
+
+
 def _display_nutrition(row: UserIngredient):
     return {key: value for key, value in (row.nutrition_data or {}).items()
-            if key not in (_BARCODE_BINDING_KEY, _MANUAL_LABEL_KEY)} or None
+            if key not in (_BARCODE_BINDING_KEY, _MANUAL_LABEL_KEY, _NUTRITION_SOURCE_KEY)} or None
 
 
 def _with_barcode_binding(nutrition_data, binding, *, active=True):
@@ -60,6 +76,15 @@ def _set_manual_label(nutrition_data, label, *, active=True):
     return data or None
 
 
+def _set_nutrition_source(row, source):
+    data = dict(row.nutrition_data or {})
+    if source is None:
+        data.pop(_NUTRITION_SOURCE_KEY, None)
+    else:
+        data[_NUTRITION_SOURCE_KEY] = source
+    row.nutrition_data = data or None
+
+
 def _public_ingredient(row: UserIngredient):
     result = {
         "id": row.id,
@@ -74,6 +99,8 @@ def _public_ingredient(row: UserIngredient):
         "quantity_unit": row.quantity_unit,
         "catalog_ingredient_id": getattr(row, "catalog_ingredient_id", None),
         "manual_nutrition_identity": manual_nutrition_identity(row),
+        "nutrition_source": nutrition_source(row),
+        "nutrition_source_version": nutrition_source_version(row),
     }
     if binding := barcode_binding(row):
         result["barcode_product"] = {
@@ -84,6 +111,7 @@ def _public_ingredient(row: UserIngredient):
         }
     if label := manual_label(row):
         result["manual_nutrition"] = label
+    if label or result["nutrition_source"]:
         result["nutrition_binding_revision"] = nutrition_binding_revision(row)
     return result
 
@@ -123,6 +151,7 @@ def insert_user_ingredient(
     quantity_amount=None,
     quantity_unit=None,
     catalog_ingredient_id=None,
+    nutrition_source_mode=None,
 ):
     require_active_catalog_link(catalog_ingredient_id, lock_catalog_entry(db, catalog_ingredient_id))
     if barcode_binding:
@@ -142,6 +171,8 @@ def insert_user_ingredient(
         quantity_unit=quantity_unit,
         catalog_ingredient_id=catalog_ingredient_id,
     )
+    if nutrition_source_mode is not None:
+        _set_nutrition_source(row, {"mode": nutrition_source_mode, "revision": uuid4().hex})
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -175,7 +206,11 @@ def update_user_ingredient(db: Session, *, user_id: int, ingredient_id: int, val
     catalog_changed = values is not None and "catalog_ingredient_id" in values and catalog_id != row.catalog_ingredient_id
     name_changed = values is not None and row.name != values["name"]
     label_changed = values is not None and "manual_nutrition" in values
+    source_changed = values is not None and "nutrition_source" in values
+    old_source = (row.nutrition_data or {}).get(_NUTRITION_SOURCE_KEY)
     old_label = manual_label(row)
+    if source_changed and nutrition_source_version(row) != values["expected_nutrition_source_version"]:
+        raise HTTPException(409, detail={"code": "nutrition_source_changed"})
     if label_changed:
         current_revision = old_label["revision"] if old_label else None
         if (current_revision != values["expected_manual_nutrition_revision"]
@@ -184,6 +219,8 @@ def update_user_ingredient(db: Session, *, user_id: int, ingredient_id: int, val
     if catalog_changed:
         require_active_catalog_link(catalog_id, catalog_entry)
         row.catalog_ingredient_id = catalog_id
+    if source_changed and row.catalog_ingredient_id is None and values["nutrition_source"] is not None:
+        raise HTTPException(422, detail={"code": "nutrition_source_requires_catalog"})
     old_binding = barcode_binding(row)
     barcode_changed = new_binding is not None and (
         old_binding is None or old_binding["barcode"] != new_binding["barcode"]
@@ -202,6 +239,11 @@ def update_user_ingredient(db: Session, *, user_id: int, ingredient_id: int, val
             row.nutrition_data = _set_manual_label(row.nutrition_data, old_label, active=False)
         elif new_binding:
             row.nutrition_data = {**row.nutrition_data, _MANUAL_LABEL_KEY: old_label}
+    if source_changed:
+        mode = values["nutrition_source"]
+        _set_nutrition_source(row, {"mode": mode, "revision": uuid4().hex} if mode else None)
+    elif old_source:
+        _set_nutrition_source(row, old_source if row.catalog_ingredient_id is not None else None)
     if values is not None:
         date_changed = row.expiry_date != values["expiry_date"]
         # Older editors omit the time. Carry it only when they keep the same date.

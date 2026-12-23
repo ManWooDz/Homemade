@@ -7,7 +7,7 @@ import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import BarcodeScanner from "../components/BarcodeScanner";
 import { useAuth } from "../context/AuthContext";
-import { toUserFacingBarcodeError } from "../utils/barcodeValidation";
+import { BARCODE_NOT_FOUND_MESSAGE, toUserFacingBarcodeError } from "../utils/barcodeValidation";
 
 export default function BarcodeScanPage({
     onBack,
@@ -105,16 +105,16 @@ export default function BarcodeScanPage({
                                 {t(errorMessage)}
                             </p>
                             <p className="text-base text-gray-900 break-all">{t("เลขบาร์โค้ด")} {barcode}</p>
-                            <div className="flex flex-col gap-3 w-full">
-                                <button
+                            <div className="flex w-full flex-col gap-3 px-2">
+                                {errorMessage !== BARCODE_NOT_FOUND_MESSAGE && <button
                                     type="button"
                                     onClick={() => handleDetected(barcode)}
                                     className="min-h-11 px-4 py-3 rounded-full text-sm font-bold text-white bg-[#B93E25] hover:bg-[#9F341F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25] transition"
-                                >{t("ค้นหาอีกครั้ง")}</button>
+                                >{t("ค้นหาอีกครั้ง")}</button>}
                                 <button
                                     type="button"
                                     onClick={handleRetry}
-                                    className="min-h-11 px-4 py-3 rounded-full text-sm font-bold text-gray-700 border border-gray-300 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]"
+                                    className={`min-h-11 rounded-full border px-4 py-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25] ${errorMessage === BARCODE_NOT_FOUND_MESSAGE ? "border-[#B93E25] bg-[#B93E25] text-white hover:bg-[#9F351F]" : "border-gray-400 text-gray-700 hover:bg-gray-50"}`}
                                 >{t("แก้เลขหรือสแกนใหม่")}</button>
                             </div>
                         </div>

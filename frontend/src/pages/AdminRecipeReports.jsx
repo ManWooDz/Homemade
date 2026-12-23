@@ -78,7 +78,12 @@ function ReportQueue({ copy, locale, source, status, cursor, onSource, onStatus,
         </div>
         <ResourceFeedback resource={resource} copy={copy} />
         {!resource.pending && !resource.error && items.length === 0 && (
-            <AdminEmpty>{copy("ยังไม่มีรายงานในมุมมองนี้", "No reports in this view.")}</AdminEmpty>
+            <div>
+                <AdminEmpty>{copy("ยังไม่มีรายงานในมุมมองนี้", "No reports in this view.")}</AdminEmpty>
+                {(status || source) && <button type="button" className={`${button} mt-3`} onClick={() => { onStatus(""); onSource(""); }}>
+                    {copy("ล้างตัวกรองรายงาน", "Clear report filters")}
+                </button>}
+            </div>
         )}
         {items.length > 0 && <ul className="admin-list">
             {items.map(report => <AdminRow key={report.id} title={report.recipe_name} onClick={() => onSelect(report.id)}

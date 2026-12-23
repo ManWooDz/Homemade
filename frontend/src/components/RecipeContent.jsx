@@ -86,7 +86,7 @@ export default function RecipeContent({ recipe, title = recipe.recipe_name, onDo
       {onDone && (
         <button
           onClick={onDone}
-          className="recipe-primary-action bg-[#EF5A3A] text-white px-5 py-4.5 rounded-full text-lg font-bold shadow-md mt-6 w-full mb-8 hover:bg-orange-600 transition"
+          className="recipe-primary-action bg-[#B93E25] text-white px-5 py-4.5 rounded-full text-lg font-bold shadow-md mt-6 w-full mb-8 hover:bg-[#9F351F] transition"
         >{t("เสร็จสิ้น")}</button>
       )}
     </>

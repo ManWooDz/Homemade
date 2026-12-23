@@ -1,16 +1,16 @@
 import PageShell from "../components/PageShell";
 import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Star } from "lucide-react";
 import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
-import { motion as Motion, useMotionValue, animate } from "framer-motion";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import RecipeContent from "../components/RecipeContent";
 import RecipeSheet from "../components/RecipeSheet";
 import RecipeGenerating from "../components/RecipeGenerating";
 import RecipeReportAction from "../components/RecipeReportAction";
+import AppDialog from "../components/AppDialog";
 
 export default function CookingPage({
   recipe,
@@ -30,7 +30,10 @@ export default function CookingPage({
     const { t } = useLocale();
   console.log("CookingPage");
 
-  const [showRatingModal, setShowRatingModal] = useState(false);
+  const ratingDialog = useRef(null);
+  const promptedHistoryId = useRef(null);
+  const pendingDestination = useRef(null);
+  const ratingPending = useRef(false);
   const [selectedRating, setSelectedRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
   const [selectedTag, setSelectedTag] = useState(null);
@@ -48,49 +51,52 @@ export default function CookingPage({
     5: "Amazing, love it!",
   };
 
-  const ratingSheetY = useMotionValue(0);
-
-  const expandRatingSheet = () => {
-    animate(ratingSheetY, -200, { type: "spring", stiffness: 300, damping: 30 });
-  };
-
-  const collapseRatingSheet = () => {
-    animate(ratingSheetY, 0, { type: "spring", stiffness: 300, damping: 30 });
-  };
-
-  const finishCooking = () => {
+  const leaveRecipe = destination => {
+    const historyId = generatedRecipe?._historyId;
+    if (ratingDialog.current?.open) return;
+    if (historyId == null || historyItem?.stars > 0 || promptedHistoryId.current === historyId) {
+      destination();
+      return;
+    }
+    promptedHistoryId.current = historyId;
+    pendingDestination.current = destination;
     setSelectedRating(0);
     setHoverRating(0);
     setSelectedTag(null);
     setFeedbackText("");
     setRatingError("");
-    setRatingSubmitting(false);
-    ratingSheetY.set(0);
-    setShowRatingModal(true);
+    ratingDialog.current?.showModal();
   };
+
+  const finishCooking = () => leaveRecipe(() => setActiveTab("home"));
 
   const submitRating = async () => {
     const historyId = generatedRecipe?._historyId;
-    if (historyId == null || ratingSubmitting) return;
+    if (historyId == null || !selectedRating || ratingPending.current) return;
+    ratingPending.current = true;
     setRatingSubmitting(true);
     setRatingError("");
-    const ok = await onRateRecipe?.(historyId, {
-      stars: selectedRating,
-      tag: selectedTag,
-      feedback: feedbackText,
-    });
-    setRatingSubmitting(false);
-    if (!ok) {
+    try {
+      const ok = await onRateRecipe?.(historyId, {
+        stars: selectedRating,
+        tag: selectedTag,
+        feedback: feedbackText,
+      });
+      if (ok) completeRating();
+      else setRatingError("บันทึกไม่สำเร็จ ลองอีกครั้ง");
+    } catch {
       setRatingError("บันทึกไม่สำเร็จ ลองอีกครั้ง");
-      return;
+    } finally {
+      ratingPending.current = false;
+      setRatingSubmitting(false);
     }
-    setShowRatingModal(false);
-    setActiveTab("home");
   };
 
-  const skipRating = () => {
-    setShowRatingModal(false);
-    setActiveTab("home");
+  const completeRating = () => {
+    const destination = pendingDestination.current;
+    pendingDestination.current = null;
+    ratingDialog.current?.close();
+    destination?.();
   };
 
   // Loading Screen
@@ -111,7 +117,7 @@ export default function CookingPage({
           )}
           <button
             onClick={onBack}
-            className="bg-[#EF5A3A] text-white px-6 py-2 rounded-full font-medium shadow-sm"
+            className="min-h-11 rounded-full bg-[#B93E25] px-6 py-2 font-medium text-white hover:bg-[#9F351F]"
           >{t("กลับไปแก้ไข")}</button>
           <BottomMenu activeTab={activeTab} setActiveTab={setActiveTab} />
 
@@ -119,68 +125,30 @@ export default function CookingPage({
     );
   }
 
-  const renderRatingModal = () =>
-    showRatingModal && (
-      <Motion.div
-        className="absolute left-0 right-0 mx-auto w-full max-w-107.5 bg-white rounded-t-[40px] shadow-[0_-10px_40px_rgba(0,0,0,0.15)] z-50"
-        drag="y"
-        dragConstraints={{ top: -200, bottom: 0 }}
-        dragElastic={0.05}
-        onDragEnd={() => {
-          if (ratingSheetY.get() < -100) {
-            expandRatingSheet();
-          } else {
-            collapseRatingSheet();
-          }
-        }}
-        style={{ top: "45%", height: "90%", y: ratingSheetY }}
-      >
-        <div className="w-full flex justify-center pt-4 pb-2">
-          <div className="w-12 h-1.5 bg-gray-200 rounded-full"></div>
-        </div>
+  const renderRatingModal = () => (
+      <AppDialog dialogRef={ratingDialog} busy={ratingSubmitting} title={t("How do you like it?")}
+        description={t("Rate your meal with this recipe?")}>
+        <fieldset disabled={ratingSubmitting} className="mt-4 min-w-0 space-y-4">
 
-        <div className="px-6 h-full overflow-y-auto pb-6 scrollbar-hide">
-          <div className="w-24 h-24 rounded-full overflow-hidden shadow-sm mx-auto mb-4">
-            <img
-              src={recipe?.image || "backend/images/No-image-available.png"}
-              alt={generatedRecipe?.recipe_name}
-              className="w-full h-full object-cover"
-            />
-          </div>
-
-          {selectedRating === 0 ? (
-            <>
-              <h3 className="text-xl font-bold text-[#EF5A3A] text-center mb-1">{t("How do you like it?")}</h3>
-              <p className="text-sm text-gray-500 text-center mb-6">{t("Rate your meal with this recipe?")}</p>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-gray-500 text-center mb-1">{t("How do you like it?")}</p>
-              <h3 className="text-xl font-bold text-[#EF5A3A] text-center mb-6">
-                {t(RATING_MESSAGES[selectedRating])}
-              </h3>
-            </>
-          )}
-
-          <div className="flex items-center justify-center gap-2 mb-6">
+          <div className="flex flex-wrap items-center justify-center gap-1">
             {[1, 2, 3, 4, 5].map((n) => {
               const filled = n <= (hoverRating || selectedRating);
               return (
                 <button
                   key={n}
-                  onClick={() => {
-                    setSelectedRating(n);
-                    expandRatingSheet();
-                  }}
+                  type="button"
+                  aria-label={t("{count} ดาว", { count: n })}
+                  aria-pressed={selectedRating === n}
+                  onClick={() => setSelectedRating(n)}
                   onMouseEnter={() => setHoverRating(n)}
                   onMouseLeave={() => setHoverRating(0)}
-                  className="p-1"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-[#B93E25]"
                 >
                   <Star
-                    className={`w-9 h-9 transition-colors ${
+                    aria-hidden="true" className={`w-7 h-7 transition-colors ${
                       filled
-                        ? "text-orange-400 fill-orange-400"
-                        : "text-gray-300"
+                        ? "text-[#B93E25] fill-[#EF5A3A]"
+                        : "text-gray-500"
                     }`}
                   />
                 </button>
@@ -190,14 +158,17 @@ export default function CookingPage({
 
           {selectedRating > 0 && (
             <>
-              <div className="flex flex-wrap justify-center gap-2 mb-6">
+              <p role="status" className="text-center text-sm font-medium text-[#9F351F]">{t(RATING_MESSAGES[selectedRating])}</p>
+              <div className="flex flex-wrap justify-center gap-2">
                 {FEEDBACK_TAGS.map((tag) => (
                   <button
                     key={tag}
+                    type="button"
+                    aria-pressed={selectedTag === tag}
                     onClick={() => setSelectedTag(tag)}
-                    className={`px-4 py-2 rounded-full text-sm font-medium border transition ${
+                    className={`min-h-11 px-4 rounded-full text-sm font-medium border transition ${
                       selectedTag === tag
-                        ? "bg-[#EF5A3A] text-white border-[#EF5A3A]"
+                        ? "bg-[#B93E25] text-white border-[#B93E25]"
                         : "bg-white text-gray-700 border-gray-300"
                     }`}
                   >
@@ -206,53 +177,42 @@ export default function CookingPage({
                 ))}
               </div>
 
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-sm text-[#EF5A3A] font-medium">{t("Tell us more about your meals ...")}</span>
-                <span className="text-xs text-gray-400">
-                  {FEEDBACK_MAX_LEN - feedbackText.length}/{FEEDBACK_MAX_LEN}
-                </span>
-              </div>
-              <textarea
-                value={feedbackText}
-                onChange={(e) => setFeedbackText(e.target.value)}
-                maxLength={FEEDBACK_MAX_LEN}
-                placeholder={t("เช่น เผ็ด")}
-                className="w-full h-24 border border-gray-300 rounded-2xl p-3 text-sm text-gray-700 resize-none mb-6 focus:outline-none focus:border-[#EF5A3A]"
-              />
+              <label className="block space-y-2 text-sm font-medium text-gray-800">
+                <span className="block">{t("Tell us more about your meals ...")}</span>
+                <textarea value={feedbackText} onChange={event => setFeedbackText(event.target.value)}
+                  maxLength={FEEDBACK_MAX_LEN} placeholder={t("เช่น เผ็ด")}
+                  className="block w-full min-h-20 rounded-xl border border-gray-400 p-3 text-base text-gray-900 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-[#B93E25]" />
+              </label>
             </>
           )}
 
-          {generatedRecipe?._historyId == null && (
-            <p className="text-xs text-gray-400 text-center mb-2">{t("บันทึกคะแนนสำหรับสูตรนี้ไม่ได้")}</p>
-          )}
           {ratingError && (
-            <p className="text-sm text-red-600 text-center mb-2">{t(ratingError)}</p>
+            <p role="alert" className="text-sm text-red-800">{t(ratingError)}</p>
           )}
           <button
+            type="button"
             onClick={submitRating}
-            disabled={
-              selectedRating === 0 ||
-              ratingSubmitting ||
-              generatedRecipe?._historyId == null
-            }
-            className="bg-[#EF5A3A] text-white px-5 py-3 rounded-full text-base font-bold shadow-md w-full disabled:opacity-40 disabled:cursor-not-allowed hover:bg-orange-600 transition"
+            disabled={!selectedRating}
+            className="min-h-11 w-full rounded-full bg-[#B93E25] px-5 font-bold text-white hover:bg-[#9F351F] disabled:bg-gray-200 disabled:text-gray-600"
           >
             {ratingSubmitting ? t("กำลังส่ง...") : t("ส่งคะแนน")}
           </button>
-          <button
-            onClick={skipRating}
-            className="text-gray-400 text-sm font-medium w-full text-center mt-3"
-          >{t("ข้าม")}</button>
-        </div>
-      </Motion.div>
-    );
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" autoFocus onClick={() => { pendingDestination.current = null; ratingDialog.current?.close(); }}
+              className="min-h-11 rounded-full border border-gray-400 px-2 text-sm font-semibold text-gray-700 hover:bg-gray-100">{t("อ่านสูตรต่อ")}</button>
+            <button type="button" onClick={completeRating}
+              className="min-h-11 rounded-full border border-gray-400 px-2 text-sm font-semibold text-gray-700 hover:bg-gray-100">{t("ข้าม")}</button>
+          </div>
+        </fieldset>
+      </AppDialog>
+  );
 
   return (
     <PageShell className="cooking-page-screen" contained key="recipe">
 
         {/* Header & Logo Area for Both Flows */}
         <div className="pt-8 px-6 flex items-center justify-center relative z-20 shrink-0 mb-4 bg-white">
-          <PageBackButton onClick={onBack} />
+          <PageBackButton onClick={() => leaveRecipe(onBack)} />
           <RecipeFavoriteButton key={generatedRecipe._historyId ?? generatedRecipe.recipe_name}
             name={generatedRecipe.display_name ?? generatedRecipe.recipe_name} saved={historyItem?.is_favorite} pending={favoritePending}
             disabled={!historyItem} onToggle={() => onToggleFavorite?.(historyItem.id)} className="absolute right-6" />
@@ -281,7 +241,7 @@ export default function CookingPage({
         </RecipeSheet>
 
         {/* Bottom Navigation */}
-        <BottomMenu activeTab={activeTab} setActiveTab={setActiveTab} />
+        <BottomMenu activeTab={activeTab} setActiveTab={tab => leaveRecipe(() => setActiveTab(tab))} />
 
         {renderRatingModal()}
 

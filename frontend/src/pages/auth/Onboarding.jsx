@@ -7,6 +7,8 @@ import { emptyCookingPreferences, serializeCookingPreferences, cookingPreference
 import Picker from "react-mobile-picker";
 import HeaderLogo from "../../components/HeaderLogo";
 import BackButton from "../../components/BackButton";
+import AppDialog from "../../components/AppDialog";
+import { MAX_PROFILE_AGE, MIN_PROFILE_AGE } from "../../utils/profileValidation";
 import { ChevronRight } from "lucide-react";
 import { OptionChips, OptionList } from "../../components/OptionPicker";
 import {
@@ -23,7 +25,7 @@ import {
   toggleInList,
 } from "../../constants/preferenceOptions";
 
-const AGES = Array.from({ length: 66 }, (_, i) => String(15 + i));
+const AGES = Array.from({ length: MAX_PROFILE_AGE - MIN_PROFILE_AGE + 1 }, (_, i) => String(MIN_PROFILE_AGE + i));
 const AGE_ITEM_HEIGHT = 44; // matches the h-11 row rendered for each Picker.Item
 
 function StepCounter({ step, total }) {
@@ -62,6 +64,7 @@ export default function Onboarding() {
   const [isSaving, setIsSaving] = useState(false);
   const savePending = useRef(false);
   const contentRef = useRef(null);
+  const exitDialog = useRef(null);
 
   useEffect(() => {
     contentRef.current.scrollTop = 0;
@@ -89,11 +92,7 @@ export default function Onboarding() {
     if (savePending.current) return;
     setStepError("");
     if (step === 1) {
-      if (window.history.state?.idx > 0) {
-        navigate(-1);
-      } else {
-        navigate("/login");
-      }
+      exitDialog.current?.showModal();
       return;
     }
     setStep((s) => s - 1);
@@ -222,15 +221,17 @@ export default function Onboarding() {
                 role="spinbutton"
                 tabIndex={0}
                 aria-label={t("อายุ")}
-                aria-valuemin={15}
-                aria-valuemax={80}
+                aria-valuemin={MIN_PROFILE_AGE}
+                aria-valuemax={MAX_PROFILE_AGE}
                 aria-valuenow={Number(pickerValue.age)}
                 aria-valuetext={`${pickerValue.age} ${t("ปี")}`}
                 onKeyDown={(event) => {
                   if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
                   event.preventDefault();
                   const age = Number(pickerValue.age);
-                  setPickerValue({ age: String(event.key === "Home" ? 15 : event.key === "End" ? 80 : Math.min(80, Math.max(15, age + (event.key === "ArrowUp" ? 1 : -1)))) });
+                  const next = event.key === "Home" ? MIN_PROFILE_AGE : event.key === "End" ? MAX_PROFILE_AGE
+                    : Math.min(MAX_PROFILE_AGE, Math.max(MIN_PROFILE_AGE, age + (event.key === "ArrowUp" ? 1 : -1)));
+                  setPickerValue({ age: String(next) });
                 }}
                 className="w-full max-w-[200px] custom-picker-container cursor-grab active:cursor-grabbing select-none"
                 onPointerDown={handleAgePointerDown}
@@ -368,6 +369,13 @@ export default function Onboarding() {
             {!isSaving && <ChevronRight aria-hidden="true" className="w-5 h-5" />}
           </button>
         </div>
+        <AppDialog dialogRef={exitDialog} title={t("ออกจากแบบสอบถามหรือไม่?")}
+          description={t("คำตอบที่ยังไม่ได้บันทึกจะหายไป และระบบจะพาคุณกลับไปหน้าเข้าสู่ระบบ")}>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button type="button" autoFocus onClick={() => exitDialog.current?.close()} className="min-h-11 rounded-full border border-gray-400 px-4 font-semibold hover:bg-gray-100">{t("ทำต่อ")}</button>
+            <button type="button" onClick={() => navigate("/login", { replace: true })} className="min-h-11 rounded-full bg-[#B93E25] px-4 font-semibold text-white hover:bg-[#9F351F]">{t("กลับไปหน้าเข้าสู่ระบบ")}</button>
+          </div>
+        </AppDialog>
       </div>
     </div>
   );

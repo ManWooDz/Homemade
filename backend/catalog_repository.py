@@ -36,9 +36,11 @@ def matching_catalog_ids(term):
     )
 
 
-def catalog_entries(db, term, *, active_only=False):
+def catalog_entries(db, term, *, active_only=False, ingredient_id=None):
     query = select(CatalogIngredient)
-    if term.strip():
+    if ingredient_id is not None:
+        query = query.where(CatalogIngredient.id == ingredient_id)
+    elif term.strip():
         query = query.where(CatalogIngredient.id.in_(matching_catalog_ids(term)))
     if active_only:
         query = query.where(CatalogIngredient.status == "active")
@@ -77,10 +79,10 @@ def nutrition_payload(row):
             "carbs_g": row.carbs_g, "fat_g": row.fat_g}
 
 
-def catalog_payloads(db, entries, *, admin=False):
+def catalog_payloads(db, entries, *, admin=False, include_nutrition=False):
     names = catalog_names_by_id(db, [row.id for row in entries])
     nutrition = {}
-    if admin and entries:
+    if (admin or include_nutrition) and entries:
         ids = {row.nutrition_id for row in entries if row.nutrition_id is not None}
         nutrition = {row.id: nutrition_payload(row) for row in db.scalars(
             select(IngredientNutrition).where(IngredientNutrition.id.in_(ids))
@@ -93,6 +95,9 @@ def catalog_payloads(db, entries, *, admin=False):
         if admin:
             item.update(status=row.status, version=row.version, source_ref=row.source_ref,
                         nutrition_id=row.nutrition_id, nutrition=nutrition.get(row.nutrition_id))
+        elif include_nutrition:
+            reference = nutrition.get(row.nutrition_id)
+            item["nutrition"] = {key: value for key, value in reference.items() if key not in {"id", "name"}} if reference else None
         items.append(item)
     return items
 

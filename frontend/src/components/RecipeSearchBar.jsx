@@ -9,11 +9,11 @@ export default function RecipeSearchBar({ value, onChange, onOpenFilters, filter
                 <Search aria-hidden="true" className="w-5 h-5 shrink-0 text-gray-500 mr-2" />
                 <input type="text" placeholder={t(placeholder)} aria-label={t(placeholder)} value={value}
                     onChange={(e) => onChange(e.target.value)}
-                    className="min-w-0 w-full outline-none text-gray-600 bg-transparent text-base" />
+                    className="min-w-0 w-full outline-none text-gray-900 placeholder:text-gray-500 bg-transparent text-base" />
             </div>
             <button type="button" onClick={onOpenFilters} aria-label={t("Explore recipe by")}
                 aria-expanded={filtersOpen} aria-controls="recipe-filter-panel"
-                className="shrink-0 bg-[#EF5A3A] p-3 rounded-full text-white shadow-sm hover:bg-orange-600 transition relative focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]">
+                className="shrink-0 bg-[#B93E25] p-3 rounded-full text-white shadow-sm hover:bg-[#9F351F] transition relative focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]">
                 <SlidersHorizontal aria-hidden="true" className="w-5 h-5" />
                 {filtersActive && <span className="absolute -top-1 -right-1 w-3 h-3 bg-gray-900 rounded-full border-2 border-white" />}
             </button>

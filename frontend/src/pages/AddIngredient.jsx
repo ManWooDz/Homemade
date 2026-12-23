@@ -12,7 +12,9 @@ import FridgeCatalogPicker from "../components/FridgeCatalogPicker";
 import AvatarCropper from "../components/AvatarCropper";
 import { profileImageError, profileErrorKey } from "../utils/profileValidation";
 import { toUserIngredientCreate } from "../utils/ingredientPayload";
-import { manualNutritionDraft, parseManualNutrition } from "../utils/manualNutrition";
+import { manualNutritionCopy, manualNutritionDraft, parseManualNutrition } from "../utils/manualNutrition";
+import FridgeNutritionSource from "../components/FridgeNutritionSource";
+import FoodThumbnail from "../components/FoodThumbnail";
 import { hasIncompleteExpiryTime, INCOMPLETE_EXPIRY_TIME_MESSAGE, sortByExpiry } from "../utils/expiry";
 import { QUANTITY_UNITS, ENGLISH_QUANTITY_LABELS } from "../utils/quantityUnits";
 import { useAuth } from "../context/AuthContext";
@@ -35,6 +37,7 @@ export default function AddIngredient({
     const [category, setCategory] = useState(prefill?.category ||
         (recipeIngredient ? (categories.includes(recipeIngredient.category) ? recipeIngredient.category : "Other") : "Meat & poultry"));
     const [catalogItem, setCatalogItem] = useState(recipeIngredient ?? null);
+    const [nutritionSource, setNutritionSource] = useState(recipeIngredient ? "catalog" : null);
 
     const [searchTerm, setSearchTerm] = useState("");
     const [searchResults, setSearchResults] = useState([]);
@@ -104,30 +107,38 @@ export default function AddIngredient({
         if (!query) {
             setSearchResults([]);
             setSearchError("");
+            setIsSearching(false);
             return;
         }
+        const controller = new AbortController();
         const timer = setTimeout(async () => {
             setIsSearching(true);
             setSearchError("");
             try {
                 const response = await fetch(
                     `/api/ingredient-images/search?q=${encodeURIComponent(query)}`,
+                    { signal: controller.signal },
                 );
                 const result = await response.json();
-                if (result.status === "success") {
-                    setSearchResults(result.data.images);
+                if (controller.signal.aborted) return;
+                if (response.ok && result?.status === "success" && Array.isArray(result.data?.images)) {
+                    setSearchResults(result.data.images.filter(image => typeof image === "string" && image.trim()));
                 } else {
                     setSearchResults([]);
                     setSearchError("Search failed");
                 }
             } catch {
+                if (controller.signal.aborted) return;
                 setSearchResults([]);
                 setSearchError("Could not reach image search");
             } finally {
-                setIsSearching(false);
+                if (!controller.signal.aborted) setIsSearching(false);
             }
         }, 400);
-        return () => clearTimeout(timer);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
     }, [searchTerm, name]);
 
     const handleFileChange = (e) => {
@@ -178,7 +189,8 @@ export default function AddIngredient({
     };
 
     const handleSave = async (withoutBarcode = false) => {
-        if (!name.trim() || isSaving || isUploading || cropSource) return;
+        if (isSaving || isUploading || cropSource) return;
+        if (!name.trim()) { setSaveError("กรุณาระบุชื่อวัตถุดิบ"); return; }
         if (needsConfirmation && !withoutBarcode) return;
         if (expiryTimeEnabled && hasIncompleteExpiryTime(expiryTime)) {
             setSaveError(INCOMPLETE_EXPIRY_TIME_MESSAGE);
@@ -192,11 +204,11 @@ export default function AddIngredient({
         if (trimmedAmount !== "") {
             const parsed = Number(trimmedAmount);
             if (!(parsed > 0 && parsed <= 100000)) {
-                setSaveError("ปริมาณต้องมากกว่า 0 และไม่เกิน 100,000");
+                setSaveError("กรุณาระบุปริมาณมากกว่า 0 และไม่เกิน 100,000");
                 return;
             }
         }
-        const manual = parseManualNutrition(manualDraft);
+        const manual = nutritionSource === "catalog" ? {} : parseManualNutrition(manualDraft);
         if (manual.error) {
             setManualError(manual.error);
             return;
@@ -222,6 +234,7 @@ export default function AddIngredient({
                             catalogIngredientId: catalogItem?.id,
                         }),
                         ...(manual.value ? { manual_nutrition: manual.value } : {}),
+                        ...(catalogItem && nutritionSource ? { nutrition_source: nutritionSource } : {}),
                     }),
                 },
             );
@@ -277,7 +290,7 @@ export default function AddIngredient({
                         <section className="border-b border-gray-200 pb-6" aria-labelledby="ingredient-image-heading">
                             <div className="flex items-center gap-4 mb-4">
                                 <div className="w-16 h-16 shrink-0 rounded-xl bg-gray-50 overflow-hidden">
-                                    <img src={selectedImage} alt={t("Preview")} className="w-full h-full object-cover" />
+                                    <FoodThumbnail ingredient image={selectedImage} category={category} />
                                 </div>
                                 <h3 id="ingredient-image-heading" className="text-lg font-bold text-gray-900">{t("Find an Image")}</h3>
                             </div>
@@ -380,6 +393,8 @@ export default function AddIngredient({
                             <FridgeCatalogPicker apiFetch={apiFetch} initialQuery={name} selected={catalogItem}
                                 fixed={Boolean(recipeIngredient)} disabled={isSaving} onSelect={item => {
                                     setCatalogItem(item);
+                                    setNutritionSource(item ? "catalog" : null);
+                                    setManualError("");
                                     if (!item) return;
                                     if (!name.trim()) setName(item.name);
                                     if (categories.includes(item.category)) setCategory(item.category);
@@ -465,14 +480,16 @@ export default function AddIngredient({
                         {expiryTimeEnabled && expiryDate && <ExpiryTimeField value={expiryTime}
                             onChange={changeExpiryTime} inputClass={inputClass} />}
 
+                        <FridgeNutritionSource apiFetch={apiFetch} item={catalogItem} source={nutritionSource} disabled={isSaving} onChange={source => { setNutritionSource(source); setManualError(""); }}>
                         <ManualNutritionFields draft={manualDraft} error={manualError} disabled={isSaving}
                             onChange={(field, value) => {
                                 setManualDraft(current => ({ ...current, [field]: value }));
                                 setManualError("");
                             }} />
+                        </FridgeNutritionSource>
 
                         {/* Nutrition (read-only, from Open Food Facts scan) */}
-                        <NutritionBox nutrition={prefill?.nutrition_data} />
+                        {!nutritionSource && <NutritionBox nutrition={prefill?.nutrition_data} />}
                         {barcodeCode && <p className="text-sm text-gray-700 wrap-anywhere">
                             {t("สินค้า {name} · บาร์โค้ด {barcode}", { name: prefill.name, barcode: barcodeCode })}
                         </p>}
@@ -486,15 +503,15 @@ export default function AddIngredient({
                 </main>
 
                 <div hidden={!!cropSource} className="page-actions add-ingredient-actions shrink-0 border-t border-gray-200 bg-white px-5 pt-3 pb-4">
-                    {saveError && (
-                        <p role="alert" className="text-sm text-red-700 mb-3 leading-relaxed">
-                            {t(saveError)}
+                    {(saveError || manualError) && (
+                        <p role={saveError || nutritionSource === "catalog" ? "alert" : undefined} className="mb-3 text-pretty text-sm leading-relaxed text-red-700">
+                            {saveError ? t(saveError) : manualNutritionCopy[locale][manualError]}
                         </p>
                     )}
 
                     <button
                         onClick={() => handleSave()}
-                        disabled={!name.trim() || isSaving || isUploading || needsConfirmation}
+                        disabled={isSaving || isUploading || needsConfirmation}
                         className="w-full min-h-12 bg-[#B93E25] text-white py-3 px-4 rounded-full text-base font-semibold hover:bg-[#9F351F] disabled:opacity-50 transition-colors flex justify-center items-center"
                     >
                         {isSaving ? t("Saving...") : t("Add to My Fridge")}

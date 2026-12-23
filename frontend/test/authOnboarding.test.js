@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { MIN_PROFILE_AGE, MAX_PROFILE_AGE } from "../src/utils/profileValidation.js";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { OTHER_OPTION, toggleInList, NO_RESTRICTION } from "../src/constants/preferenceOptions.js";
@@ -89,7 +90,9 @@ test("age keyboard controls respect the existing 15–80 bounds", () => {
     visit(component);
     for (const [age, key, expected] of [["25", "ArrowUp", "26"], ["25", "ArrowDown", "24"], ["80", "ArrowUp", "80"], ["15", "ArrowDown", "15"], ["25", "Home", "15"], ["25", "End", "80"]]) {
         let result, prevented = false;
-        const onKeyDown = new Function("pickerValue", "setPickerValue", `return ${source.slice(keyboard.start, keyboard.end)}`)({ age }, value => { result = value; });
+        const onKeyDown = new Function("pickerValue", "setPickerValue", "MIN_PROFILE_AGE", "MAX_PROFILE_AGE", `return ${source.slice(keyboard.start, keyboard.end)}`)(
+            { age }, value => { result = value; }, MIN_PROFILE_AGE, MAX_PROFILE_AGE,
+        );
         onKeyDown({ key, preventDefault: () => { prevented = true; } });
         assert.deepEqual(result, { age: expected });
         assert.equal(prevented, true);

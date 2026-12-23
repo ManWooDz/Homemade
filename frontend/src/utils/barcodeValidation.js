@@ -23,8 +23,10 @@ export function createCameraBarcodeConfirmation() {
 }
 
 // The lookup endpoint can return raw provider exceptions; keep them out of the UI.
+export const BARCODE_NOT_FOUND_MESSAGE = "ไม่พบข้อมูลสินค้าจากบาร์โค้ดนี้ กรุณาสแกนใหม่หรือกรอกข้อมูลวัตถุดิบด้วยตนเอง";
+
 export function toUserFacingBarcodeError(message) {
     return message === "Product not found"
-        ? "ยังไม่พบสินค้านี้ในฐานข้อมูล ตรวจเลขอีกครั้งหรือเพิ่มวัตถุดิบเองได้"
+        ? BARCODE_NOT_FOUND_MESSAGE
         : "ค้นหาสินค้าไม่สำเร็จ ลองค้นหาอีกครั้งหรือเพิ่มวัตถุดิบเองได้";
 }

@@ -1,4 +1,5 @@
 import PageShell from "../components/PageShell";
+import FoodThumbnail from "../components/FoodThumbnail";
 import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
 import NotificationBell from "../components/NotificationBell";
@@ -261,18 +262,7 @@ export default function UserIngredients({
                                 >
                                     <div className="flex items-center gap-4">
                                         <div className="w-12 h-12 bg-gray-50 rounded-full overflow-hidden shrink-0 border border-gray-100">
-                                            <img
-                                                src={
-                                                    ing.image ||
-                                                    "/images/No-image-available.png"
-                                                }
-                                                alt={ing.name}
-                                                className="w-full h-full object-cover"
-                                                onError={(e) => {
-                                                    e.target.src =
-                                                        "/images/No-image-available.png";
-                                                }}
-                                            />
+                                            <FoodThumbnail ingredient image={ing.image} category={ing.category} />
                                         </div>
                                         <div className="flex flex-col">
                                             <span className="font-semibold text-gray-800 text-lg leading-normal">

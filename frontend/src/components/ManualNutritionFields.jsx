@@ -70,7 +70,7 @@ export default function ManualNutritionFields({
                                     onChange={event => onChange(key, event.target.value)} />
                             </label>)}
                         </div>
-                        <p className="text-sm leading-relaxed text-gray-700">{copy.partial}</p>
+                        <p className="text-pretty text-sm leading-relaxed text-gray-700">{copy.partial}</p>
                         {(pending || productChanged) && <label className="flex min-h-11 items-center gap-2 text-sm text-gray-800">
                             <input type="checkbox" className="size-4 shrink-0 accent-[#B93E25]"
                                 checked={confirmed} onChange={event => onConfirmChange(event.target.checked)} />

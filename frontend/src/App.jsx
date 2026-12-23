@@ -2,6 +2,8 @@ import PageShell from "./components/PageShell";
 import FoodBlogBanner from "./components/FoodBlogBanner";
 import RecipeSearchBar from "./components/RecipeSearchBar";
 import RecipeFavoriteButton from "./components/RecipeFavoriteButton";
+import FoodThumbnail from "./components/FoodThumbnail";
+import { hasFoodPhoto } from "./utils/foodThumbnail";
 import { matchesRecipeFilters, recipeIngredients } from "./utils/recipeFilters";
 import { useLocale } from "./context/LocaleContext";
 import { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback } from "react";
@@ -683,8 +685,10 @@ function App() {
         filterRecipes.forEach((recipe) => {
             recipeIngredients(recipe).forEach((ing) => {
                 const key = (ing.name || "").toLowerCase().trim();
-                if (key && !map.has(key)) {
-                    map.set(key, { name: key, image: ing.image || logo });
+                if (!key) return;
+                const existing = map.get(key);
+                if (!existing || (!hasFoodPhoto(existing.image, true) && hasFoodPhoto(ing.image, true))) {
+                    map.set(key, { name: key, image: ing.image, category: ing.catalog_category });
                 }
             });
         });
@@ -695,7 +699,7 @@ function App() {
         ing.name.includes(filterIngredientQuery.trim().toLowerCase()),
     );
     const selectedIngredientObjs = selectedIngredientNames.map((name) =>
-        allIngredients.find((ingredient) => ingredient.name === name) || { name, image: logo },
+        allIngredients.find((ingredient) => ingredient.name === name) || { name },
     );
 
     useLayoutEffect(() => {
@@ -891,7 +895,7 @@ function App() {
                                         onClick={() => setFilterTab(tab.key)}
                                         className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition ${
                                             filterTab === tab.key
-                                                ? "bg-[#EF5A3A] text-white"
+                                                ? "bg-[#B93E25] text-white"
                                                 : "bg-white border border-gray-300 text-gray-600"
                                         }`}
                                     >
@@ -940,15 +944,7 @@ function App() {
                                                             >
                                                                 <div className="relative w-14 h-14">
                                                                     <div className="w-14 h-14 rounded-full overflow-hidden bg-gray-100">
-                                                                        <img
-                                                                            src={
-                                                                                ing.image
-                                                                            }
-                                                                            alt={
-                                                                                ing.name
-                                                                            }
-                                                                            className="w-full h-full object-cover"
-                                                                        />
+                                                                        <FoodThumbnail ingredient image={ing.image} category={ing.category} />
                                                                     </div>
                                                                     <span className="absolute -top-1 -right-1 w-5 h-5 bg-gray-900 text-white rounded-full flex items-center justify-center border-2 border-white">
                                                                         <X className="w-3 h-3" />
@@ -987,13 +983,7 @@ function App() {
                                                                     : ""
                                                             }`}
                                                         >
-                                                            <img
-                                                                src={
-                                                                    ing.image
-                                                                }
-                                                                alt={ing.name}
-                                                                className="w-full h-full object-cover"
-                                                            />
+                                                            <FoodThumbnail ingredient image={ing.image} category={ing.category} />
                                                         </div>
                                                         <span
                                                             className={`text-xs capitalize text-center break-words w-full ${
@@ -1060,7 +1050,7 @@ function App() {
                                 >{t("Clear")}</button>
                                 <button
                                     onClick={applyFilters}
-                                    className="flex-1 py-3 rounded-full text-sm font-bold text-white bg-[#EF5A3A] shadow-md hover:bg-orange-600 transition"
+                                    className="flex-1 min-h-11 rounded-full bg-[#B93E25] py-3 text-sm font-bold text-white hover:bg-[#9F351F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]"
                                 >{t("Apply")}</button>
                             </div>
                         </div>
@@ -1266,7 +1256,6 @@ function App() {
                 expiryTimeEnabled={expiryTimeEnabled}
                 key={selectedIngredientDetail?.id}
                 ingredient={userIngredients.find(item => item.id === selectedIngredientDetail?.id) ?? selectedIngredientDetail}
-                userIngredients={userIngredients}
                 setUserIngredients={setUserIngredients}
                 onUpdated={(item) => {
                     setSelectedIngredientDetail(item);
@@ -1477,8 +1466,8 @@ function App() {
                                 aria-pressed={selectedCategory === category}
                                 className={`min-h-11 shrink-0 max-w-full px-5 py-2 rounded-full text-sm font-medium whitespace-nowrap shadow-sm transition cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25] ${
                                     selectedCategory === category
-                                        ? "bg-[#EF5A3A] text-white"
-                                        : "bg-white border border-[#EF5A3A] text-[#EF5A3A] hover:bg-orange-50"
+                                        ? "bg-[#B93E25] text-white"
+                                        : "bg-white border border-[#B93E25] text-[#9F351F] hover:bg-orange-50"
                                 }`}
                             >
                                 {t(category)}
@@ -1494,22 +1483,18 @@ function App() {
                         {filteredRecipes.map((recipe) => (
                             <div
                                 key={recipe.id}
-                                className="bg-white border border-gray-200 rounded-3xl p-3 shadow-sm relative group cursor-pointer"
-                                onClick={() => openBaseRecipe(recipe, "home")}
+                                className="relative group rounded-3xl border border-gray-200 bg-white p-3"
                             >
                                 <RecipeFavoriteButton name={t(recipe.name)} saved={favoriteRecipeIds.includes(recipe.id)}
                                     pending={isBaseFavoritePending(recipe.id)}
                                     onToggle={() => toggleFavorite(recipe.id)} className="absolute top-2 right-2 z-10" />
-                                <div className="w-full aspect-square bg-gray-100 rounded-full mb-3 overflow-hidden">
-                                    <img
-                                        src={recipe.image}
-                                        alt={t(recipe.name)}
-                                        className="w-full h-full object-cover"
-                                    />
-                                </div>
-                                <h4 className="font-bold text-gray-800 mb-2 truncate">
-                                    {t(recipe.name)}
-                                </h4>
+                                <button type="button" onClick={() => openBaseRecipe(recipe, "home")}
+                                    className="block w-full rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]">
+                                    <span className="mb-3 block aspect-square w-full overflow-hidden rounded-full">
+                                        <FoodThumbnail image={recipe.image} />
+                                    </span>
+                                    <span className="mb-2 block font-bold text-gray-800 wrap-anywhere">{t(recipe.name)}</span>
+                                </button>
                                 <div className="flex flex-col gap-1">
                                     {recipe.tags &&
                                         recipe.tags
@@ -1564,7 +1549,7 @@ function FilterCheckboxList({ options, selected, onToggle, emojiMap, available }
                     >
                         <span className={`font-medium text-base ${unavailable ? "text-gray-600" : "text-black"}`}>
                             {emojiMap?.[option] && (
-                                <span className="mr-2">{emojiMap[option]}</span>
+                                <span aria-hidden="true" className="mr-2">{emojiMap[option]}</span>
                             )}
                             {t(option)}
                             {unavailable && <span className="block text-xs font-normal mt-1">{t("No recipes support this option yet")}</span>}

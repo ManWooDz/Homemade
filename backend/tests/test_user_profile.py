@@ -20,7 +20,7 @@ class ProfileValidationTests(unittest.TestCase):
     def test_name_unicode_trimming_and_boundaries(self):
         self.assertEqual(validate_display_name("  เชฟ 🌶️  "), "เชฟ 🌶️")
         self.assertEqual(validate_display_name("😀" * 50), "😀" * 50)
-        for value in ("", "  ", "😀" * 51, "chef\x00", "a\nb"):
+        for value in ("", "  ", "😀" * 51, "chef\x00", "a\nb", "\tchef", "chef\r\n", "\x85chef"):
             with self.subTest(value=repr(value)), self.assertRaises(ProfileValidationError):
                 validate_display_name(value)
 
@@ -147,6 +147,15 @@ class UserProfileEndpointTests(unittest.TestCase):
         self.save(name="original")
         response = self.save(name="changed", action="replace", image=b"spoofed")
         self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.client.get("/api/auth/me").json()["data"]["display_name"], "original")
+
+    def test_name_with_surrounding_control_characters_is_rejected_before_profile_update(self):
+        self.assertEqual(self.save(name="original", age="25").status_code, 200)
+        for name in ("\tchef", "chef\n", "ch\tef"):
+            with self.subTest(name=repr(name)):
+                response = self.save(name=name, age="40")
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()["code"], "profile_name_invalid")
         self.assertEqual(self.client.get("/api/auth/me").json()["data"]["display_name"], "original")
 
     def test_commit_failure_is_atomic_and_safe(self):

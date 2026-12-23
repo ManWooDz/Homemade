@@ -162,17 +162,22 @@ class CustomCookingTests(HistoryEndpointTestCase):
 
     def test_wrong_dish_or_method_never_creates_history(self):
         options = self.preview(proposal("หมูสับผัด", "Pork"), proposal("ต้มหมูสับ", "Pork Soup", "boil"))
-        for option, recipe in (
-            (options[0], {**SAFE, "recipe_name": "Another Dish"}),
-            (options[1], {**SAFE, "recipe_name": "Pork Soup"}),
+        for option, recipe, code in (
+            (options[0], {**SAFE, "recipe_name": "Another Dish"}, "selected_title_mismatch"),
+            (options[1], {**SAFE, "recipe_name": "Pork Soup"}, "selected_method_mismatch"),
         ):
             with self.subTest(option=option["name"]):
                 self.provider.generate_content.reset_mock()
                 self.provider.generate_content.return_value = provider_response(recipe, ("milk",))
-                result = self.post("recipes", self.selection(option))
+                with self.assertLogs("custom_cooking", level="WARNING") as captured:
+                    result = self.post("recipes", self.selection(option))
                 self.assertEqual(result["status"], "error", result)
                 self.assertEqual(self.provider.generate_content.call_count, 3)
                 self.assertEqual(self.counts(), (0, 0))
+                self.assertEqual([entry.getMessage() for entry in captured.records], [
+                    f"[Custom Cooking] validation attempt={attempt} stage=selected_dish reason_code={code}"
+                    for attempt in range(1, 4)
+                ])
 
     def test_nutrition_targets_guide_options_and_reject_changes_after_preview(self):
         targets = {"calories": {"max": 500}, "protein_g": {"min": 20, "max": 25}}

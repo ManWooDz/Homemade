@@ -211,8 +211,8 @@ test("fallback evidence keeps the actual source and explains why a manual label 
         { ingredient: "powder", source: "unresolved", status: "incomplete", reason: "product_relink_required", manual_label_reason: "manual_label_reconfirm" },
     ] });
     const [, milk, sauce, oil, powder] = html.split("<li ");
-    assert.match(milk, /Product label · Calculated.*The label you entered is missing required nutrient values/);
-    assert.match(sauce, /USDA · Calculated.*The recipe quantity and the label you entered use incompatible units/);
+    assert.match(milk, /Product label.*<details.*Calculated.*The label you entered is missing required nutrient values/);
+    assert.match(sauce, /USDA.*<details.*Calculated.*The recipe quantity and the label you entered use incompatible units/);
     assert.equal(sauce.match(/use incompatible units/g)?.length, 1);
     assert.match(oil, /Uses AI-estimated ingredient nutrition.*The recipe quantity is too ambiguous to use the label you entered/);
     assert.match(powder, /Scan again to confirm this product/);
@@ -263,7 +263,7 @@ for (const locale of ["th", "en"]) {
     test(`actual base-menu page consumes calculated nutrition and status in ${locale}`, () => {
         setLocale(locale);
         const html = renderToStaticMarkup(createElement(RecipeDetail, { recipe: { id: 1, name: "Base menu", review: 72, ingredients: [{ name: "kale" }], nutrition: macros, computed_nutrition: macros, nutrition_origin: "base_calculation", nutrition_partially_estimated: true, nutrition_calculation_reasons: ["source_unverified"] } }));
-        assert.ok(html.includes(locale === "en" ? "(72 Reviews)" : "(72 รีวิว)"));
+        assert.ok(html.includes(locale === "en" ? "72 reviews" : "72 รีวิว"));
         assert.ok(html.includes("Base menu"));
         assert.ok(html.includes("400 kcal"));
         assert.ok(html.includes(locale === "en" ? "Calculated with data limitations" : "คำนวณแล้ว แต่ข้อมูลยังมีข้อจำกัด"));

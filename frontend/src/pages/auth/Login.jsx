@@ -1,9 +1,10 @@
 import { useLocale } from "../../context/LocaleContext";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import HeaderLogo from "../../components/HeaderLogo";
 import PasswordInput from "../../components/PasswordInput";
 import { useAuth } from "../../context/AuthContext";
+import AppDialog from "../../components/AppDialog";
 
 export default function Login() {
     const { t } = useLocale();
@@ -14,6 +15,7 @@ export default function Login() {
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const suspensionDialog = useRef(null);
     const successMessage = location.state?.message;
 
     const handleSubmit = async (e) => {
@@ -25,6 +27,8 @@ export default function Login() {
         setIsSubmitting(false);
         if (result.success) {
             navigate("/home", { replace: true });
+        } else if (result.suspended) {
+            suspensionDialog.current?.showModal();
         } else {
             setError(result.error);
         }
@@ -110,6 +114,11 @@ export default function Login() {
                     </div>
                 </main>
             </div>
+            <AppDialog dialogRef={suspensionDialog} title={t("บัญชีถูกระงับชั่วคราว")}
+                description={suspension?.reason || t("บัญชีนี้ไม่สามารถเข้าสู่ระบบได้ในขณะนี้")}>
+                <button type="button" autoFocus onClick={() => suspensionDialog.current?.close()}
+                    className="mt-5 min-h-11 w-full rounded-full bg-[#B93E25] px-4 font-semibold text-white hover:bg-[#9F351F]">{t("ปิด")}</button>
+            </AppDialog>
         </div>
     );
 }

@@ -5,6 +5,7 @@ import NotificationBell from "../components/NotificationBell";
 import { useState } from "react";
 import { BookOpen, Plus, Sparkles, Star } from "lucide-react";
 import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
+import FoodThumbnail from "../components/FoodThumbnail";
 import RecipeSearchBar from "../components/RecipeSearchBar";
 import { matchesRecipeFilters } from "../utils/recipeFilters";
 import { BiSolidFoodMenu } from "react-icons/bi";
@@ -98,15 +99,16 @@ export default function Favorites({
                     <div className="px-5 mb-4 flex gap-2">
                         {[
                             { key: "base", label: "เมนูพื้นฐาน" },
-                            { key: "mine", label: "✨ สูตรของฉัน" },
+                            { key: "mine", label: "สูตรจาก AI" },
                         ].map((favoriteTab) => (
                             <button
                                 key={favoriteTab.key}
                                 onClick={() => onTabChange?.(favoriteTab.key)}
-                                className={`flex-1 py-2 rounded-full text-sm font-medium border transition ${
+                                aria-pressed={tab === favoriteTab.key}
+                                className={`flex-1 min-h-11 rounded-full border py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25] ${
                                     tab === favoriteTab.key
-                                        ? "bg-[#EF5A3A] text-white border-[#EF5A3A]"
-                                        : "bg-white text-[#EF5A3A] border-[#EF5A3A]"
+                                        ? "bg-[#B93E25] text-white border-[#B93E25]"
+                                        : "bg-white text-[#9F351F] border-[#B93E25] hover:bg-orange-50"
                                 }`}
                             >
                                 {t(favoriteTab.label)}
@@ -131,8 +133,8 @@ export default function Favorites({
                                 aria-pressed={selectedCategory === cat}
                                 className={`min-h-11 shrink-0 px-5 py-2 rounded-full text-sm font-medium whitespace-nowrap shadow-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25] ${
                                     selectedCategory === cat
-                                        ? "bg-[#EF5A3A] text-white"
-                                        : "bg-white border border-[#EF5A3A] text-[#EF5A3A] hover:bg-orange-50"
+                                        ? "bg-[#B93E25] text-white"
+                                        : "bg-white border border-[#B93E25] text-[#9F351F] hover:bg-orange-50"
                                 }`}
                             >
                                 {t(cat)}
@@ -143,16 +145,16 @@ export default function Favorites({
                     {allFavoriteRecipes.length === 0 && baseFavoritesLoading ? (
                         <p role="status" className="text-center mt-10 text-gray-600">{t("กำลังโหลดเมนูโปรด")}</p>
                     ) : allFavoriteRecipes.length === 0 ? (
-                        <div className="flex flex-col items-center text-center text-gray-400 mt-10">
+                        <div className="flex flex-col items-center text-center text-gray-600 mt-10">
                             <BiSolidFoodMenu className="w-12 h-12 mb-3" />
                             <p>{t("Add your favorite menus to get started")}</p>
                             <button
                                 onClick={onBack}
-                                className="mt-4 px-5 py-2 rounded-full text-sm font-medium bg-[#EF5A3A] text-white shadow-sm hover:bg-[#d94f30] transition"
+                                className="mt-4 min-h-11 rounded-full bg-[#B93E25] px-5 py-2 text-sm font-medium text-white hover:bg-[#9F351F]"
                             >{t("Discover new menu")}</button>
                         </div>
                     ) : favoriteRecipes.length === 0 ? (
-                        <div className="text-center text-gray-400 mt-10">
+                        <div className="text-center text-gray-600 mt-10">
                             <p>{t("No recipes match your search and filters. Try changing or clearing them.")}</p>
                         </div>
                     ) : (
@@ -169,11 +171,7 @@ export default function Favorites({
                                         onToggle={() => removeFavorite(toggleFavorite, recipe.id, t(recipe.name))}
                                         className="absolute top-2 right-2 z-10" />
                                     <div className="w-full aspect-square bg-gray-100 rounded-full mb-3 overflow-hidden">
-                                        <img
-                                            src={recipe.image}
-                                            alt={t(recipe.name)}
-                                            className={`w-full h-full object-cover ${readOnly ? "grayscale" : ""}`}
-                                        />
+                                        <FoodThumbnail image={recipe.image} className={readOnly ? "grayscale" : ""} />
                                     </div>
                                     <h4 className="font-bold text-gray-800 mb-2 truncate">
                                         {t(recipe.name)}
@@ -193,7 +191,7 @@ export default function Favorites({
                                                 ))}
                                     </div>
                                     <button type="button" aria-label={t("เปิดเมนู {name}", { name: t(recipe.name) })}
-                                        className="absolute bottom-3 right-3 bg-gray-900 text-white p-2 rounded-full shadow-md"
+                                        className="absolute bottom-3 right-3 grid size-11 place-items-center rounded-full bg-gray-900 text-white shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]"
                                         onClick={event => { event.stopPropagation(); onSelectRecipe(recipe); }}>
                                         {readOnly ? <BookOpen aria-hidden="true" className="w-5 h-5" /> : <Plus aria-hidden="true" className="w-5 h-5" />}
                                     </button>
@@ -207,12 +205,12 @@ export default function Favorites({
 
                     {tab === "mine" &&
                         (historyFavorites.length === 0 ? (
-                            <div className="flex flex-col items-center text-center text-gray-400 mt-10">
+                            <div className="flex flex-col items-center text-center text-gray-600 mt-10">
                                 <Sparkles className="w-12 h-12 mb-3" />
                                 <p>{t("ยังไม่มีสูตรที่กด ♥ ไว้")}</p>
                             </div>
                         ) : myRecipes.length === 0 ? (
-                            <div className="text-center text-gray-400 mt-10">
+                            <div className="text-center text-gray-600 mt-10">
                                 <p>{t("No recipes match your search and filters. Try changing or clearing them.")}</p>
                             </div>
                         ) : (

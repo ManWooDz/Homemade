@@ -58,7 +58,7 @@ for (const locale of ["th", "en"]) {
         const html = render({ min_minutes: 15, max_minutes: 20 });
         assert.ok(html.includes(locale === "en" ? "About 15–20 min" : "ประมาณ 15–20 นาที"));
         assert.ok(html.includes(locale === "en" ? "Named prepared ingredients are ready to use." : "วัตถุดิบสำเร็จรูปที่ระบุถือว่าเตรียมแล้ว"));
-        assert.ok(html.includes(locale === "en" ? "(72 Reviews)" : "(72 รีวิว)"));
+        assert.ok(html.includes(locale === "en" ? "72 reviews" : "72 รีวิว"));
         assert.ok(!html.includes("legacy unsupported time"));
     });
     test(`missing or invalid base-menu time stays unknown in ${locale}`, () => {

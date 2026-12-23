@@ -34,7 +34,7 @@ async function registrationRequest(path, body) {
             "Password must be at least 8 characters": "Password must be at least 8 characters",
             "Password must be at most 72 bytes": "รหัสผ่านยาวเกินไป กรุณาใช้ไม่เกิน 72 ไบต์",
             "Email already registered": "Email already registered",
-            "Invalid or expired registration code": "รหัสไม่ถูกต้องหรือหมดอายุ กรุณาส่งใหม่หรือเริ่มสมัครอีกครั้ง",
+            "Invalid or expired registration code": "รหัสยืนยันไม่ถูกต้องหรือหมดอายุ กรุณาขอรหัสใหม่ หากขอรหัสใหม่ไม่ได้ให้เริ่มสมัครสมาชิกอีกครั้ง",
             "Could not send registration code": "ส่งรหัสยืนยันไม่สำเร็จ กรุณาลองอีกครั้ง",
         };
         return { success: false, error: response.status === 429
@@ -155,7 +155,7 @@ export function AuthProvider({ children }) {
         if (!response.ok) {
             const blocked = await readSuspension(response);
             setSuspension(blocked);
-            if (blocked) return { success: false };
+            if (blocked) return { success: false, suspended: true };
             return { success: false, error: "Enter a valid email and password" };
         }
         let payload;

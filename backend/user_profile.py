@@ -20,7 +20,7 @@ class ProfileValidationError(ValueError):
 
 def validate_display_name(value):
     name = value.strip()
-    if not 1 <= len(name) <= 50 or any(unicodedata.category(c) == "Cc" for c in name):
+    if not 1 <= len(name) <= 50 or any(unicodedata.category(c) == "Cc" for c in value):
         raise ProfileValidationError("profile_name_invalid")
     return name
 

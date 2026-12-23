@@ -25,6 +25,7 @@ function IngredientForm({ initial, copy, onSave, onCancel, onReload, references 
     const [pickNutrition, setPickNutrition] = useState(false);
     const mutation = useAdminMutation();
     const changed = JSON.stringify(values) !== JSON.stringify(ingredientFields(initial));
+    const aliases = listValues(values.aliases);
     const allowedUnits = listValues(values.units);
     const blockedMenus = [...new Set(references.filter(row => row.status === "published" &&
         row.unit && initial?.units?.includes(row.unit) && !allowedUnits.includes(row.unit)).map(row => row.recipe_name))];
@@ -32,7 +33,7 @@ function IngredientForm({ initial, copy, onSave, onCancel, onReload, references 
     const save = async (event) => {
         event.preventDefault();
         const payload = {
-            name: values.name.trim(), aliases: listValues(values.aliases), image: values.image.trim() || null,
+            name: values.name.trim(), aliases, image: values.image.trim() || null,
             category: values.category.trim(), units: allowedUnits,
             source_ref: values.source_ref.trim() || null, nutrition_id: values.nutrition_id,
         };
@@ -52,7 +53,13 @@ function IngredientForm({ initial, copy, onSave, onCancel, onReload, references 
             <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={copy("ชื่อหลัก (จำเป็น)", "Name (required)")}><input className={field} required maxLength={200} value={values.name} onChange={capture("name")} /></Field>
                 <Field label={copy("หมวดหมู่ (จำเป็น)", "Category (required)")}><input className={field} required maxLength={100} value={values.category} onChange={capture("category")} /></Field>
-                <Field label={copy("ชื่อเรียกอื่น คั่นด้วยจุลภาค", "Other names, comma-separated")}><input className={field} value={values.aliases} onChange={capture("aliases")} /></Field>
+                <div className="min-w-0 space-y-2">
+                    <Field label={copy("ชื่อเรียกอื่น", "Other names")}><input className={field} value={values.aliases} onChange={capture("aliases")} aria-describedby="ingredient-alias-help" /></Field>
+                    <p id="ingredient-alias-help" className="text-sm text-gray-600">{copy("คั่นชื่อของวัตถุดิบชนิดเดียวกันด้วยจุลภาค เช่น พริกหวาน, พริกระฆัง", "Separate names for the same ingredient with commas, for example bell pepper, sweet pepper.")}</p>
+                    {aliases.length > 0 && <ul className="flex flex-wrap gap-2" aria-label={copy("ชื่อเรียกอื่นในฟอร์มนี้", "Other names in this form")}>
+                        {aliases.map(name => <li key={name} className="min-w-0 wrap-anywhere"><AdminStatus>{name}</AdminStatus></li>)}
+                    </ul>}
+                </div>
                 <div className="min-w-0 space-y-2">
                     <Field label={copy("หน่วยที่อนุญาต คั่นด้วยจุลภาค", "Allowed units, comma-separated")}>
                         <input className={field} placeholder="g, ml" value={values.units} onChange={capture("units")} aria-describedby="ingredient-unit-help" />

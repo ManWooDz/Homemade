@@ -15,8 +15,8 @@ test("short, long, non-ASCII, spaced and non-string barcodes are rejected", () =
 });
 
 test("not-found recovery is Thai and offers a manual route", () => {
-    assert.match(toUserFacingBarcodeError("Product not found"), /ยังไม่พบสินค้า/);
-    assert.match(toUserFacingBarcodeError("Product not found"), /เพิ่มวัตถุดิบเอง/);
+    assert.match(toUserFacingBarcodeError("Product not found"), /ไม่พบข้อมูลสินค้าจากบาร์โค้ดนี้/);
+    assert.match(toUserFacingBarcodeError("Product not found"), /สแกนใหม่หรือกรอกข้อมูลวัตถุดิบด้วยตนเอง/);
 });
 
 test("provider and malformed errors never leak internal details", () => {

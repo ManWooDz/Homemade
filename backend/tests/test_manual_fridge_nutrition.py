@@ -1,7 +1,7 @@
 from copy import deepcopy
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from database.models import Base, IngredientNutrition, IngredientNutritionAlias, UserIngredient
+from database.models import Base, CatalogIngredient, CatalogIngredientName, IngredientNutrition, IngredientNutritionAlias, UserIngredient
 from test_fridge_barcode_nutrition import BARCODE, LABEL
 from test_history_endpoints import GENERATED, HistoryEndpointTestCase
 
@@ -19,6 +19,7 @@ class ManualFridgeNutritionTests(HistoryEndpointTestCase):
         super().setUp()
         Base.metadata.create_all(self.engine, tables=[
             UserIngredient.__table__, IngredientNutrition.__table__, IngredientNutritionAlias.__table__,
+            CatalogIngredient.__table__, CatalogIngredientName.__table__,
         ])
         self.alice = self.login("manual-label-alice@example.com")
         with self.session_local() as db:
@@ -29,10 +30,14 @@ class ManualFridgeNutritionTests(HistoryEndpointTestCase):
             db.add(pork)
             db.flush()
             db.add(IngredientNutritionAlias(alias="หมูสับ", ingredient_nutrition_id=pork.id))
+            catalog = CatalogIngredient(name="หมูสับ", category="Meat & poultry", status="active", nutrition_id=pork.id, units=[])
+            db.add(catalog)
+            db.flush()
+            self.catalog_id = catalog.id
             db.commit()
 
-    def create_item(self, label=MANUAL, *, barcode=False):
-        fields = {"name": "หมูสับ", "manual_nutrition": label}
+    def create_item(self, label=MANUAL, *, barcode=False, **extra):
+        fields = {"name": "หมูสับ", "manual_nutrition": label, **extra}
         if barcode:
             fields["barcode_code"] = BARCODE
         with patch("main.load_barcode_binding", return_value=deepcopy(LABEL)) as provider:
@@ -189,3 +194,44 @@ class ManualFridgeNutritionTests(HistoryEndpointTestCase):
         self.assertFalse(relinked["manual_nutrition"]["active"])
         self.assertEqual(relinked["manual_nutrition"]["calories"], 900)
         self.assertNotEqual(relinked["nutrition_binding_revision"], incomplete["nutrition_binding_revision"])
+
+    def test_explicit_source_switch_preserves_label_and_rejects_stale_requests(self):
+        options = self.alice.get(f"/api/ingredient-catalog?id={self.catalog_id}").json()["data"]
+        self.assertEqual(options[0]["nutrition"]["basis"], "100g")
+        self.assertEqual(options[0]["nutrition"]["calories"], 80)
+        self.assertNotIn("id", options[0]["nutrition"])
+
+        initial = self.create_item(barcode=True, catalog_ingredient_id=self.catalog_id, nutrition_source="catalog")
+        first, _ = self.generate(initial)
+        self.assertEqual(first["data"]["nutrition_ingredient_evidence"][0]["source"], "INMU")
+        self.assertTrue(first["data"]["nutrition_uses_selected_sources"])
+
+        switched = self.update(initial, nutrition_source="manual", expected_nutrition_source_version=initial["nutrition_source_version"])
+        self.assertEqual(switched.status_code, 200, switched.text)
+        manual = switched.json()["data"]
+        self.assertEqual(manual["manual_nutrition"], initial["manual_nutrition"])
+        self.assertEqual(manual["barcode_product"], initial["barcode_product"])
+        stale_edit = self.update(initial, nutrition_source="catalog", expected_nutrition_source_version=initial["nutrition_source_version"])
+        self.assertEqual(stale_edit.json()["detail"]["code"], "nutrition_source_changed")
+        stale_generation, provider = self.generate(initial)
+        self.assertEqual(stale_generation["code"], "fridge_selection_stale")
+        provider.assert_not_called()
+
+        second, _ = self.generate(manual)
+        self.assertEqual(second["data"]["nutrition_ingredient_evidence"][0]["source"], "manual_product_label")
+        mismatch, _ = self.generate(manual, "25 มล.")
+        self.assertEqual(mismatch["data"]["nutrition_ingredient_evidence"][0]["reason"], "manual_label_unit_mismatch")
+        self.assertIsNone(mismatch["data"]["nutrition"]["calories"])
+        history = self.alice.get("/api/history").json()["data"]
+        saved = next(item for item in history if item["id"] == first["data"]["history_id"])
+        self.assertEqual(saved["recipe_data"]["nutrition_ingredient_evidence"][0]["source"], "INMU")
+
+    def test_explicit_catalog_does_not_replace_missing_reference_with_barcode_or_manual(self):
+        with self.session_local() as db:
+            db.get(CatalogIngredient, self.catalog_id).nutrition_id = None
+            db.commit()
+        chosen = self.create_item(barcode=True, catalog_ingredient_id=self.catalog_id, nutrition_source="catalog")
+        result, _ = self.generate(chosen)
+        trace = result["data"]["nutrition_ingredient_evidence"][0]
+        self.assertEqual(trace["reason"], "selected_catalog_unavailable")
+        self.assertIsNone(result["data"]["nutrition"]["calories"])

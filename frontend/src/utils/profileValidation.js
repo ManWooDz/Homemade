@@ -1,18 +1,21 @@
 export const MAX_PROFILE_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MIN_PROFILE_AGE = 15;
+export const MAX_PROFILE_AGE = 80;
 
 export function isValidDisplayName(value) {
-    const name = value.trim();
-    return Array.from(name).length >= 1 && Array.from(name).length <= 50 && !Array.from(name).some(character => {
-        const code = character.codePointAt(0);
-        return code <= 31 || (code >= 127 && code <= 159);
-    });
+    const length = Array.from(value.trim()).length;
+    return length >= 1 && length <= 50 && !hasDisplayNameControls(value);
+}
+
+export function hasDisplayNameControls(value) {
+    return /\p{Cc}/u.test(value);
 }
 
 export function profileAgeValue(value) {
     const digits = value.trim().replace(/[๐-๙]/g, digit => String(digit.charCodeAt(0) - 0x0E50));
     if (digits === "") return null;
     const age = Number(digits);
-    if (/^[0-9]{2}$/.test(digits) && age >= 15 && age <= 80) return age;
+    if (/^[0-9]{2}$/.test(digits) && age >= MIN_PROFILE_AGE && age <= MAX_PROFILE_AGE) return age;
     return undefined;
 }
 
@@ -23,7 +26,7 @@ export function profileImageError(file) {
 
 export function profileErrorKey(code) {
     const messages = {
-        profile_name_invalid: "ใช้ชื่อ 1–50 ตัวอักษร โดยไม่มีอักขระควบคุม",
+        profile_name_invalid: "กรุณาระบุชื่อ 1–50 ตัวอักษร โดยไม่ใช้อักขระพิเศษ เช่น แท็บหรือการขึ้นบรรทัดใหม่",
         profile_image_invalid: "เลือกรูป JPG, PNG หรือ WebP ที่เปิดอ่านได้",
         profile_image_too_large: "รูปมีขนาดใหญ่เกินไป กรุณาเลือกรูปไม่เกิน 5 MB",
         profile_image_dimensions_invalid: "ครอปรูปเป็นสี่เหลี่ยมจัตุรัสแล้วลองใหม่",

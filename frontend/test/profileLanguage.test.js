@@ -10,12 +10,12 @@ import { ALLERGY_OPTIONS } from "../src/constants/preferenceOptions.js";
 
 test("Unicode names count code points and reject blank/control/overlong values", () => {
     for (const name of [" เชฟไทย ", "😀".repeat(50)]) assert.equal(isValidDisplayName(name), true);
-    for (const name of [" ", "😀".repeat(51), "chef\0", "a\nb", "a\u0085b"]) assert.equal(isValidDisplayName(name), false);
+    for (const name of [" ", "😀".repeat(51), "chef\0", "a\nb", "a\u0085b", "\tchef", "chef\r\n"]) assert.equal(isValidDisplayName(name), false);
 });
 
 test("the profile name error explains prohibited characters in both locales", () => {
     const error = profileErrorKey("profile_name_invalid");
-    assert.equal(translate(error, "th"), "กรุณาระบุชื่อ 1–50 ตัวอักษร โดยไม่ใช้อักขระควบคุม เช่น แท็บหรือการขึ้นบรรทัดใหม่");
+    assert.equal(translate(error, "th"), "กรุณาระบุชื่อ 1–50 ตัวอักษร โดยไม่ใช้อักขระพิเศษ เช่น แท็บหรือการขึ้นบรรทัดใหม่");
     assert.match(translate(error, "en"), /1–50 characters.*tabs or line breaks/);
 });
 

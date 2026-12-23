@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Flag } from "lucide-react";
 import { useLocale } from "../context/LocaleContext";
 import { formatIngredientName } from "../utils/translations";
@@ -20,13 +20,15 @@ export default function RecipeReportAction({ apiFetch, recipe, source, sourceId,
     const id = useId();
     const dialog = useRef(null);
     const trigger = useRef(null);
+    const confirmation = useRef(null);
     const lastAttempt = useRef(null);
     const inFlight = useRef(false);
     const [category, setCategory] = useState("");
     const [description, setDescription] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const [sentName, setSentName] = useState("");
+    const [sent, setSent] = useState(false);
+    useEffect(() => { if (sent) confirmation.current?.focus({ preventScroll: true }); }, [sent]);
 
     const isBase = source === "base_recipe";
     if (!apiFetch || !recipe || (isBase && (!positiveId(sourceId) || !positiveId(sourceRevision)))) return null;
@@ -61,7 +63,7 @@ export default function RecipeReportAction({ apiFetch, recipe, source, sourceId,
                 setError(payload.detail?.code === "report_account_changed" ? "account" : "send");
                 return;
             }
-            setSentName(snapshot.name);
+            setSent(true);
             dialog.current?.close();
         } catch {
             setError("send");
@@ -73,14 +75,14 @@ export default function RecipeReportAction({ apiFetch, recipe, source, sourceId,
 
     return (
         <div className="my-2">
-            {!sentName && <button ref={trigger} type="button" aria-haspopup="dialog"
+            {!sent && <button ref={trigger} type="button" aria-haspopup="dialog"
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-[#9F351F] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]"
                 onClick={() => dialog.current?.showModal()}>
                 <Flag size={16} aria-hidden="true" />
                 {copy("รายงานปัญหาสูตร", "Report a recipe issue")}
             </button>}
-            <p role="status" className={sentName ? "wrap-anywhere rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900" : undefined}>
-                {sentName && copy(`รายงานปัญหาสูตร «${sentName}» สำเร็จ`, `Report for “${sentName}” submitted.`)}
+            <p ref={confirmation} tabIndex={sent ? -1 : undefined} role="status" className={sent ? "rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900" : undefined}>
+                {sent && copy("ส่งรายงานปัญหาแล้ว", "Issue report sent.")}
             </p>
             <dialog ref={dialog} aria-labelledby={`${id}-title`} aria-describedby={`${id}-snapshot`}
                 onCancel={event => { if (inFlight.current) event.preventDefault(); }}

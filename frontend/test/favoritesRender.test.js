@@ -42,7 +42,7 @@ for (const locale of ["th", "en"]) {
                     activeTab: "favorites", tab,
                 }));
                 assert.ok(html.includes(locale === "th" ? "เมนูพื้นฐาน" : "Base recipes"));
-                assert.ok(html.includes(locale === "th" ? "✨ สูตรของฉัน" : "✨ My recipes"));
+                assert.ok(html.includes(locale === "th" ? "สูตรจาก AI" : "AI-generated recipes"));
                 assert.ok(html.includes('aria-current="page"'));
                 assert.ok(html.includes('aria-controls="recipe-filter-panel"'));
                 assert.ok(html.includes('aria-expanded="false"'));

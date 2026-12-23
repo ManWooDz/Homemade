@@ -87,7 +87,7 @@ export default function BarcodeScanner({ onDetected, manualCode, onCodeChange, f
 
     const handleCameraError = useCallback(() => {
         setCameraError(
-            "เปิดกล้องหรือระบบสแกนไม่ได้ คุณยังพิมพ์เลขหรือเพิ่มวัตถุดิบเองได้",
+            "ไม่สามารถเปิดกล้องหรือเริ่มการสแกนได้ กรุณากรอกเลขบาร์โค้ดหรือเพิ่มวัตถุดิบด้วยตนเอง",
         );
     }, []);
 

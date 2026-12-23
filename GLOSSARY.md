@@ -66,6 +66,12 @@ _Avoid_ — Full recipe, History entry, catalog recipe
 
 ## Ingredient Catalog
 
+**Selected Nutrition Source (แหล่งข้อมูลโภชนาการที่เลือก)**
+
+The account holder’s choice of catalog nutrition or a personal nutrition label for a linked My Fridge ingredient. Choosing a source keeps any previously saved personal label available for a later switch.
+
+_Avoid_ — Catalog link, barcode product identity
+
 **Catalog Ingredient (วัตถุดิบกลาง)**
 
 A shared ingredient identity maintained by an administrator. Its primary name and other names identify the same ingredient when it appears in a base recipe or is linked to a My Fridge item.

@@ -1,7 +1,7 @@
 import { useLocale } from "../context/LocaleContext";
 import { manualNutrients, manualNutritionCopy } from "../utils/manualNutrition";
 
-export default function NutritionBox({ nutrition, manual = false }) {
+export default function NutritionBox({ nutrition, manual = false, catalog = false }) {
     const { t, locale } = useLocale();
     if (!nutrition) return null;
 
@@ -13,14 +13,15 @@ export default function NutritionBox({ nutrition, manual = false }) {
         [t("ไขมัน"), nutrition.fat_g, "g"],
     ];
     const basis = nutrition.basis;
-    const basisLabel = manual && (basis.kind === "serving"
+    const basisLabel = catalog ? copy[basis] : manual && (basis.kind === "serving"
         ? copy.servingBasis(basis.quantity, copy[basis.unit])
         : copy[basis.kind]);
 
     return (
-        <div className="bg-gray-50 border border-gray-200 rounded-2xl p-4">
-            <h3 className="mb-2 text-sm font-bold text-gray-700">{manual ? copy.source : t("โภชนาการต่อ 100 ก./มล. (จาก Open Food Facts)")}</h3>
-            {manual && <p className="mb-2 text-sm font-medium text-gray-700">{basisLabel}</p>}
+        <div className={catalog ? undefined : "rounded-2xl border border-gray-200 bg-gray-50 p-4"}>
+            {!catalog && <h3 className="mb-2 text-sm font-bold text-gray-700">{manual ? copy.source : t("โภชนาการต่อ 100 ก./มล. (จาก Open Food Facts)")}</h3>}
+            {basisLabel && <p className="mb-2 text-sm font-medium text-gray-700">{basisLabel}</p>}
+            {catalog && nutrition.source && <p className="mb-2 wrap-anywhere text-sm text-gray-700">{[nutrition.source, nutrition.source_ref].filter(Boolean).join(" · ")}</p>}
             <dl className="flex flex-col gap-1">
                 {rows.map(([label, value, unit]) => (
                     <div
@@ -29,7 +30,7 @@ export default function NutritionBox({ nutrition, manual = false }) {
                     >
                         <dt>{label}</dt>
                         <dd className="shrink-0 text-right font-medium text-gray-800">
-                            {value == null ? (manual ? copy.missing : "-") : (unit ? `${value} ${unit}` : value)}
+                            {value == null ? (manual || catalog ? copy.missing : "—") : (unit ? `${value} ${unit}` : value)}
                         </dd>
                     </div>
                 ))}

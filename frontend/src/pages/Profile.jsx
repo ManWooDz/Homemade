@@ -36,8 +36,11 @@ import { filterHistory } from "../utils/history";
 import {
   OTHER_OPTION,
   CUISINE_OPTIONS,
+  CUISINE_EMOJI,
   FREQUENCY_OPTIONS,
+  FREQUENCY_EMOJI,
   GOAL_OPTIONS,
+  GOAL_EMOJI,
   toggleInList,
 } from "../constants/preferenceOptions";
 
@@ -482,6 +485,7 @@ export default function Profile({
             <div>
               <OptionChips
                 options={CUISINE_OPTIONS}
+                emojiMap={CUISINE_EMOJI}
                 selected={cuisinePreferences}
                 multiple
                 onToggle={(option) => {
@@ -495,7 +499,7 @@ export default function Profile({
             </section>
 
             <div className="profile-preference-groups">
-              <CookingPreferenceFields value={preferences} onChange={changeCookingPreferences} onBlur={changeCookingPreferences} />
+              <CookingPreferenceFields value={preferences} onChange={changeCookingPreferences} onBlur={changeCookingPreferences} equipmentIcons />
             </div>
 
             <section className="profile-preference-section" aria-labelledby="preference-frequency">
@@ -503,6 +507,7 @@ export default function Profile({
             <div>
               <OptionList
                 options={FREQUENCY_OPTIONS}
+                emojiMap={FREQUENCY_EMOJI}
                 selected={cookingFrequency}
                 multiple={false}
                 onToggle={(option) => {
@@ -519,6 +524,7 @@ export default function Profile({
             <div>
               <OptionList
                 options={GOAL_OPTIONS}
+                emojiMap={GOAL_EMOJI}
                 selected={cookingGoals}
                 multiple
                 onToggle={(option) => {
