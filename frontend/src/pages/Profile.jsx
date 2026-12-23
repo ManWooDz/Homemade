@@ -1,6 +1,6 @@
 import PageShell from "../components/PageShell";
 import { PageBackButton } from "../components/BackButton";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ChevronRight,
@@ -29,6 +29,7 @@ import { OptionChips, OptionList } from "../components/OptionPicker";
 import { getTagColor } from "../utils/tagColors";
 import { useAuth } from "../context/AuthContext";
 import { useLocale } from "../context/LocaleContext";
+import { SuccessToastContext } from "../context/SuccessToastContext";
 import CookingPreferenceFields from "../components/CookingPreferenceFields";
 import { emptyCookingPreferences, readCookingPreferences, serializeCookingPreferences, loadCookingPreferences, orderedPreferenceSaver } from "../utils/cookingPreferences.js";
 import ProfileEditor from "../components/ProfileEditor";
@@ -126,10 +127,10 @@ export default function Profile({
   useEffect(() => { onNotificationPause?.(view !== "main"); return () => onNotificationPause?.(false); }, [view, onNotificationPause]);
 
   const { locale: language, t } = useLocale();
+  const showSuccessToast = useContext(SuccessToastContext);
   const [languageSaving, setLanguageSaving] = useState(false);
   const [languageError, setLanguageError] = useState("");
   const languageRequest = useRef(false);
-  const [notice, setNotice] = useState("");
   const [photo, setPhoto] = useState(null);
   const [photoError, setPhotoError] = useState(false);
   const [photoReload, setPhotoReload] = useState(0);
@@ -259,7 +260,11 @@ export default function Profile({
 
           <Header onBack={goMain} />
           <main className="flex-1 pb-8">
-            <ProfileEditor key={user?.id} avatarUrl={avatarUrl} onCancel={goMain} onSaved={() => { setPhotoReload(value => value + 1); setNotice("บันทึกโปรไฟล์แล้ว"); goMain(); }} />
+            <ProfileEditor key={user?.id} avatarUrl={avatarUrl} onCancel={goMain} onSaved={() => {
+              setPhotoReload(value => value + 1);
+              showSuccessToast(t("บันทึกโปรไฟล์แล้ว"));
+              goMain();
+            }} />
           </main>
           <BottomMenu activeTab={activeTab} setActiveTab={setActiveTab} />
 
@@ -582,7 +587,6 @@ export default function Profile({
         <Header onBack={onBack} notificationCount={notificationCount} onNotifications={onNotifications} />
 
         <main className="profile-main-content flex-1 min-h-0 scrollbar-hide px-5 pb-6">
-          {notice && <p role="status" className="text-sm text-green-700 mb-4">{t(notice)}</p>}
           <section aria-labelledby="profile-display-name" className="pb-6 border-b border-gray-200">
             <div className="flex items-start gap-4">
               <div className="w-20 h-20 rounded-full overflow-hidden shrink-0 bg-gray-100 flex items-center justify-center">
@@ -596,7 +600,7 @@ export default function Profile({
                   <Mail aria-hidden="true" className="w-4 h-4 mt-1 shrink-0" />
                   <span className="min-w-0 wrap-anywhere">{user?.email}</span>
                 </div>
-                <button type="button" onClick={() => { setNotice(""); setView("edit"); }} className="min-h-11 mt-4 px-4 rounded-full border border-[#B93E25] text-[#B93E25] text-sm font-semibold hover:bg-[#FDECE5] transition-colors">{t("แก้ไขโปรไฟล์")}</button>
+                <button type="button" onClick={() => setView("edit")} className="min-h-11 mt-4 px-4 rounded-full border border-[#B93E25] text-[#B93E25] text-sm font-semibold hover:bg-[#FDECE5] transition-colors">{t("แก้ไขโปรไฟล์")}</button>
               </div>
             </div>
             {photoError && user?.has_avatar && <button type="button" onClick={() => setPhotoReload(value => value + 1)} className="min-h-11 mt-3 text-left text-sm text-red-700 underline underline-offset-4">{t("โหลดรูปไม่สำเร็จ ลองอีกครั้ง")}</button>}

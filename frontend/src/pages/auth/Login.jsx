@@ -5,6 +5,7 @@ import HeaderLogo from "../../components/HeaderLogo";
 import PasswordInput from "../../components/PasswordInput";
 import { useAuth } from "../../context/AuthContext";
 import AppDialog from "../../components/AppDialog";
+import NotificationToast from "../../components/NotificationToast";
 
 export default function Login() {
     const { t } = useLocale();
@@ -15,6 +16,7 @@ export default function Login() {
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [dismissedToastId, setDismissedToastId] = useState(null);
     const suspensionDialog = useRef(null);
     const successMessage = location.state?.message;
 
@@ -41,12 +43,6 @@ export default function Login() {
                     <div className="w-full flex flex-col items-center gap-6">
                         <HeaderLogo size="h-28" />
                         <h1 className="text-h2 font-bold text-text-black">{t("Login")}</h1>
-
-                        {successMessage && (
-                            <p role="status" className="w-full text-body-medium text-green-800 bg-green-50 border border-green-200 rounded-2xl px-4 py-3 text-center">
-                                {t(successMessage)}
-                            </p>
-                        )}
 
                         <form
                             onSubmit={handleSubmit}
@@ -114,6 +110,8 @@ export default function Login() {
                     </div>
                 </main>
             </div>
+            {successMessage && dismissedToastId !== location.key && <NotificationToast key={location.key}
+                notice={{ id: location.key, message: t(successMessage) }} onDismiss={setDismissedToastId} />}
             <AppDialog dialogRef={suspensionDialog} title={t("บัญชีถูกระงับชั่วคราว")}
                 description={suspension?.reason || t("บัญชีนี้ไม่สามารถเข้าสู่ระบบได้ในขณะนี้")}>
                 <button type="button" autoFocus onClick={() => suspensionDialog.current?.close()}

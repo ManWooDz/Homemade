@@ -12,7 +12,7 @@ const defaults = { expiry_enabled: true, history_saved_enabled: true, favorite_a
 const expiry = { id: "expiry:3", items: [{ id: 3, kind: "expiry_near", read_at: null }] };
 
 async function notificationActions(apiFetch, previous = defaults) {
-    const actions = ["applyNotificationPreferences", "loadNotificationPreferences", "saveNotificationPreferences", "enqueueExpiryToast"];
+    const actions = ["applyNotificationPreferences", "loadNotificationPreferences", "saveNotificationPreferences", "enqueueExpiryToast", "enqueueSuccessToast", "dismissToast"];
     const declarations = app.body.body.flatMap(node => node.declarations || []);
     const callbacks = actions.map(name => {
         const declaration = declarations.find(node => node.id.name === name);
@@ -27,6 +27,7 @@ async function notificationActions(apiFetch, previous = defaults) {
         user: { id: 1 }, notificationOwnerRef: { current: 1 },
         notificationPreferencesRef: { current: previous }, notificationPreferenceSaveRef: { current: null },
         notificationSeenRef: { current: new Set([3]) },
+        successToastId: { current: 0 },
         setToastQueue: update => { state.queue = typeof update === "function" ? update(state.queue) : update; },
         syncNotifications: async () => { state.syncs++; },
     };
@@ -35,6 +36,21 @@ async function notificationActions(apiFetch, previous = defaults) {
 }
 
 const success = data => ({ ok: true, json: async () => ({ status: "success", data }) });
+
+test("success messages share the expiry FIFO and survive removing expiry reminders", async () => {
+    const { state, enqueueSuccessToast, enqueueExpiryToast, dismissToast, applyNotificationPreferences } = await notificationActions();
+    enqueueSuccessToast("Profile saved");
+    enqueueExpiryToast([{ ...expiry.items[0], id: 4 }]);
+    enqueueSuccessToast("Profile saved");
+    assert.deepEqual(state.queue.map(notice => notice.id), ["expiry:3", "success:1", "expiry:4", "success:2"]);
+    dismissToast("success:1");
+    assert.equal(state.queue[0].id, "expiry:3");
+    dismissToast("expiry:3");
+    applyNotificationPreferences({ ...defaults, expiry_enabled: false });
+    assert.deepEqual(state.queue.map(notice => notice.id), ["success:1", "success:2"]);
+    dismissToast("success:1");
+    assert.equal(state.queue[0].id, "success:2");
+});
 
 test("disabling expiry removes active and queued summaries and suppresses late responses", async () => {
     const updated = { expiry_enabled: false, history_saved_enabled: false, favorite_added_enabled: true, expiry_lead_days: 0 };

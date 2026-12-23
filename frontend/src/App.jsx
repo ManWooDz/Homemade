@@ -6,6 +6,7 @@ import FoodThumbnail from "./components/FoodThumbnail";
 import { hasFoodPhoto } from "./utils/foodThumbnail";
 import { matchesRecipeFilters, recipeIngredients } from "./utils/recipeFilters";
 import { useLocale } from "./context/LocaleContext";
+import { SuccessToastContext } from "./context/SuccessToastContext";
 import { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback } from "react";
 import {
     Home,
@@ -129,6 +130,7 @@ function App() {
     const [notificationReturnView, setNotificationReturnView] = useState("home");
     const [notificationDetailReturnView, setNotificationDetailReturnView] = useState(null);
     const [toastQueue, setToastQueue] = useState([]);
+    const successToastId = useRef(0);
     const [profileNotificationPaused, setProfileNotificationPaused] = useState(false);
     const notificationTabRef = useRef("unread");
     const notificationOwnerRef = useRef(user?.id);
@@ -152,6 +154,11 @@ function App() {
         fresh.forEach(record => notificationSeenRef.current.add(record.id));
         setToastQueue(queue => [...queue, { items: fresh, id: `expiry:${fresh.map(record => record.id).join(",")}` }]);
     }, [user?.id]);
+
+    const enqueueSuccessToast = useCallback(message => {
+        const id = `success:${++successToastId.current}`;
+        setToastQueue(queue => [...queue, { id, message }]);
+    }, []);
 
     const loadNotifications = useCallback(async (tab, cursor = null) => {
         const sequence = ++notificationLoadRef.current;
@@ -198,7 +205,7 @@ function App() {
 
     const applyNotificationPreferences = useCallback(preferences => {
         notificationPreferencesRef.current = preferences;
-        if (!preferences.expiry_enabled) setToastQueue([]);
+        if (!preferences.expiry_enabled) setToastQueue(queue => queue.filter(notice => notice.message));
     }, []);
 
     const loadNotificationPreferences = useCallback(async signal => {
@@ -324,6 +331,7 @@ function App() {
             .filter(time => time > now).sort((a, b) => a - b);
         const reconcile = async () => {
             setToastQueue(queue => queue.flatMap(notice => {
+                if (!notice.items) return [notice];
                 const items = notice.items.filter(item => userIngredients.some(source => source.id === item.target_id &&
                     source.expiry_date === item.payload.expiry_date && (source.expiry_time ?? null) === (item.payload.expiry_time ?? null)));
                 return items.length ? [{ ...notice, items }] : [];
@@ -401,7 +409,7 @@ function App() {
             if (!response.ok || result.status !== "success") throw new Error("read");
             if (notificationOwnerRef.current !== user?.id) return;
             setNotificationCount(result.data.unread_count);
-            setToastQueue([]);
+            setToastQueue(queue => queue.filter(notice => notice.message));
             await loadNotifications(notificationTabRef.current);
         } catch { if (notificationOwnerRef.current === user?.id) setNotificationError("บันทึกสถานะอ่านไม่สำเร็จ กรุณาลองอีกครั้ง"); }
         finally { notificationReadRef.current = false; if (notificationOwnerRef.current === user?.id) setNotificationPending(false); }
@@ -423,6 +431,7 @@ function App() {
             setNotificationCount(readResult.unread_count);
             setNotificationItems(items => notificationTabRef.current === "unread" ? items.filter(item => item.id !== notice.id) : items.map(item => item.id === notice.id ? readResult.data : item));
             setToastQueue(queue => queue.flatMap(batch => {
+                if (!batch.items) return [batch];
                 const items = batch.items.filter(item => item.id !== notice.id);
                 return items.length ? [{ ...batch, items }] : [];
             }));
@@ -1523,11 +1532,16 @@ function App() {
     );
     };
     const notice = toastQueue[0];
-    const showToast = notice && !isGenerating && !showFilterPanel &&
-        ["home", "user-ingredients", "favorites", "profile"].includes(currentView) &&
+    const expiryToastAllowed = ["home", "user-ingredients", "favorites", "profile"].includes(currentView) &&
         !(currentView === "profile" && profileNotificationPaused);
-    return <>{renderPage()}{recipeFilterPanel}{showToast && <NotificationToast key={notice.id} notice={notice} ingredients={userIngredients} onDismiss={dismissToast}
-        onOpen={() => openToast(notice)} />}</>;
+    // An earlier reminder can display ahead of a confirmation on a save screen.
+    const showToast = notice && !isGenerating && !showFilterPanel &&
+        (expiryToastAllowed || toastQueue.some(entry => entry.message));
+    return <SuccessToastContext.Provider value={enqueueSuccessToast}>
+        {renderPage()}{recipeFilterPanel}
+        {showToast && <NotificationToast key={notice.id} notice={notice} ingredients={userIngredients} onDismiss={dismissToast}
+            onOpen={notice.items ? () => openToast(notice) : undefined} />}
+    </SuccessToastContext.Provider>;
 }
 
 function FilterCheckboxList({ options, selected, onToggle, emojiMap, available }) {

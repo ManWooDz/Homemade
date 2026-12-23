@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useLocale } from "../context/LocaleContext";
+import { SuccessToastContext } from "../context/SuccessToastContext";
 import { isExpiryLeadDays } from "../utils/notificationPreferences";
 
 const switches = [
@@ -10,6 +11,7 @@ const switches = [
 
 export default function NotificationPreferenceForm({ loadPreferences, savePreferences }) {
     const { t } = useLocale();
+    const showSuccessToast = useContext(SuccessToastContext);
     const [draft, setDraft] = useState(null);
     const [loadFailed, setLoadFailed] = useState(false);
     const [loadAttempt, setLoadAttempt] = useState(0);
@@ -42,8 +44,11 @@ export default function NotificationPreferenceForm({ loadPreferences, savePrefer
         setSaveStatus("saving");
         try {
             const saved = await savePreferences({ ...draft, expiry_lead_days: expiryLeadDays });
-            if (saved) setDraft(saved);
-            setSaveStatus(saved ? "saved" : "idle");
+            if (saved) {
+                setDraft(saved);
+                showSuccessToast(t("บันทึกการตั้งค่าการแจ้งเตือนแล้ว"));
+            }
+            setSaveStatus("idle");
         } catch {
             setSaveStatus("failed");
         }
@@ -85,7 +90,6 @@ export default function NotificationPreferenceForm({ loadPreferences, savePrefer
                 {t(saving ? "กำลังบันทึก..." : "บันทึก")}
             </button>
         </fieldset>
-        {saveStatus === "saved" && <p role="status" className="mt-3 text-sm text-green-700">{t("บันทึกการตั้งค่าการแจ้งเตือนแล้ว")}</p>}
         {saveStatus === "failed" && <p role="alert" className="mt-3 rounded-2xl bg-red-50 p-4 text-sm text-red-800">{t("บันทึกการตั้งค่าการแจ้งเตือนไม่สำเร็จ ค่าที่แก้ไว้ยังอยู่")}</p>}
     </form>;
 }

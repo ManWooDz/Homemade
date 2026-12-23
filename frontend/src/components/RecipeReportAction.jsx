@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useId, useRef, useState } from "react";
 import { Flag } from "lucide-react";
 import { useLocale } from "../context/LocaleContext";
+import { SuccessToastContext } from "../context/SuccessToastContext";
 import { formatIngredientName } from "../utils/translations";
 import { makeRecipeReportAttempt, recipeReportSnapshot, REPORT_DESCRIPTION_LIMIT } from "../utils/recipeReport.js";
 
@@ -16,11 +17,11 @@ const positiveId = value => Number.isInteger(value) && value > 0 && value <= 2_1
 
 export default function RecipeReportAction({ apiFetch, recipe, source, sourceId, sourceRevision }) {
     const { locale, t } = useLocale();
+    const showSuccessToast = useContext(SuccessToastContext);
     const copy = (thai, english) => locale === "en" ? english : thai;
     const id = useId();
     const dialog = useRef(null);
     const trigger = useRef(null);
-    const confirmation = useRef(null);
     const lastAttempt = useRef(null);
     const inFlight = useRef(false);
     const [category, setCategory] = useState("");
@@ -28,7 +29,6 @@ export default function RecipeReportAction({ apiFetch, recipe, source, sourceId,
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [sent, setSent] = useState(false);
-    useEffect(() => { if (sent) confirmation.current?.focus({ preventScroll: true }); }, [sent]);
 
     const isBase = source === "base_recipe";
     if (!apiFetch || !recipe || (isBase && (!positiveId(sourceId) || !positiveId(sourceRevision)))) return null;
@@ -65,6 +65,7 @@ export default function RecipeReportAction({ apiFetch, recipe, source, sourceId,
             }
             setSent(true);
             dialog.current?.close();
+            showSuccessToast(copy("ส่งรายงานปัญหาแล้ว", "Issue report sent."));
         } catch {
             setError("send");
         } finally {
@@ -75,15 +76,12 @@ export default function RecipeReportAction({ apiFetch, recipe, source, sourceId,
 
     return (
         <div className="my-2">
-            {!sent && <button ref={trigger} type="button" aria-haspopup="dialog"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-[#9F351F] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]"
-                onClick={() => dialog.current?.showModal()}>
+            <button ref={trigger} type="button" aria-haspopup="dialog" aria-disabled={sent || undefined}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-[#9F351F] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25] aria-disabled:opacity-60"
+                onClick={() => { if (!sent) dialog.current?.showModal(); }}>
                 <Flag size={16} aria-hidden="true" />
                 {copy("รายงานปัญหาสูตร", "Report a recipe issue")}
-            </button>}
-            <p ref={confirmation} tabIndex={sent ? -1 : undefined} role="status" className={sent ? "rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900" : undefined}>
-                {sent && copy("ส่งรายงานปัญหาแล้ว", "Issue report sent.")}
-            </p>
+            </button>
             <dialog ref={dialog} aria-labelledby={`${id}-title`} aria-describedby={`${id}-snapshot`}
                 onCancel={event => { if (inFlight.current) event.preventDefault(); }}
                 onClose={() => trigger.current?.focus({ preventScroll: true })}

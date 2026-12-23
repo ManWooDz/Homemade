@@ -1,7 +1,8 @@
 import PageShell from "../components/PageShell";
 import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
-import { useState, useRef } from "react";
+import { SuccessToastContext } from "../context/SuccessToastContext";
+import { useContext, useState, useRef } from "react";
 import { Barcode, Trash2, PenLine } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
@@ -28,12 +29,12 @@ export default function IngredientDetail({
     setActiveTab,
 }) {
     const { t, locale } = useLocale();
+    const showSuccessToast = useContext(SuccessToastContext);
     const { apiFetch } = useAuth();
     const [isDeleting, setIsDeleting] = useState(false);
     const [deleteError, setDeleteError] = useState("");
     const [editing, setEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    const [saved, setSaved] = useState(false);
     const [barcodeError, setBarcodeError] = useState("");
     const editButton = useRef(null);
     const relinkPending = useRef(false);
@@ -66,7 +67,7 @@ export default function IngredientDetail({
             }
             setUserIngredients(items => items.map(item => item.id === result.data.id ? { ...result.data, selected: item.selected } : item));
             onUpdated(result.data);
-            setSaved(true);
+            showSuccessToast(t("บันทึกวัตถุดิบแล้ว"));
         } catch {
             setBarcodeError(linkError);
         } finally {
@@ -142,7 +143,7 @@ export default function IngredientDetail({
                             setUserIngredients(items => sortByExpiry(items.map(item => item.id === updated.id ? { ...updated, selected: item.selected } : item)));
                             onUpdated(updated);
                             setEditing(false);
-                            setSaved(true);
+                            showSuccessToast(t("บันทึกวัตถุดิบแล้ว"));
                             requestAnimationFrame(() => editButton.current?.focus());
                         }}
                     /> : <dl className="divide-y divide-gray-200 border-y border-gray-200">
@@ -175,10 +176,9 @@ export default function IngredientDetail({
                         </div>
                     </dl>}
 
-                    {saved && <p role="status" className="mt-4 text-sm text-gray-700">{t("บันทึกวัตถุดิบแล้ว")}</p>}
                     {!editing && !barcodeCandidate && <button
                         ref={editButton}
-                        onClick={() => { setEditing(true); setSaved(false); setDeleteError(""); }}
+                        onClick={() => { setEditing(true); setDeleteError(""); }}
                         disabled={isDeleting}
                         className="w-full mt-6 min-h-12 flex items-center justify-center gap-2 rounded-full bg-[#B93E25] text-white font-semibold hover:bg-[#9F351F] transition-colors disabled:opacity-50"
                     ><PenLine className="w-5 h-5" />{t("แก้ไขวัตถุดิบ")}</button>}

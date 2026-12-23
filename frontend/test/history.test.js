@@ -171,11 +171,12 @@ test("initial history load ignores a response from an unmounted session", async 
 });
 
 function editorContext(ok, draft = { stars: 3, tag: null, feedback: "draft text" }) {
-    const state = { editing: true, saving: false, error: "", saved: false, calls: [] };
+    const state = { editing: true, saving: false, error: "", messages: [], calls: [] };
     const context = {
         draft, item: { id: 7 }, savingRef: { current: false },
         setSaving: value => { state.saving = value; }, setError: value => { state.error = value; },
-        setEditing: value => { state.editing = value; }, setSaved: value => { state.saved = value; },
+        setEditing: value => { state.editing = value; },
+        t: text => text, showSuccessToast: text => state.messages.push(text),
         onRateRecipe: async (...args) => { state.calls.push(args); if (ok instanceof Error) throw ok; return ok; },
     };
     return { context, state, save: () => handler(detailSource, "saveRating", context)({ preventDefault() {} }) };
@@ -185,7 +186,7 @@ test("editor closes only on successful save; failed/throwing saves retain the ed
         const { context, state, save } = editorContext(ok);
         await save();
         assert.equal(state.editing, ok !== true);
-        assert.equal(state.saved, ok === true);
+        assert.deepEqual(state.messages, ok === true ? ["บันทึกคะแนนแล้ว"] : []);
         assert.equal(state.saving, false);
         assert.equal(context.savingRef.current, false);
         assert.equal(context.draft.feedback, "draft text");

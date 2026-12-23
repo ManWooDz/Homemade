@@ -1,22 +1,23 @@
 import PageShell from "../components/PageShell";
 import { PageBackButton } from "../components/BackButton";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { Star } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import RecipeContent from "../components/RecipeContent";
 import RecipeReportAction from "../components/RecipeReportAction";
 import { useLocale } from "../context/LocaleContext";
+import { SuccessToastContext } from "../context/SuccessToastContext";
 
 const RATING_TAGS = ["Delicious", "Great", "Tasty", "Not Bad", "Meh"];
 
 export default function HistoryDetail({ item, onBack, activeTab, setActiveTab, onRateRecipe, reportFetch }) {
   const { t } = useLocale();
+  const showSuccessToast = useContext(SuccessToastContext);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ stars: 0, tag: null, feedback: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const savingRef = useRef(false);
   const discardDialogRef = useRef(null);
@@ -45,7 +46,6 @@ export default function HistoryDetail({ item, onBack, activeTab, setActiveTab, o
   const startEditing = () => {
     setDraft({ stars: item.stars || 0, tag: item.tag || null, feedback: item.feedback || "" });
     setError("");
-    setSaved(false);
     setEditing(true);
   };
 
@@ -62,7 +62,7 @@ export default function HistoryDetail({ item, onBack, activeTab, setActiveTab, o
         return;
       }
       setEditing(false);
-      setSaved(true);
+      showSuccessToast(t("บันทึกคะแนนแล้ว"));
     } catch {
       setError("บันทึกคะแนนไม่สำเร็จ ข้อมูลที่แก้ยังอยู่ กรุณาลองอีกครั้ง");
     } finally {
@@ -103,7 +103,6 @@ export default function HistoryDetail({ item, onBack, activeTab, setActiveTab, o
               {item.tag && <p className="text-sm font-medium text-[#B93E25] mb-2">{t(item.tag)}</p>}
               {item.feedback && <p className="text-sm text-gray-700 whitespace-pre-wrap wrap-anywhere mb-3">{item.feedback}</p>}
             </> : <p className="text-sm text-gray-600 mb-3">{t("ยังไม่ให้คะแนน")}</p>}
-            {saved && <p role="status" className="text-sm text-green-800 mb-3">{t("บันทึกคะแนนแล้ว")}</p>}
             {editing ? <form onSubmit={saveRating} aria-label={t("แก้ไขคะแนน")} aria-busy={saving}>
               <fieldset disabled={saving} className="mt-4 min-w-0">
                 <legend className="text-sm font-medium text-gray-900">{t("เลือกคะแนน 1–5 ดาว")}</legend>

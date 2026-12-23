@@ -395,3 +395,13 @@ test("only a single-ingredient expiry toast uses its photo; grouped reminders ke
     assert.ok(!render([record, record]).includes(`src="${photo}"`));
     assert.ok(render([record, record]).includes("lucide-bell"));
 });
+
+test("a success toast announces the message and offers only dismissal", () => {
+    setLocale("th");
+    const markup = renderToStaticMarkup(createElement(Toast, { notice: { id: "success:1", message: "บันทึกโปรไฟล์แล้ว" } }));
+    assert.match(markup, /role="status" aria-live="polite" aria-atomic="true"/);
+    assert.match(markup, /บันทึกโปรไฟล์แล้ว/);
+    assert.match(markup, /lucide-check/);
+    assert.match(markup, /aria-label="ปิดแจ้งเตือน"/);
+    assert.equal(markup.match(/<button\b/g)?.length, 1);
+});
