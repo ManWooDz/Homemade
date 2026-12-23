@@ -1,4 +1,5 @@
 """Run only against a new disposable, loopback-only pgvector container."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -74,7 +75,10 @@ def exercise(url, container):
     result = cli("apply", "--confirm", initial["confirm"])
     assert result["action"] == "installed"
     assert cli("verify")["verified"] == result["verified"]
-    assert counts() == (1071, 92, 9, 18, 0, 2088, 67, 55)
+    sizes = lock["sizes"]
+    managed = lock["state"]["counts"]
+    assert counts() == (sizes["nutrition"], managed["catalog"], managed["menus"],
+                        managed["menus"] * 2, 0, sizes["aliases"], managed["links"], sizes["images"])
     print("installed", result["verified"], flush=True)
     expect_error(r, "Target or plan changed", lambda: run("apply", initial["confirm"]))
     sql("INSERT INTO users(email) VALUES ('fixture@example.invalid')")
@@ -113,7 +117,8 @@ def exercise(url, container):
     print("catalog and source conflicts rejected", flush=True)
 
 
-def main():
+@contextmanager
+def scratch_database():
     if not __debug__:
         raise RuntimeError("Run the rehearsal without -O")
     password = secrets.token_hex(20)
@@ -140,10 +145,15 @@ def main():
             raise RuntimeError("Scratch PostgreSQL did not start")
         subprocess.run([sys.executable, "-B", "-m", "alembic", "upgrade", "head"],
                        cwd=ROOT / "backend", check=True, timeout=100)
-        exercise(url, cid)
-        print("PASS catalog release rehearsal")
+        yield url, cid
     finally:
         docker("stop", cid)
+
+
+def main():
+    with scratch_database() as (url, cid):
+        exercise(url, cid)
+        print("PASS catalog release rehearsal")
 
 
 if __name__ == "__main__":

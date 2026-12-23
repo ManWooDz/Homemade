@@ -1,0 +1,23 @@
+[
+  {
+    "name": "ไข่ขาวเป็ดดิบ",
+    "source": "ASEAN FCD (INMU)",
+    "ref": "AAH8",
+    "category": "Other",
+    "basis": "100g"
+  },
+  {
+    "name": "ไข่แดงเป็ดดิบ",
+    "source": "ASEAN FCD (INMU)",
+    "ref": "AAH10",
+    "category": "Other",
+    "basis": "100g"
+  },
+  {
+    "name": "ไข่เป็ดต้ม",
+    "source": "Thai published research",
+    "ref": "TSTJ 23(4) 2015 Table 2 boiled duck whole egg",
+    "category": "Other",
+    "basis": "100g"
+  }
+]

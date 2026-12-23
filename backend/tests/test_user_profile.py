@@ -5,7 +5,7 @@ from unittest.mock import patch
 from PIL import Image
 from sqlalchemy import inspect
 
-from database.models import User
+from database.models import User, UserPreference
 import test_auth_endpoints as auth_fixture
 from user_profile import ProfileValidationError, normalize_avatar, validate_display_name
 
@@ -69,14 +69,43 @@ class UserProfileEndpointTests(unittest.TestCase):
 
     def setUp(self):
         auth_fixture.AuthEndpointTests.setUp(self)
+        UserPreference.__table__.create(self.engine)
         self._register_and_login()
 
     def tearDown(self):
         auth_fixture.AuthEndpointTests.tearDown(self)
         self.engine.dispose()
 
-    def save(self, name="เชฟใหม่", action="keep", image=None, headers=None):
-        return self.client.put("/api/user-profile", data={"display_name": name, "avatar_action": action}, files={"avatar": ("avatar.png", image, "image/png")} if image is not None else None, headers=self.origin_headers if headers is None else headers)
+    def save(self, name="เชฟใหม่", action="keep", image=None, headers=None, age=None):
+        data = {"display_name": name, "avatar_action": action}
+        if age is not None:
+            data["age"] = age
+        return self.client.put("/api/user-profile", data=data, files={"avatar": ("avatar.png", image, "image/png")} if image is not None else None, headers=self.origin_headers if headers is None else headers)
+
+    def test_age_set_keep_and_clear_preserve_cooking_preferences(self):
+        self.assertEqual(self.save(age="15", action="replace", image=picture()).status_code, 200)
+        res = self.client.put("/api/user-preferences", json={"equipment": ["กระทะ"]}, headers=self.origin_headers)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["data"]["age"], 15)
+        self.assertEqual(self.save(age="80").status_code, 200)
+        self.assertEqual(self.save(name="another").status_code, 200)
+        self.assertEqual(self.client.get("/api/user-preferences").json()["data"]["age"], 80)
+        self.assertEqual(self.save(age="null").status_code, 200)
+        data = self.client.get("/api/user-preferences").json()["data"]
+        self.assertIsNone(data["age"])
+        self.assertEqual(data["equipment"], ["กระทะ"])
+
+    def test_invalid_age_does_not_change_age_name_or_picture(self):
+        self.assertEqual(self.save(name="original", age="25", action="replace", image=picture()).status_code, 200)
+        for age in ("14", "81", "25.5", "๒๕", "1e1", "9" * 5000):
+            with self.subTest(age=age[:30]):
+                res = self.save(name="changed", age=age, action="remove")
+                self.assertEqual(res.status_code, 422)
+                self.assertEqual(res.json()["code"], "profile_age_invalid")
+        data = self.client.get("/api/auth/me").json()["data"]
+        self.assertEqual(data["display_name"], "original")
+        self.assertTrue(data["has_avatar"])
+        self.assertEqual(self.client.get("/api/user-preferences").json()["data"]["age"], 25)
 
     def test_defaults_and_deferred_blob(self):
         data = self.client.get("/api/auth/me").json()["data"]
@@ -121,15 +150,16 @@ class UserProfileEndpointTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/auth/me").json()["data"]["display_name"], "original")
 
     def test_commit_failure_is_atomic_and_safe(self):
-        self.save(name="original", action="replace", image=picture())
+        self.save(name="original", action="replace", image=picture(), age="26")
         from sqlalchemy.orm import Session
         with patch.object(Session, "commit", side_effect=RuntimeError("private DB failure")):
-            response = self.save(name="changed", action="remove")
+            response = self.save(name="changed", action="remove", age="30")
         self.assertEqual(response.status_code, 500)
         self.assertNotIn("private DB", response.text)
         data = self.client.get("/api/auth/me").json()["data"]
         self.assertEqual(data["display_name"], "original")
         self.assertTrue(data["has_avatar"])
+        self.assertEqual(self.client.get("/api/user-preferences").json()["data"]["age"], 26)
 
     def test_invalid_requests_and_auth_origin_guards(self):
         for action, image in (("replace", None), ("remove", picture()), ("keep", picture())):

@@ -1,0 +1,7 @@
+[
+  {"name": "กลิ่นวานิลลาแบบมีแอลกอฮอล์ (ตัวเทียบ USDA)", "source": "USDA", "ref": "172235", "category": "Other", "proxy": true},
+  {"name": "ผงฟูแม็กกาแรต ดับเบิ้ลแอคชั่น (ประมาณจากส่วนผสม)", "source": "McGarrett and MEXT", "ref": "8850358372739 / 02028", "category": "Other", "proxy": true},
+  {"name": "น้ำตาลโตนดปึก (ตัวเทียบงานวิจัย)", "source": "Vengaiah et al.", "ref": "IJTK 2013 12(4) p.714", "category": "Other", "proxy": true},
+  {"name": "แฮมหมูสุก (ตัวเทียบ Denny)", "source": "Product label", "ref": "Denny Cooked Ham Waifos 115 g", "category": "Meat & poultry", "proxy": true},
+  {"name": "กุนเชียงหมูก่อนปิ้ง (ตัวเทียบ Oriental Kitchen)", "source": "Product label", "ref": "Oriental Kitchen Mei Kuei Lu Chiew 500 g", "category": "Meat & poultry", "proxy": true}
+]

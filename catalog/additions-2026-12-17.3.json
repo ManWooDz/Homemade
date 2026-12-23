@@ -1,0 +1,7 @@
+[
+  {"name": "บะหมี่สด", "source": "INMU", "ref": "A27", "category": "Other", "proxy": false},
+  {"name": "ขมิ้นชันสด", "source": "INMU", "ref": "N8", "category": "Other", "proxy": false},
+  {"name": "วุ้นเคี่ยวไม่เติมน้ำตาล", "source": "MEXT", "ref": "09028", "category": "Other", "proxy": true},
+  {"name": "แตงร้านปอกเปลือก", "source": "USDA", "ref": "169225", "category": "Vegetables", "proxy": false},
+  {"name": "หอมหัวใหญ่สด", "source": "USDA", "ref": "170000", "category": "Vegetables", "proxy": false}
+]

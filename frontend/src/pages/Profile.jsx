@@ -170,7 +170,6 @@ export default function Profile({
   };
 
   const [prefsLoaded, setPrefsLoaded] = useState(false);
-  const [age, setAge] = useState("");
   const [cuisinePreferences, setCuisinePreferences] = useState([]);
   const [preferences, setPreferences] = useState(emptyCookingPreferences);
   const savedBody = useRef({});
@@ -189,12 +188,11 @@ export default function Profile({
       try {
         const data = await loadCookingPreferences(apiFetch);
         if (cancelled) return;
-        setAge(data.age != null ? String(data.age) : "");
         setCuisinePreferences(data.cuisine_preferences || []);
         setPreferences(readCookingPreferences(data));
         setCookingFrequency(data.cooking_frequency || "");
         setCookingGoals(data.cooking_goals || []);
-        savedBody.current = { age: data.age ?? null, cuisine_preferences: data.cuisine_preferences || [], dietary_restrictions: data.dietary_restrictions || [], equipment: data.equipment || [], cooking_frequency: data.cooking_frequency || null, cooking_goals: data.cooking_goals || [] };
+        savedBody.current = { cuisine_preferences: data.cuisine_preferences || [], dietary_restrictions: data.dietary_restrictions || [], equipment: data.equipment || [], cooking_frequency: data.cooking_frequency || null, cooking_goals: data.cooking_goals || [] };
         setPrefsError("");
         setPrefsLoaded(true);
       } catch {
@@ -230,13 +228,19 @@ export default function Profile({
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const logoutDialog = useRef(null);
+  const logoutRequest = useRef(false);
 
   const handleLogout = async () => {
-    if (isLoggingOut) return;
+    if (logoutRequest.current) return;
+    logoutRequest.current = true;
     setIsLoggingOut(true);
+    setLogoutError("");
     const result = await logout();
+    logoutRequest.current = false;
     setIsLoggingOut(false);
     if (result.success) {
+      logoutDialog.current?.close();
       navigate("/login", { replace: true });
     } else {
       setLogoutError(result.error);
@@ -252,7 +256,7 @@ export default function Profile({
 
           <Header onBack={goMain} />
           <main className="flex-1 pb-8">
-            <ProfileEditor avatarUrl={avatarUrl} onCancel={goMain} onSaved={() => { setPhotoReload(value => value + 1); setNotice("บันทึกโปรไฟล์แล้ว"); goMain(); }} />
+            <ProfileEditor key={user?.id} avatarUrl={avatarUrl} onCancel={goMain} onSaved={() => { setPhotoReload(value => value + 1); setNotice("บันทึกโปรไฟล์แล้ว"); goMain(); }} />
           </main>
           <BottomMenu activeTab={activeTab} setActiveTab={setActiveTab} />
 
@@ -473,22 +477,6 @@ export default function Profile({
           </div>
           <main className="profile-preferences-content flex-1 min-h-0 scrollbar-hide px-6 pb-8">
             <fieldset disabled={!prefsLoaded} className="profile-preference-form min-w-0 disabled:opacity-60">
-            <section className="profile-preference-section profile-preference-age">
-            <label htmlFor="profile-preference-age" className="block text-base font-semibold text-gray-900">{t("อายุ")}</label>
-            <input
-              id="profile-preference-age"
-              type="number"
-              min="1"
-              max="120"
-              value={age}
-              onChange={(e) => setAge(e.target.value)}
-              onBlur={() => savePreferences({ age: age === "" ? null : Number(age) })}
-              placeholder={t("ระบุอายุ")}
-              className="w-full min-h-12 border border-gray-400 bg-white rounded-full px-5 py-2.5 text-black placeholder-gray-500 text-base outline-none focus:border-[#EF5A3A] focus:ring-2 focus:ring-[#EF5A3A]/40"
-            />
-
-            </section>
-
             <section className="profile-preference-section" aria-labelledby="preference-cuisine">
             <h3 id="preference-cuisine" className="text-base font-semibold text-gray-900 mb-3">{t("คุณชอบอาหารแบบไหน?")}</h3>
             <div>
@@ -623,15 +611,27 @@ export default function Profile({
             </div>
           </section>
 
-          {logoutError && <p role="alert" className="text-red-700 text-sm leading-relaxed mt-5">{t(logoutError)}</p>}
-          <button onClick={handleLogout} disabled={isLoggingOut}
+          <button type="button" onClick={() => { setLogoutError(""); logoutDialog.current?.showModal(); }}
             className="w-full min-h-12 mt-6 py-3.5 rounded-full bg-red-600 text-white text-base font-bold shadow-md flex items-center justify-center gap-2 hover:bg-red-700 transition-colors disabled:opacity-60">
             <LogOut aria-hidden="true" className="w-5 h-5" />
-            {isLoggingOut ? t("กำลังออกจากระบบ...") : t("ออกจากระบบ")}
+            {t("ออกจากระบบ")}
           </button>
         </main>
 
         <BottomMenu activeTab={activeTab} setActiveTab={setActiveTab} />
+
+        <dialog ref={logoutDialog} aria-labelledby="profile-logout-title"
+          onCancel={event => { if (logoutRequest.current) event.preventDefault(); }}
+          className="m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-2xl bg-white p-5 text-gray-900 shadow-lg backdrop:bg-black/40">
+          <h2 id="profile-logout-title" className="text-lg font-semibold">{t("ออกจากระบบหรือไม่?")}</h2>
+          {logoutError && <p role="alert" className="mt-3 text-sm leading-relaxed text-red-700">{t(logoutError)}</p>}
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" autoFocus disabled={isLoggingOut} onClick={() => logoutDialog.current?.close()}
+              className="min-h-12 flex-1 rounded-full border border-gray-400 px-4 font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50">{t("ยกเลิก")}</button>
+            <button type="button" disabled={isLoggingOut} onClick={handleLogout}
+              className="min-h-12 flex-1 rounded-full bg-red-600 px-4 font-semibold text-white hover:bg-red-700 disabled:opacity-60">{t(isLoggingOut ? "กำลังออกจากระบบ..." : "ออกจากระบบ")}</button>
+          </div>
+        </dialog>
 
     </PageShell>
   );

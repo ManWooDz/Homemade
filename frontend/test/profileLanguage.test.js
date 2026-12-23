@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { COPY, translate } from "../src/utils/translations.js";
-import { isValidDisplayName, profileImageError, profileErrorKey, cropAvatar } from "../src/utils/profileValidation.js";
+import { isValidDisplayName, profileAgeValue, profileImageError, profileErrorKey, cropAvatar } from "../src/utils/profileValidation.js";
 import { toUserFacingGenerateError } from "../src/utils/generateError.js";
 import { expiryBadgeLabel } from "../src/utils/expiry.js";
 import { ALLERGY_OPTIONS } from "../src/constants/preferenceOptions.js";
@@ -13,6 +13,18 @@ test("Unicode names count code points and reject blank/control/overlong values",
     for (const name of [" ", "😀".repeat(51), "chef\0", "a\nb", "a\u0085b"]) assert.equal(isValidDisplayName(name), false);
 });
 
+test("the profile name error explains prohibited characters in both locales", () => {
+    const error = profileErrorKey("profile_name_invalid");
+    assert.equal(translate(error, "th"), "กรุณาระบุชื่อ 1–50 ตัวอักษร โดยไม่ใช้อักขระควบคุม เช่น แท็บหรือการขึ้นบรรทัดใหม่");
+    assert.match(translate(error, "en"), /1–50 characters.*tabs or line breaks/);
+});
+
+test("profile age distinguishes clearing the field from invalid input", () => {
+    for (const [input, expected] of [["15", 15], ["80", 80], ["๒๕", 25], ["", null]]) {
+        assert.equal(profileAgeValue(input), expected);
+    }
+    for (const value of ["14", "81", "25.5", "2e1", "-20", "abc"]) assert.equal(profileAgeValue(value), undefined);
+});
 test("picture checks reject unsupported types and oversize uploads with safe messages", () => {
     assert.equal(profileImageError({ type: "image/jpeg", size: 5 * 1024 * 1024 }), null);
     assert.equal(profileImageError({ type: "image/png", size: 5 * 1024 * 1024 + 1 }), "profile_image_too_large");

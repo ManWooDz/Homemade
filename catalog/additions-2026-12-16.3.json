@@ -1,0 +1,11 @@
+[
+  {"name": "ปลาช่อนสด", "source": "PhilFCT", "ref": "G081", "category": "Meat & poultry", "proxy": false},
+  {"name": "ปลาทูสด", "source": "PhilFCT", "ref": "G070", "category": "Meat & poultry", "proxy": false},
+  {"name": "ถั่วพูฝักสด", "source": "PhilFCT", "ref": "D272", "category": "Vegetables", "proxy": false},
+  {"name": "ปลาหมึกแห้ง", "source": "PhilFCT", "ref": "G217", "category": "Meat & poultry", "proxy": true},
+  {"name": "ดอกมะขามสด", "source": "PhilFCT", "ref": "D248", "category": "Vegetables", "proxy": false},
+  {"name": "น้ำขิงคั้นสด", "source": "MEXT", "ref": "06366", "category": "Other", "proxy": false},
+  {"name": "แป้งข้าวเหนียวขาว", "source": "Product label", "ref": "8852019002634", "category": "Other", "proxy": true},
+  {"name": "บรั่นดี", "source": "MEXT", "ref": "16017", "category": "Other", "proxy": false},
+  {"name": "มะอึกสด", "source": "Thai DOH", "ref": "04191", "category": "Fruits", "proxy": false}
+]

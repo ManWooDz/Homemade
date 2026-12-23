@@ -2,13 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, RotateCcw, UserRound } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLocale } from "../context/LocaleContext";
-import { isValidDisplayName, profileErrorKey, profileImageError } from "../utils/profileValidation";
+import { isValidDisplayName, profileAgeValue, profileErrorKey, profileImageError } from "../utils/profileValidation";
+import { loadCookingPreferences } from "../utils/cookingPreferences.js";
 import AvatarCropper from "./AvatarCropper";
 
 export default function ProfileEditor({ avatarUrl, onCancel, onSaved }) {
-    const { user, updateProfile } = useAuth();
+    const { user, apiFetch, updateProfile } = useAuth();
     const { t } = useLocale();
     const [name, setName] = useState(user?.display_name || "");
+    const [initialAge, setInitialAge] = useState(null);
+    const [age, setAge] = useState("");
+    const [ageError, setAgeError] = useState(false);
+    const [ageLoadFailed, setAgeLoadFailed] = useState(false);
+    const [ageLoadAttempt, setAgeLoadAttempt] = useState(0);
     const [action, setAction] = useState("keep");
     const [image, setImage] = useState(null);
     const [source, setSource] = useState("");
@@ -17,6 +23,7 @@ export default function ProfileEditor({ avatarUrl, onCancel, onSaved }) {
     const [busy, setBusy] = useState(false);
     const input = useRef(null);
     const nameInput = useRef(null);
+    const ageInput = useRef(null);
     const heading = useRef(null);
     const request = useRef(null);
     const active = useRef(true);
@@ -24,6 +31,16 @@ export default function ProfileEditor({ avatarUrl, onCancel, onSaved }) {
         active.current = true;
         return () => { active.current = false; request.current?.abort(); };
     }, []);
+    useEffect(() => {
+        let cancelled = false;
+        loadCookingPreferences(apiFetch).then(data => {
+            if (cancelled) return;
+            const savedAge = data.age == null ? "" : String(data.age);
+            setAge(savedAge);
+            setInitialAge(savedAge);
+        }).catch(() => { if (!cancelled) setAgeLoadFailed(true); });
+        return () => { cancelled = true; };
+    }, [apiFetch, ageLoadAttempt]);
     useEffect(() => { if (!source) heading.current?.focus(); }, [source]);
     useEffect(() => () => { if (source) URL.revokeObjectURL(source); }, [source]);
     useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
@@ -43,19 +60,29 @@ export default function ProfileEditor({ avatarUrl, onCancel, onSaved }) {
             nameInput.current?.focus();
             return;
         }
+        const ageChanged = initialAge !== null && age !== initialAge;
+        const updatedAge = ageChanged ? profileAgeValue(age) : undefined;
+        if (ageChanged && updatedAge === undefined) {
+            setAgeError(true);
+            ageInput.current?.focus();
+            return;
+        }
         const controller = new AbortController();
         request.current = controller;
         setBusy(true);
         setError("");
+        setAgeError(false);
         const body = new FormData();
         body.set("display_name", name.trim());
         body.set("avatar_action", action);
+        if (ageChanged) body.set("age", String(updatedAge));
         if (action === "replace") body.set("avatar", image, "avatar.jpg");
         const result = await updateProfile(body, controller.signal);
         request.current = null;
         if (!active.current || controller.signal.aborted) return;
         setBusy(false);
         if (result.success) onSaved();
+        else if (result.code === "profile_age_invalid") setAgeError(true);
         else setError(profileErrorKey(result.code));
     };
     if (source) return <AvatarCropper key={source} source={source} onCancel={() => setSource("")} onConfirm={blob => {
@@ -85,6 +112,20 @@ export default function ProfileEditor({ avatarUrl, onCancel, onSaved }) {
                 <label htmlFor="profile-name" className="text-base font-semibold text-gray-900">{t("ชื่อแสดง")}</label>
                 <input ref={nameInput} id="profile-name" value={name} disabled={busy} onChange={event => setName(event.target.value)} aria-describedby={`profile-name-help${error ? " profile-editor-error" : ""}`} aria-invalid={!!error && !isValidDisplayName(name)} placeholder={t("ผู้ใช้ Homemade")} className="min-h-12 w-full rounded-full border border-gray-400 px-4 text-base text-gray-900 placeholder:text-gray-500" />
                 <p id="profile-name-help" className="text-caption text-gray-600">{t("ชื่อซ้ำกับผู้อื่นได้ ไม่ใช่อีเมลเข้าสู่ระบบ")}</p>
+            </div>
+            <div className="mt-6 flex flex-col gap-2">
+                <label htmlFor="profile-age" className="text-base font-semibold text-gray-900">{t("อายุ (ไม่บังคับ)")}</label>
+                <input ref={ageInput} id="profile-age" inputMode="numeric" value={age} disabled={busy || initialAge === null}
+                    onChange={event => { setAge(event.target.value); setAgeError(false); }}
+                    aria-invalid={ageError} aria-describedby={`profile-age-help${ageError ? " profile-age-error" : ""}`}
+                    className="min-h-12 w-32 rounded-full border border-gray-400 px-4 text-base text-gray-900 disabled:bg-gray-100" />
+                <p id="profile-age-help" className="text-caption text-gray-600">{t("อายุ 15–80 ปี")}</p>
+                {initialAge === null && (ageLoadFailed ? <div role="alert" className="text-sm text-red-800">
+                    <p>{t("โหลดอายุไม่สำเร็จ")}</p>
+                    <button type="button" disabled={busy} onClick={() => { setAgeLoadFailed(false); setAgeLoadAttempt(attempt => attempt + 1); }}
+                        className="min-h-11 font-semibold underline underline-offset-4">{t("ลองโหลดใหม่")}</button>
+                </div> : <p role="status" className="text-sm text-gray-600">{t("กำลังโหลดอายุ…")}</p>)}
+                {ageError && <p id="profile-age-error" role="alert" className="text-sm text-red-800">{t("กรุณากรอกอายุเป็นจำนวนเต็มระหว่าง 15–80 ปี")}</p>}
             </div>
             {error && <p id="profile-editor-error" role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-base text-red-800">{t(error)}</p>}
             <div className="profile-editor-actions mt-8 grid grid-cols-2 gap-3">

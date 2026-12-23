@@ -1,0 +1,21 @@
+[
+  {"name": "เนื้อปูทะเลต้ม (ตัวเทียบปูบลู)", "source": "USDA SR Legacy", "ref": "174205", "category": "Meat & poultry", "proxy": true},
+  {"name": "สันนอกหมูดิบติดมันบาง (ตัวเทียบ USDA)", "source": "USDA SR Legacy", "ref": "167839", "category": "Meat & poultry", "proxy": true},
+  {"name": "หมูบดดิบ 84/16 (ตัวเทียบหมูปนมัน)", "source": "USDA SR Legacy", "ref": "168372", "category": "Meat & poultry", "proxy": true},
+  {"name": "หมูสะโพกดิบติดมันเล็กน้อย (ตัวเทียบ USDA)", "source": "USDA SR Legacy", "ref": "167814", "category": "Meat & poultry", "proxy": true},
+  {"name": "เนื้อวัวสันนอกส่วนบนดิบเลาะมัน (ตัวเทียบ USDA)", "source": "USDA SR Legacy", "ref": "171804", "category": "Meat & poultry", "proxy": true},
+  {"name": "เนื้อวัวสะโพกดิบเลาะมัน (ตัวเทียบ USDA)", "source": "USDA SR Legacy", "ref": "171816", "category": "Meat & poultry", "proxy": true},
+  {"name": "ขิงสด", "source": "USDA SR Legacy", "ref": "169231", "category": "Other", "proxy": false},
+  {"name": "ลูกจันทน์ป่น", "source": "USDA SR Legacy", "ref": "171326", "category": "Other", "proxy": false},
+  {"name": "สาคูเม็ดเล็กจากมันสำปะหลัง (ตัวเลือกทำใหม่)", "source": "USDA SR Legacy", "ref": "169717", "category": "Other", "proxy": true},
+  {"name": "สาเกสำหรับปรุงอาหาร (ตัวเลือกเหล้าตำรับ)", "source": "USDA SR Legacy", "ref": "167723", "category": "Other", "proxy": true},
+  {"name": "งาขาวคั่ว (ตัวเทียบงาคั่วรวมสี)", "source": "USDA SR Legacy", "ref": "170151", "category": "Other", "proxy": true},
+  {"name": "งาขาวแห้ง (ตัวเทียบงาแห้งรวมสี)", "source": "USDA SR Legacy", "ref": "170150", "category": "Other", "proxy": true},
+  {"name": "กุ้งก้ามกรามสดเฉพาะเนื้อ (ตัวเทียบกุ้งนาง คาร์บประมาณ)", "source": "INMU estimate", "ref": "G4", "category": "Meat & poultry", "proxy": true},
+  {"name": "หอยแมลงภู่เขียวสดแกะเปลือก", "source": "PhilFCT", "ref": "G085", "category": "Meat & poultry", "proxy": false},
+  {"name": "กุ้งแห้งตัวเล็ก (ตัวเทียบกุ้งทะเลตากแห้ง)", "source": "PhilFCT", "ref": "G212", "category": "Meat & poultry", "proxy": true},
+  {"name": "งาดำคั่ว (ตัวเทียบฉลาก Yutaka)", "source": "Product label", "ref": "Yutaka Roasted Black Sesame Seeds 100g", "category": "Other", "proxy": true},
+  {"name": "น้ำลอยดอกไม้ (ตัวเทียบน้ำเปล่า)", "source": "USDA", "ref": "173647", "category": "Other", "proxy": true},
+  {"name": "กุ้งตะเข็บต้มแกะเปลือก (ตัวเทียบกุ้งต้มรวมชนิด)", "source": "USDA", "ref": "171971", "category": "Meat & poultry", "proxy": true},
+  {"name": "กุ้งตะเข็บสดแกะเปลือก (ตัวเทียบกุ้งดิบรวมชนิด)", "source": "USDA", "ref": "175179", "category": "Meat & poultry", "proxy": true}
+]

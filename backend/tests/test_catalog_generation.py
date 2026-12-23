@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
+from main import validate_recipe
 from nutrition.calculator import FridgeNutritionContext, compute_recipe_nutrition
 from nutrition.lookup import MacroValues, NutritionMatch
 from nutrition.parser import parse_ingredient_string
@@ -27,6 +28,29 @@ class CatalogGenerationTests(unittest.TestCase):
                     self.assertFalse(check_logic(recipe([name], steps))[0])
                 self.assertTrue(check_logic(recipe([name], [("boil", ["i1"], []), serve]))[0])
                 self.assertFalse(check_logic(recipe([name, "ผักชี"], [("serve", [], ["i2"])]))[0])
+
+    def test_chicken_breast_and_fish_require_cooking_before_serving(self):
+        serve = ("serve", [], ["i1"])
+        heat = ("heat", ["i1"], [])
+        cook = ("boil", ["i1"], [])
+        for name in (
+            "อกไก่", "chicken breast", "อกไก่ดิบลอกหนัง", "raw boneless skinless chicken breast",
+            "อกไก่ลอกหนัง", "skinless chicken breast", "ปลา", "fish",
+        ):
+            for steps in ([serve], [heat, serve], [serve, cook], [cook, serve]):
+                with self.subTest(name=name, actions=[step[0] for step in steps]):
+                    result = validate_recipe(recipe([name], steps), [name], {})
+                    if steps == [cook, serve]:
+                        self.assertEqual(result["status"], "pass", result)
+                    else:
+                        self.assertEqual(result["status"], "fail", result)
+                        self.assertIn("Missing explicit cooking before serving", result["reason"])
+
+    def test_cooked_chicken_and_fish_can_be_served_directly(self):
+        for name in ("อกไก่ต้ม", "ปลาสุก", "cooked chicken breast", "cooked fish"):
+            with self.subTest(name=name):
+                result = validate_recipe(recipe([name], [("serve", [], ["i1"])]), [name], {})
+                self.assertEqual(result["status"], "pass", result)
 
     def test_no_adding_broth_to_already_served_noodles(self):
         names = ["เส้นราเมนสด", "น้ำซุปกระดูกหมูทงคตสึ"]

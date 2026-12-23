@@ -23,6 +23,7 @@ export async function requestAdmin(apiFetch, path, { method, body, signal } = {}
 }
 
 export function errorText(error, copy) {
+    if (error.code === "base_recipe_draft_changed") return copy("มีผู้บันทึกร่างใหม่แล้ว ข้อมูลที่คุณแก้ยังอยู่ในหน้านี้ คัดลอกส่วนที่ต้องการเก็บก่อนโหลดร่างล่าสุด", "A newer draft was saved. Your edits are still here. Copy any changes you want to keep before reloading.");
     if (error.code === "servings_evidence_required") return copy("ระบุที่มาและหลักฐานของจำนวนเสิร์ฟก่อนเผยแพร่", "Choose the serving count basis and record the evidence before publishing.");
     if (error.code === "imported_ingredient_needs_review") return copy("ตรวจข้อความต้นทางของวัตถุดิบ แล้วแทนด้วยปริมาณและหน่วยที่ยืนยันได้ หรือหมายเหตุตามต้นฉบับ", "Review the imported ingredient text and replace it with a verified quantity and unit or a note supported by the source.");
     if (error.code === "unsupported_ingredient_unit") return copy("หน่วยนี้ใช้กับวัตถุดิบที่เลือกไม่ได้ กรุณาระบุหน่วยและปริมาณใหม่", "This unit is not supported for the selected ingredient. Choose a unit and enter the quantity again.");

@@ -1,18 +1,18 @@
 {
-  "version": "2026-12-12.1",
+  "version": "2026-12-20.4",
   "revision": "fd824c6f719a",
-  "sha256": "c953663e4c18768d863cd418a586507d2e3092c36beec5d56f294291d7e6f772",
+  "sha256": "65f3ec48a492ff4148f73ad5ce1cc2e67657bbada2960c77ce1d7d3dd8591a40",
   "sizes": {
-    "nutrition": 1071,
+    "nutrition": 1251,
     "aliases": 2088,
     "images": 55,
     "legacy": 9
   },
   "state": {
     "counts": {
-      "catalog": 92,
-      "referenced": 62,
-      "labels": 266,
+      "catalog": 299,
+      "referenced": 269,
+      "labels": 473,
       "menus": 9,
       "links": 67
     },
@@ -23,7 +23,7 @@
           "basis": "per_serving",
           "calories": 352.7,
           "protein_g": 12.5,
-          "carbs_g": 37,
+          "carbs_g": 37.0,
           "fat_g": 19.8
         }
       ],
@@ -41,7 +41,7 @@
         "limited",
         {
           "basis": "per_serving",
-          "calories": 160,
+          "calories": 160.0,
           "protein_g": 8.4,
           "carbs_g": 22.9,
           "fat_g": 5.2
@@ -64,7 +64,7 @@
           "calories": 768.8,
           "protein_g": 39.8,
           "carbs_g": 123.3,
-          "fat_g": 14
+          "fat_g": 14.0
         }
       ],
       "stir-fried-basil-with-pork": [
@@ -72,7 +72,7 @@
         {
           "basis": "per_serving",
           "calories": 535.9,
-          "protein_g": 29,
+          "protein_g": 29.0,
           "carbs_g": 10.2,
           "fat_g": 41.4
         }
@@ -93,7 +93,7 @@
           "basis": "per_serving",
           "calories": 506.9,
           "protein_g": 42.6,
-          "carbs_g": 2,
+          "carbs_g": 2.0,
           "fat_g": 35.5
         }
       ],
@@ -108,8 +108,8 @@
         }
       ]
     },
-    "catalog": "41ee3228add5f822ed51ab33967e3f9b1d0e832ad855784eb7c610d4369f8e08",
-    "labels": "86e2e538bf6968180d3ae15596a9a92b1e8ace5444ea48725ea91ecb5205cf3c",
+    "catalog": "67864fd9f3ac7e28b35804bba2bf253398f071981d75942ab161165bad372aaf",
+    "labels": "bdd9ca0bc57995a254ded2f984cf72d69348b70588118f9077581f6d5da81918",
     "menus": "524decfbf56ae29bd1983ddd61c78b384cae6e8c33e0e17c7d62135b08cf6ef4",
     "links": "abb42c7a4e9f8130643e67b9104c02fd85bec8713773b8453db8532e027b5f29"
   }

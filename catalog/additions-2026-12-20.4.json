@@ -1,0 +1,10 @@
+[
+  {
+    "name": "น้ำเชื่อม 1 ต่อ 1 โดยน้ำหนัก (ตัวเทียบ 50 บริกซ์)",
+    "source": "Recipe composition estimate",
+    "ref": "Sucrose and water 1:1 by mass (50 Brix)",
+    "category": "Other",
+    "basis": "100g",
+    "proxy": true
+  }
+]

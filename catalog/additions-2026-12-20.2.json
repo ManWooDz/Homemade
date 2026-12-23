@@ -1,0 +1,26 @@
+[
+  {
+    "name": "ไส้หมูหลังแช่ (ตัวเทียบโปแลนด์)",
+    "source": "Polish product listing",
+    "ref": "SuperButelki 316600104 after soaking",
+    "category": "Meat & poultry",
+    "basis": "100g",
+    "proxy": true
+  },
+  {
+    "name": "เหง้ากระชายสด (ตัวเทียบ Thai FCD N4)",
+    "source": "Thai FCD proxy estimate",
+    "ref": "N4 rhizome proxy",
+    "category": "Vegetables",
+    "basis": "100g",
+    "proxy": true
+  },
+  {
+    "name": "มันหัวกุ้งหลังเผา (ตัวเทียบจากต่อมกุ้งดิบ)",
+    "source": "Published research estimate",
+    "ref": "Moreno-Reyes et al. 2015 Table 1 raw proxy for grilled",
+    "category": "Meat & poultry",
+    "basis": "100g",
+    "proxy": true
+  }
+]

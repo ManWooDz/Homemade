@@ -7,6 +7,8 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_AVATAR_BYTES = 256 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
+MIN_PROFILE_AGE = 15
+MAX_PROFILE_AGE = 80
 
 
 class ProfileValidationError(ValueError):
@@ -21,6 +23,21 @@ def validate_display_name(value):
     if not 1 <= len(name) <= 50 or any(unicodedata.category(c) == "Cc" for c in name):
         raise ProfileValidationError("profile_name_invalid")
     return name
+
+
+def validate_profile_age(age: int | None) -> None:
+    if age is not None and not MIN_PROFILE_AGE <= age <= MAX_PROFILE_AGE:
+        raise ProfileValidationError("profile_age_invalid")
+
+
+def parse_profile_age(value: str) -> int | None:
+    if value == "null":
+        return None
+    if len(value) != 2 or not value.isascii() or not value.isdecimal():
+        raise ProfileValidationError("profile_age_invalid")
+    age = int(value)
+    validate_profile_age(age)
+    return age
 
 
 def normalize_avatar(raw):

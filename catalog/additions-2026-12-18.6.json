@@ -1,0 +1,22 @@
+[
+  {"name": "ปลาทูนึ่ง (คาร์บรวมประมาณจาก INMU G86)", "source": "INMU estimate", "ref": "G86", "category": "Meat & poultry", "proxy": false, "estimated_carbs": true},
+  {"name": "พริกชี้ฟ้าสดรวมสี (คาร์บรวมประมาณ)", "source": "INMU estimate", "ref": "D336", "category": "Vegetables", "proxy": true, "estimated_carbs": true},
+  {"name": "กล้วยน้ำว้าสุก (คาร์บรวมประมาณ)", "source": "INMU estimate", "ref": "E3", "category": "Vegetables", "proxy": false, "estimated_carbs": true},
+  {"name": "ใบขึ้นฉ่ายสด (ตัวเทียบขึ้นฉ่ายทั้งส่วนกินได้)", "source": "INMU estimate", "ref": "D86", "category": "Vegetables", "proxy": true, "estimated_carbs": true},
+  {"name": "หน่อไม้ไผ่ตงสด (คาร์บรวมประมาณ)", "source": "INMU estimate", "ref": "D154", "category": "Vegetables", "proxy": false, "estimated_carbs": true},
+  {"name": "หัวปลีสด (คาร์บรวมประมาณ)", "source": "INMU estimate", "ref": "D162", "category": "Vegetables", "proxy": false, "estimated_carbs": true},
+  {"name": "ถั่วทองคั่ว (ตัวเทียบถั่วเขียวซีกแห้งก่อนคั่ว)", "source": "PhilFCT", "ref": "C031", "category": "Other", "proxy": true},
+  {"name": "น้ำมะเขือเทศบรรจุขวด (ตัวเทียบน้ำมะเขือเทศไม่เติมเกลือ)", "source": "USDA SR Legacy", "ref": "170545", "category": "Other", "proxy": true},
+  {"name": "เมล็ดแตงโมกะเทาะเปลือกแห้ง", "source": "USDA SR Legacy", "ref": "169407", "category": "Other", "proxy": false},
+  {"name": "หอมแดงสำหรับเผา (ชั่งก่อนเผา)", "source": "USDA", "ref": "170499", "category": "Vegetables", "proxy": true},
+  {"name": "กระเทียมสำหรับเผา (ชั่งก่อนเผา)", "source": "INMU", "ref": "N2", "category": "Vegetables", "proxy": true},
+  {"name": "ก้านผักบุ้งไทยสด (ตัวเทียบงานวิจัยพลังงานประมาณ)", "source": "Park 2021", "ref": "stems", "category": "Vegetables", "proxy": true},
+  {"name": "ใบผักบุ้งสด (ตัวเทียบงานวิจัยพลังงานประมาณ)", "source": "Park 2021", "ref": "leaves", "category": "Vegetables", "proxy": true},
+  {"name": "ซีอิ๊วดำเค็ม (ตัวเทียบ Kikkoman หมักซ้ำ)", "source": "Product label", "ref": "Kikkoman Double Fermented Shoyu", "category": "Other", "proxy": true, "basis": "100ml"},
+  {"name": "หอมแดงเจียว (ตัวเทียบฉลากหอมแดงทอดไทย)", "source": "Product label", "ref": "Trader Joes Fried Shallots 077785", "category": "Other", "proxy": true},
+  {"name": "เห็ดฟางสด (เทียบงานวิจัย คาร์บและพลังงานประมาณ)", "source": "ICAR DMR", "ref": "Paddy Straw Mushroom Table 1", "category": "Vegetables", "proxy": true},
+  {"name": "ยอดผักกาดขาว (ตัวเทียบผักกาดขาวปลีสด)", "source": "USDA", "ref": "169979", "category": "Vegetables", "proxy": true},
+  {"name": "ก้านผักกาดขาวลวก (ตัวเทียบผักกาดขาวปลีต้ม)", "source": "USDA SR Legacy", "ref": "169980", "category": "Vegetables", "proxy": true},
+  {"name": "หน่อไม้ต้มสะเด็ดน้ำ", "source": "USDA SR Legacy", "ref": "169211", "category": "Vegetables", "proxy": false},
+  {"name": "อกไก่ต้มลอกหนัง", "source": "USDA SR Legacy", "ref": "171478", "category": "Meat & poultry", "proxy": false}
+]

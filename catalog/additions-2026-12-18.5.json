@@ -1,0 +1,5 @@
+[
+  {"name": "ไข่เป็ดเค็มดิบ (คาร์บรวมประมาณ)", "source": "INMU estimate", "ref": "H15", "category": "Other", "estimated_carbs": true},
+  {"name": "พริกหยวกสด (คาร์บรวมประมาณ)", "source": "INMU estimate", "ref": "D105", "category": "Vegetables", "estimated_carbs": true},
+  {"name": "บะหมี่ไข่แห้ง (ตัวเทียบ USDA)", "source": "USDA SR Legacy", "ref": "169755", "category": "Other", "proxy": true}
+]

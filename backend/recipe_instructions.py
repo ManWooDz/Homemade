@@ -20,8 +20,11 @@ _COOKING_ACTIONS = {"stir_fry", "fry", "boil", "simmer", "steam", "bake", "grill
 _TEMPERATURE_ACTIONS = _COOKING_ACTIONS | {"heat"}
 _TIMED_ACTIONS = _TEMPERATURE_ACTIONS | {"marinate", "rest"}
 # Bounded reviewed raw identities, not a general food-safety classifier.
-_REQUIRES_COOKING = {"minced pork", "beef steak", "shrimp", "egg", "ไข่ไก่",
-                     "กุ้งดิบแกะเปลือก", "เนื้อสันในวัว"}
+_REQUIRES_COOKING = {
+    "minced pork", "beef steak", "shrimp", "egg", "ไข่ไก่", "กุ้งดิบแกะเปลือก", "เนื้อสันในวัว",
+    "อกไก่", "chicken breast", "อกไก่ดิบลอกหนัง", "raw boneless skinless chicken breast",
+    "อกไก่ลอกหนัง", "skinless chicken breast", "ปลา", "fish",
+}
 _ACTIONS = {
     "wash": "ล้าง{food}ให้สะอาด", "cut": "หั่น{food}",
     "chop": "สับ{food}", "slice": "ซอย{food}", "peel": "ปอกเปลือก{food}",
@@ -106,7 +109,8 @@ def instruction_prompt(ingredients):
         "adjusted_ingredients ต้องเขียนชื่อก่อนแล้วตามด้วยปริมาณ เช่น หมูสับ 300 กรัม ไม่ใช่ 300 กรัม หมูสับ; ห้ามใส่รหัส iN หรือ (iN) ในรายการนี้ รหัสใช้เฉพาะ instructions\n"
         "พริกไทยดำกับพริกไทยใช้คนละรหัส ให้จับคู่ adjusted_ingredients กับชนิดเดียวกับรหัสในขั้นปรุง: black pepper ใช้ชื่อพริกไทยดำ ส่วน pepper ใช้ชื่อพริกไทย\n"
         "น้ำมันแต่ละชนิดใช้คนละรหัส ถ้าประกาศน้ำมันพืชให้ใช้รหัส vegetable oil ไม่ใช่ oil และถ้ามีน้ำมันถั่วเหลืองให้ใช้รหัสของน้ำมันถั่วเหลืองเท่านั้น\n"
-        "กุ้งดิบแกะเปลือกและเนื้อสันในวัวต้องผ่านขั้นปรุงก่อนเสิร์ฟ คีนัวสุกเป็นของที่ปรุงแล้ว ซีอิ๊วขาวให้ระบุปริมาณเป็น มล. ตามหน่วยของสูตร\n"
+        "กุ้งดิบแกะเปลือก เนื้อสันในวัว อกไก่ อกไก่ดิบลอกหนัง อกไก่ลอกหนัง และปลา ต้องผ่านขั้นปรุงก่อนเสิร์ฟ "
+        "คีนัวสุกเป็นของที่ปรุงแล้ว ซีอิ๊วขาวให้ระบุปริมาณเป็น มล. ตามหน่วยของสูตร\n"
         "diet_tags ใช้คำภาษาอังกฤษและช่องว่าง เช่น High Protein และ Quick and Easy ใช้ and แทนเครื่องหมาย &\n"
         "เติมส่วนผสมและปรุงรสให้เสร็จก่อนเสิร์ฟอาหารนั้น ห้ามใช้ serve แทนการพักเส้นหรือเตรียมชาม\n"
         "excluded คือรหัสที่ไม่ใส่ ไม่ต้องประกาศใน adjusted_ingredients และห้ามซ้ำกับ ingredients ในขั้นตอนเดียวกัน\n"

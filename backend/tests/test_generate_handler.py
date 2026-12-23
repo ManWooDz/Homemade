@@ -543,7 +543,8 @@ class GenerateRecipeHandlerTests(unittest.IsolatedAsyncioTestCase):
             ("100g", None, "source_unverified", 107.5),
             ("100g", {"proxy": "synthetic substitute"}, "proxy_composition", 107.5),
             ("100g", {"energy_kcal": "atwater"}, "derived_macros", 107.5),
-            ("100ml", None, "unsupported_nutrition_basis", 0),
+            # Only the tablespoon of oil contributes 15 mL across two servings.
+            ("100ml", None, "unsupported_nutrition_basis", 7.5),
         ):
             with self.subTest(basis=basis, derivation=derivation):
                 match = NutritionMatch(1, MacroValues(100, 5, 10, 1), "INMU", "synthetic", derivation, None, basis)

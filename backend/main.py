@@ -71,7 +71,7 @@ from fridge_repository import (
 from recipe_contracts import ingredient_names, validate_generated_recipe_shape
 import custom_cooking
 from image_urls import public_image_url
-from user_profile import MAX_UPLOAD_BYTES, ProfileValidationError, normalize_avatar, user_payload as profile_payload, validate_display_name
+from user_profile import MAX_UPLOAD_BYTES, ProfileValidationError, normalize_avatar, parse_profile_age, user_payload as profile_payload, validate_display_name, validate_profile_age
 from history_repository import (
     CUSTOM_COOKING_OPTION_FIELD,
     CUSTOM_COOKING_SET_FIELD,
@@ -2084,11 +2084,13 @@ async def update_user_profile(
     display_name: str = Form(...),
     avatar_action: Literal["keep", "replace", "remove"] = Form("keep"),
     avatar: UploadFile | None = File(None),
+    age: str | None = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     try:
         name = validate_display_name(display_name)
+        updated_age = parse_profile_age(age) if age is not None else None
         if (avatar_action == "replace") != (avatar is not None):
             raise ProfileValidationError("profile_image_action_invalid")
         normalized = None
@@ -2099,6 +2101,9 @@ async def update_user_profile(
                 if len(raw) > MAX_UPLOAD_BYTES:
                     raise ProfileValidationError("profile_image_too_large", 413)
             normalized = await run_in_threadpool(normalize_avatar, bytes(raw))
+        if age is not None:
+            pref = _preferences_for_update(db, current_user.id)
+            pref.age = updated_age
         current_user.display_name = name
         if avatar_action != "keep":
             current_user.avatar_bytes = normalized
@@ -2169,6 +2174,16 @@ def _serialize_preferences(pref: UserPreference) -> dict:
     }
 
 
+def _preferences_for_update(db: Session, user_id: int) -> UserPreference:
+    # Serialize the profile and preferences writers even when there is no preferences row yet.
+    db.get(User, user_id, with_for_update=True, populate_existing=True)
+    pref = db.get(UserPreference, user_id)
+    if pref is None:
+        pref = UserPreference(user_id=user_id)
+        db.add(pref)
+    return pref
+
+
 # real per-user preferences (onboarding quiz + Profile edits) — real auth
 # from the start, no dev-bridge, since nothing pre-existing depends on it
 @app.get("/api/user-preferences")
@@ -2189,14 +2204,13 @@ async def put_user_preferences(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if request.age is not None and not (1 <= request.age <= 120):
-        raise HTTPException(status_code=400, detail="age must be between 1 and 120")
-
-    pref = db.get(UserPreference, current_user.id)
-    if pref is None:
-        pref = UserPreference(user_id=current_user.id)
-        db.add(pref)
-    pref.age = request.age
+    pref = _preferences_for_update(db, current_user.id)
+    if "age" in request.model_fields_set and request.age != pref.age:
+        try:
+            validate_profile_age(request.age)
+        except ProfileValidationError as error:
+            raise HTTPException(status_code=400, detail=error.code) from error
+        pref.age = request.age
     pref.cuisine_preferences = request.cuisine_preferences
     pref.dietary_restrictions = request.dietary_restrictions
     pref.equipment = request.equipment

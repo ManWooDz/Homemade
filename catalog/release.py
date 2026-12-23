@@ -26,8 +26,10 @@ from catalog_repository import public_recipes, read_recipe_records, recipe_snaps
 from approved_catalog import populate
 from selected_references import apply_selected
 from link_menus import link_menus
+from admin_catalog import IngredientDetails, create_ingredient
 
-VERSION = "2026-12-12.1"
+VERSION = "2026-12-20.4"
+COUNTS = dict(catalog=299, referenced=269, labels=473, menus=9, links=67)
 REVISION = "fd824c6f719a"
 LOCK = HERE / "release-lock.json"
 DEFAULT_FILE = HERE / "private" / f"nutrition-{VERSION}.json"
@@ -69,14 +71,14 @@ def published(db):
     return read_recipe_records(db, select(BaseRecipe).where(BaseRecipe.status == "published"))
 
 
-def package(db):
+def package(db, records=None):
     # Keep the original stored pre-link nutrition for the revision 1 snapshots.
-    legacy = {r.seed_key: r.nutrition for r, _ in published(db)}
+    legacy = {r.seed_key: r.nutrition for r, _ in (published(db) if records is None else records)}
     check(legacy.keys() == SEEDS.keys(), "Unexpected seed recipes")
     return dict(version=VERSION, legacy=legacy, **read_references(db))
 
 
-def state(db):
+def state(db, expected_counts=COUNTS, *, records=None):
     """Portable fingerprints of managed records and the live nutrition calculations."""
     refs = {r.id: r.ingredient_name for r in db.scalars(select(IngredientNutrition))}
     entries = list(db.scalars(select(CatalogIngredient)))
@@ -85,7 +87,7 @@ def state(db):
                         refs[r.nutrition_id] if r.nutrition_id else None] for r in entries}
     labels = sorted((names[r.ingredient_id], r.name, r.normalized_name)
                     for r in db.scalars(select(CatalogIngredientName)))
-    records = published(db)
+    records = published(db) if records is None else records
     menus, links, totals = {}, {}, {}
     for (recipe, rows), public in zip(records, public_recipes(db, records), strict=True):
         key = recipe.seed_key
@@ -104,16 +106,15 @@ def state(db):
               f"Missing nutrition for {key}")
     counts = dict(catalog=len(entries), referenced=sum(r.nutrition_id is not None for r in entries),
                   labels=len(labels), menus=len(records), links=sum(map(len, links.values())))
-    check(counts == dict(catalog=92, referenced=62, labels=266, menus=9, links=67),
-          f"Unexpected managed rows {counts}")
+    check(counts == expected_counts, f"Unexpected managed rows {counts}")
     return dict(counts=counts, totals=totals, **{
         group: digest(encode(value)) for group, value in
         (("catalog", catalog), ("labels", labels), ("menus", menus), ("links", links))})
 
 
-def validate(db, lock):
-    check(digest(encode(package(db))) == lock["sha256"], "Nutrition, aliases, images or legacy data differ")
-    actual = state(db)
+def validate(db, lock, *, records=None):
+    check(digest(encode(package(db, records))) == lock["sha256"], "Nutrition, aliases, images or legacy data differ")
+    actual = state(db, records=records)
     for key, expected in lock["state"].items():
         check(actual[key] == expected, f"Verification failed for {key}")
     return actual["counts"]
@@ -138,8 +139,42 @@ def plan(db, bundle, lock):
     check(not published(db), "Published recipes already exist without this catalog")
     check(db.scalar(select(BaseRecipe.id).where(BaseRecipe.seed_key.in_(SEEDS)).limit(1)) is None,
           "A seed key is in use by an unpublished recipe")
-    return {"action": "install", "insert": {**additions, "catalog": 92, "menus": 9, "links": 67},
+    return {"action": "install", "insert": {**additions, "catalog": COUNTS["catalog"],
+                                            "menus": COUNTS["menus"], "links": COUNTS["links"]},
             "before": digest(encode(existing))}
+
+
+def add_ingredients(db, manifest="additions-2026-12-16.json", expected_count=47):
+    """Resolve additions by source code inside the caller's outer transaction."""
+    items = json.loads((HERE / manifest).read_text("utf8"))
+    check(len(items) == len({x["name"] for x in items}) == expected_count,
+          "Unexpected ingredient list")
+    created = {}
+    for item in items:
+        source, ref = item["source"], item["ref"]
+        row = db.scalars(select(IngredientNutrition).filter_by(source=source, source_ref=ref)).one()
+        basis = item.get("basis", "100g")
+        check(basis in ("100g", "100ml"), f"Unsupported unit basis {basis}")
+        unit = {"100g": "g", "100ml": "ml"}[basis]
+        check(row.unit_basis == basis and all(v is not None and v >= 0 for v in
+              (row.calories, row.protein_g, row.carbs_g, row.fat_g)), f"Incomplete {source} {ref}")
+        if item.get("estimated_carbs"):
+            check(source == "INMU estimate" and (row.derivation or {}).get("carbs_g") in
+                  ("estimated_by_difference", "estimated_from_available_and_fiber"),
+                  f"Missing carbohydrate estimate provenance for {ref}")
+            prefix = "ตัวเทียบ " if item.get("proxy") else ""
+            source_label = f"{prefix}คาร์บรวมโดยประมาณจาก INMU {ref}"
+        elif item.get("reviewed_inmu"):
+            check(source == "INMU reviewed" and (row.derivation or {}).get("evidence_sha256"),
+                  f"Missing reviewed INMU evidence for {ref}")
+            source_label = f"INMU {ref} (ตรวจจาก PDF)"
+        else:
+            source_label = ("ตัวเทียบ " if item.get("proxy") else "") + f"{source} {ref}"
+        details = IngredientDetails(name=item["name"], category=item["category"], units=[unit],
+                                    nutrition_id=row.id, source_ref=f"{source_label} / 100 {unit}")
+        entry = create_ingredient(details, db=db)["data"]
+        created[item["name"]] = entry["id"]
+    return created
 
 
 def install(db, bundle):
@@ -162,6 +197,29 @@ def install(db, bundle):
     populate(db, [])
     apply_selected(db)
     check(len(link_menus(db)) == 9, "Expected 9 linked recipes")
+    add_ingredients(db)
+    add_ingredients(db, "additions-2026-12-16.2.json", 22)
+    add_ingredients(db, "additions-2026-12-16.3.json", 9)
+    add_ingredients(db, "additions-2026-12-16.4.json", 28)
+    add_ingredients(db, "additions-2026-12-17.1.json", 3)
+    add_ingredients(db, "additions-2026-12-17.2.json", 10)
+    add_ingredients(db, "additions-2026-12-17.3.json", 5)
+    add_ingredients(db, "additions-2026-12-17.4.json", 1)
+    add_ingredients(db, "additions-2026-12-18.1.json", 2)
+    add_ingredients(db, "additions-2026-12-18.2.json", 4)
+    add_ingredients(db, "additions-2026-12-18.3.json", 5)
+    add_ingredients(db, "additions-2026-12-18.4.json", 19)
+    add_ingredients(db, "additions-2026-12-18.5.json", 3)
+    add_ingredients(db, "additions-2026-12-18.6.json", 20)
+    add_ingredients(db, "additions-2026-12-18.7.json", 11)
+    add_ingredients(db, "additions-2026-12-19.1.json", 3)
+    add_ingredients(db, "additions-2026-12-19.2.json", 3)
+    add_ingredients(db, "additions-2026-12-19.3.json", 2)
+    add_ingredients(db, "additions-2026-12-19.4.json", 2)
+    add_ingredients(db, "additions-2026-12-20.1.json", 1)
+    add_ingredients(db, "additions-2026-12-20.2.json", 3)
+    add_ingredients(db, "additions-2026-12-20.3.json", 3)
+    add_ingredients(db, "additions-2026-12-20.4.json", 1)
     db.flush()
     db.expire_all()
 

@@ -149,12 +149,29 @@ class UserPreferenceEndpointTests(unittest.TestCase):
 
     def test_put_rejects_age_out_of_range(self):
         self._register_and_login()
-        res = self.client.put(
-            "/api/user-preferences",
-            json={"age": 200, **self._empty_body()},
-            headers=self.origin_headers,
-        )
-        self.assertEqual(res.status_code, 400)
+        for age in (14, 81, 200):
+            with self.subTest(age=age):
+                res = self.client.put(
+                    "/api/user-preferences", json={"age": age, **self._empty_body()}, headers=self.origin_headers,
+                )
+                self.assertEqual(res.status_code, 400)
+                self.assertEqual(res.json()["detail"], "profile_age_invalid")
+        self.assertIsNone(self.client.get("/api/user-preferences").json()["data"])
+
+    def test_put_can_preserve_legacy_age_or_explicitly_clear_it(self):
+        self._register_and_login()
+        user_id = self.client.get("/api/auth/me").json()["data"]["id"]
+        with Session(self.engine) as db:
+            db.add(UserPreference(user_id=user_id, age=90))
+            db.commit()
+        for body in ({"equipment": ["pan"]}, {"age": 90, "equipment": ["wok"]}):
+            res = self.client.put("/api/user-preferences", json=body, headers=self.origin_headers)
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.json()["data"]["age"], 90)
+            self.assertEqual(res.json()["data"]["equipment"], body["equipment"])
+        res = self.client.put("/api/user-preferences", json={"age": None}, headers=self.origin_headers)
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.json()["data"]["age"])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,6 @@
+[
+  {"name": "กะปิเคยตาดำหมัก 6 เดือน (ตัวเทียบงานวิจัย)", "source": "Kleekayai et al.", "ref": "2015 Table 1 Kp-B6", "category": "Other", "proxy": true},
+  {"name": "โป๊ยกั๊กแห้งทั้งดอก", "source": "Czech FCDB", "ref": "1048", "category": "Other", "proxy": true},
+  {"name": "เต้าหู้เหลืองนิ่ม ตราเส่งเฮง", "source": "Product label", "ref": "8853334001036", "category": "Other", "proxy": false},
+  {"name": "ไข่เป็ดเค็มต้ม (ตัวเทียบ CoFID)", "source": "UK CoFID", "ref": "12-814", "category": "Other", "proxy": true}
+]

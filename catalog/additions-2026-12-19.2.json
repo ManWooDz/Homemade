@@ -1,0 +1,23 @@
+[
+  {
+    "name": "ผักตำลึงดิบ (คาร์บรวมประมาณ)",
+    "source": "ASEAN FCT 2014",
+    "ref": "AAD58 (THD91)",
+    "category": "Vegetables"
+  },
+  {
+    "name": "เหล้าจีนเส้าซิง (ตัวเทียบฉลาก Waitrose)",
+    "source": "Product label",
+    "ref": "Waitrose Shaoxing Rice Wine 150ml",
+    "category": "Other",
+    "basis": "100ml",
+    "proxy": true
+  },
+  {
+    "name": "มันหัวกุ้งนางดิบ (ตัวเทียบต่อมกุ้งน้ำจืดชิลี)",
+    "source": "Published research estimate",
+    "ref": "Moreno-Reyes et al. 2015 Table 1",
+    "category": "Meat & poultry",
+    "proxy": true
+  }
+]

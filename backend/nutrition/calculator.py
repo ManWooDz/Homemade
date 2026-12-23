@@ -170,11 +170,14 @@ def compute_recipe_nutrition(db, adjusted_ingredients, instructions, servings, l
         match = (match_ingredient_id(db, reference_id) if reference_id is not None
                  else match_ingredient(db, item.name))
         qualification = qualify_match(item.name, match) if match else None
-        if reference_id is not None and match and match.unit_basis == "100ml":
+        if match and match.unit_basis == "100ml":
             # A volume reference needs volume. Never apply a gram estimate to mL.
             volume = resolve_product_quantity(item.quantity, item.unit)
             amount = volume[0] if volume and volume[1] == "ml" else None
             unit, method, source_backed = "ml", "volume", True
+            if reference_id is None and volume and volume[1] == "g":
+                # Preserve the evidence reason for a known mass with a name-matched volume basis.
+                trace.setdefault("reason", "unsupported_nutrition_basis")
         else:
             resolution = resolve_grams_detailed(
                 item.quantity, item.unit, match.portion_grams if match else None,

@@ -1,0 +1,16 @@
+[
+  {
+    "name": "น้ำส้ม 100% (คาร์บประมาณ)",
+    "source": "INMU",
+    "ref": "Q27",
+    "category": "Fruits",
+    "basis": "100ml"
+  },
+  {
+    "name": "น้ำสับปะรด (คาร์บประมาณ)",
+    "source": "INMU",
+    "ref": "Q55",
+    "category": "Fruits",
+    "basis": "100ml"
+  }
+]
