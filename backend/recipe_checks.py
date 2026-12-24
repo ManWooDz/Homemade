@@ -209,21 +209,26 @@ def _quantity_ok(tail):
         return False
 
 
-def _line(raw, selected=()):
+def _line_name(raw, selected=()):
     text = normalize_alias(raw)
-    names = {**_ALIASES, **{normalize_alias(name): _identity(name) for name in selected}}
+    names = {*_ALIASES, *(normalize_alias(name) for name in selected)}
     for alias in sorted(names, key=len, reverse=True):
         if text.startswith(alias):
             valid = _quantity_ok(text[len(alias):])
             if valid is not None:
-                return names[alias], valid
+                return alias, valid
     match = _UNLISTED_LINE.fullmatch(text)
     if match:
-        return _identity(match[1]), _quantity_ok(match[2] + match[3])
+        return match[1], _quantity_ok(match[2] + match[3])
     vague = re.search(rf"\s*{_VAGUE}$", text)
     if vague:
-        return _identity(text[:vague.start()]), True
-    return _identity(text), True
+        return text[:vague.start()], True
+    return text, True
+
+
+def _line(raw, selected=()):
+    name, valid = _line_name(raw, selected)
+    return _identity(name), valid
 
 
 def unknown_ingredients(recipe, user_ingredients):
@@ -424,12 +429,44 @@ def check_nutrition(recipe):
     return True, "OK"
 
 
-def check_core(recipe, user_ingredients, *, diagnostics=None):
-    declared = {_line(line, user_ingredients)[0] for line in recipe["adjusted_ingredients"]}
+def _title_key(name):
+    return " ".join(normalize_alias(name).split())
+
+
+def catalog_title_index(rows):
+    exact = {}
+    inflected = {}
+    for ingredient_id, label in rows:
+        name = _title_key(label)
+        if not name:
+            continue
+        exact.setdefault(name, set()).add(ingredient_id)
+        if not re.fullmatch(r"[a-z]+(?:[ -][a-z]+)*", name) or name.endswith("s"):
+            continue
+        if re.search(r"[^aeiou]y$", name):
+            plural = name[:-1] + "ies"
+        else:
+            plural = name + ("es" if name.endswith(("tomato", "potato", "ch", "sh", "x", "z")) else "s")
+        inflected.setdefault(plural, set()).add(ingredient_id)
+    return {**inflected, **exact}
+
+
+def check_core(recipe, user_ingredients, *, diagnostics=None, title_catalog=None):
+    declared_names = {_line_name(line, user_ingredients)[0] for line in recipe["adjusted_ingredients"]}
+    declared = {_identity(name) for name in declared_names}
     declared = {_TITLE_TRANSLATIONS.get(name, name) for name in declared}
     names = {**_names(declared), **_TITLE_TRANSLATIONS}
     names.update({name: name for name in _TITLE_SHORT_NAMES})
+    catalog = title_catalog or {}
+    catalog_declared = set()
+    for name in declared_names:
+        candidates = catalog.get(_title_key(name), ())
+        if len(candidates) == 1:
+            catalog_declared.update(candidates)
+    names.update({name: names.get(name, "") for name in catalog})
     title = normalize_alias(recipe["recipe_name"])
+    if catalog:
+        title = _title_key(title)
     absent, previous_end = False, 0
     for key, text, start, end in _mentions(title, names):
         absent = bool(re.search(r"(?:without|free from|no)\s*$|ไม่มี\s*$|ปราศจาก\s*$", title[:start])
@@ -441,6 +478,13 @@ def check_core(recipe, user_ingredients, *, diagnostics=None):
         targets = _targets(key, declared)
         if key not in declared:
             targets.update(name for name in declared if _TITLE_SHORT_NAMES.get(name) == key)
+        candidates = catalog.get(text)
+        if candidates:
+            if len(candidates) > 1 or candidates & catalog_declared:
+                targets = candidates
+            elif key in declared:
+                # A shared legacy identity cannot override a distinct catalog name.
+                targets = set()
         if not targets:
             return _failed_check(
                 f"Missing named ingredient: {text}; use it in the recipe or rename the dish",

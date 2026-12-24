@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from sqlalchemy import func, select
 
 from database.models import (
-    AllergenEdge, Base, BaseRecipe, CatalogIngredient, GenerateHistory, IngredientNode,
+    AllergenEdge, Base, BaseRecipe, CatalogIngredient, CatalogIngredientName, GenerateHistory, IngredientNode,
     IngredientNutrition, IngredientNutritionAlias, Notification, UserIngredient,
 )
 from database.seed_allergen_graph import seed_allergen_graph
@@ -29,7 +29,7 @@ class CustomCookingTests(HistoryEndpointTestCase):
         super().setUp()
         self.addCleanup(self.engine.dispose)
         Base.metadata.create_all(self.engine, tables=[
-            CatalogIngredient.__table__, UserIngredient.__table__, IngredientNode.__table__,
+            CatalogIngredient.__table__, CatalogIngredientName.__table__, UserIngredient.__table__, IngredientNode.__table__,
             AllergenEdge.__table__, IngredientNutrition.__table__, IngredientNutritionAlias.__table__,
         ])
         self.cook = self.login("custom-cook@example.test")
@@ -218,6 +218,32 @@ class CustomCookingTests(HistoryEndpointTestCase):
         self.assertEqual(base.status_code, 200, base.text)
         self.assertEqual(base.json(), failed)
         self.assertEqual(self.counts(), (0, 0))
+
+    def test_selected_recipe_uses_registered_title_names_without_changing_ingredients(self):
+        with self.session_local() as db:
+            catalog = CatalogIngredient(name="มะเขือเทศ")
+            tomato = UserIngredient(user_id=self.user, name="มะเขือเทศ")
+            db.add_all([catalog, tomato])
+            db.flush()
+            db.add_all(CatalogIngredientName(ingredient_id=catalog.id, name=name, normalized_name=name)
+                       for name in ("มะเขือเทศ", "tomato"))
+            self.input["ingredients"].append({"name": tomato.name, "fridge_ingredient_id": tomato.id})
+            db.commit()
+        refs = {name: ref for ref, name in instruction_registry(["หมูสับ", "milk", "มะเขือเทศ"]).items()}
+        choice = proposal("หมูผัดมะเขือเทศ", "Pork with Tomatoes", refs=(refs["minced pork"], refs["มะเขือเทศ"]))
+        option = self.preview(choice)[0]
+        raw = {**SAFE, "recipe_name": "Pork with Tomatoes",
+               "adjusted_ingredients": [*SAFE["adjusted_ingredients"], "มะเขือเทศ 50 กรัม"],
+               "instructions": [{"action": "stir_fry", "ingredients": [
+                   refs["minced pork"], refs["oil"], refs["มะเขือเทศ"],
+               ], "targets": [], "excluded": []}]}
+        self.provider.generate_content.return_value = SimpleNamespace(text=json.dumps(raw))
+
+        result = self.post("recipes", self.selection(option))
+        self.assertEqual(result["status"], "success", result)
+        self.assertEqual(result["data"]["adjusted_ingredients"], raw["adjusted_ingredients"])
+        self.assertEqual(self.provider.generate_content.call_count, 2)
+        self.assertEqual(self.counts(), (1, 1))
 
     def test_selected_recipe_prompt_adds_cooking_and_oil_order_without_bypassing_validation(self):
         with self.session_local() as db:

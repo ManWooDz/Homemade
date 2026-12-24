@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
@@ -5,7 +7,7 @@ from main import validate_recipe
 from nutrition.calculator import FridgeNutritionContext, compute_recipe_nutrition
 from nutrition.lookup import MacroValues, NutritionMatch
 from nutrition.parser import parse_ingredient_string
-from recipe_checks import check_core, check_ingredients, check_logic
+from recipe_checks import catalog_title_index, check_core, check_ingredients, check_logic
 from recipe_instructions import instruction_registry, normalize_generated_recipe
 
 
@@ -20,6 +22,50 @@ def recipe(names, steps, title="Sample Dish"):
 
 
 class CatalogGenerationTests(unittest.TestCase):
+    def test_core_checks_every_name_in_the_299_item_catalog_release(self):
+        catalog = Path(__file__).resolve().parents[2] / "catalog"
+        entries = json.loads((catalog / "approved-2026-12-12.json").read_text(encoding="utf-8"))["items"]
+        selected = json.loads((catalog / "selected-references.json").read_text(encoding="utf-8"))
+        entries.update({name: data for name, data in selected.items() if "aliases" in data})
+        for manifest in catalog.glob("additions-*.json"):
+            for entry in json.loads(manifest.read_text(encoding="utf-8")):
+                entries[entry["name"]] = entry
+        # The release renames the ingredient when linking the published menus.
+        shoyu = entries.pop("โชยุ")
+        shoyu["aliases"].append("โชยุ")
+        entries["โชยุ (ถั่วเหลืองและข้าวสาลี)"] = shoyu
+        labels = {name: {name, *data.get("aliases", ())} for name, data in entries.items()}
+        self.assertEqual(len(labels), 299)
+        self.assertEqual(sum(map(len, labels.values())), 473)
+        index = catalog_title_index(
+            (ingredient_id, label) for ingredient_id, names in enumerate(labels.values(), 1) for label in names
+        )
+        for ingredient, names in labels.items():
+            for name in names:
+                with self.subTest(ingredient=ingredient, name=name):
+                    candidate = {"recipe_name": name, "adjusted_ingredients": [ingredient + " 100 กรัม"]}
+                    self.assertEqual(check_core(candidate, [ingredient], title_catalog=index), (True, "OK"))
+                    candidate["adjusted_ingredients"] = []
+                    self.assertIn("Missing named ingredient", check_core(candidate, [ingredient], title_catalog=index)[1])
+
+    def test_core_catalog_prefers_full_names_and_keeps_varieties_distinct(self):
+        index = catalog_title_index([
+            (1, "เห็ดหอม"), (1, "shiitake mushroom"), (2, "เห็ดหอมแห้ง"), (2, "dried shiitake mushroom"),
+            (3, "มะเขือเทศ"), (3, "tomato"), (4, "มะเขือเทศตากแห้ง"), (4, "sun-dried tomato"),
+            (5, "shared name"), (6, "shared name"),
+        ])
+        for title, ingredient, expected in (
+            ("Shiitake Mushrooms", "เห็ดหอม", True),
+            ("Dried Shiitake Mushrooms", "เห็ดหอม", False),
+            ("Tomatoes", "มะเขือเทศ", True),
+            ("Sun-Dried Tomatoes", "มะเขือเทศ", False),
+        ):
+            with self.subTest(title=title):
+                candidate = {"recipe_name": title, "adjusted_ingredients": [ingredient + " 100 กรัม"]}
+                self.assertEqual(check_core(candidate, [ingredient], title_catalog=index)[0], expected)
+        candidate = {"recipe_name": "Shared Name", "adjusted_ingredients": ["shared name 100 g"]}
+        self.assertIn("Ambiguous named ingredient", check_core(candidate, ["shared name"], title_catalog=index)[1])
+
     def test_specific_raw_ingredients_still_require_explicit_cooking(self):
         for name in ("กุ้งดิบแกะเปลือก", "เนื้อสันในวัว", "หมูสับ", "ไข่ไก่"):
             with self.subTest(name=name):

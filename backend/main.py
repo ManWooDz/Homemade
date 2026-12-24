@@ -55,7 +55,7 @@ from food_blog import router as food_blog_router
 from barcode_nutrition import BarcodeNutritionLookupError, load_barcode_binding, product_display_nutrition
 from catalog_repository import (
     catalog_entries, catalog_key, catalog_payloads, load_generation_base, public_recipes, read_recipe_records,
-    unique_catalog_references,
+    recipe_title_catalog_names, unique_catalog_references,
 )
 from database.db import get_db, SessionLocal
 from database.models import BaseRecipe, BaseRecipeFavorite, BaseRecipeRevision, CatalogIngredient, RefreshToken, User, UserPreference
@@ -207,7 +207,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 from recipe_checks import (
     BASIC_INGREDIENTS, BAD_FLAVOR_PAIRS, check_ingredients, check_flavor,
-    check_logic, check_nutrition, check_core, ingredient_prompt_guidance,
+    check_logic, check_nutrition, check_core, catalog_title_index, ingredient_prompt_guidance,
     _identity as ingredient_identity, _line as parse_ingredient_declaration,
 )
 from recipe_instructions import (
@@ -243,7 +243,7 @@ def check_allergy(recipe, user_prefs, resolved_blocks=None):
 # -------------------------------
 # Main Validation Pipeline
 # -------------------------------
-def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None, *, diagnostics=False):
+def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None, *, diagnostics=False, title_catalog=None):
     def failure(reason, stage, code, detail=None):
         result = {"status": "fail", "reason": reason}
         if diagnostics:
@@ -283,7 +283,7 @@ def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None, 
         if stage == "logic":
             valid, msg = check(recipe, diagnostics=detail)
         elif stage == "core":
-            valid, msg = check(recipe, user_ingredients, diagnostics=detail)
+            valid, msg = check(recipe, user_ingredients, diagnostics=detail, title_catalog=title_catalog)
         elif check in single_arg_checks:
             valid, msg = check(recipe)
         elif check == check_allergy:
@@ -1296,7 +1296,7 @@ def build_allergy_exhaustion_message(ingredient_names, user_prefs, resolved_bloc
 
 def run_generation_with_validation(generate_fn, ingredients, ingredients_name_only, user_prefs,
                                    base_recipe, resolved_blocks, max_retries=3, llm_prefs=None,
-                                   initial_feedback=None, selected_option=None):
+                                   initial_feedback=None, selected_option=None, title_catalog=None):
     # llm_prefs is what the generator sees (defaults to user_prefs); validation
     # always uses user_prefs.
     if llm_prefs is None:
@@ -1313,7 +1313,7 @@ def run_generation_with_validation(generate_fn, ingredients, ingredients_name_on
             return recipe, attempts_log
 
         result = validate_recipe(recipe, ingredients_name_only, user_prefs, resolved_blocks=resolved_blocks,
-                                 diagnostics=selected_option is not None)
+                                 diagnostics=selected_option is not None, title_catalog=title_catalog)
         if result["status"] == "pass" and selected_option is not None:
             mismatch = custom_cooking.check_selected_dish(recipe, selected_option, ingredients)
             if mismatch:
@@ -1715,11 +1715,16 @@ async def _generate_recipe_text(request, current_user, db, *, selection=None):
                 "status": "error", "code": "allergy_validation_unavailable",
                 "message": "ระบบตรวจสอบสารก่อภูมิแพ้ยังไม่พร้อม จึงยังสร้างสูตรไม่ได้ กรุณาลองใหม่ภายหลัง",
             }
+        selection_args = {}
         if selection is not None:
             try:
                 saved = find_custom_cooking_history(db, user_id, selection["set"])
                 if saved is not None:
                     return _custom_recipe_response(saved.recipe_data, selection, saved.id)
+                selection_args = {
+                    "selected_option": selection["option"],
+                    "title_catalog": catalog_title_index(recipe_title_catalog_names(db)),
+                }
             finally:
                 db.close()
         personalization = await get_personalization_for_request(
@@ -1734,7 +1739,6 @@ async def _generate_recipe_text(request, current_user, db, *, selection=None):
         protein_target = request.protein_target_g_per_serving
         nutrition_targets = request.nutrition_targets
         llm_prefs = _apply_nutrition_targets(build_llm_prefs(user_prefs, resolved_blocks), request)
-        selection_args = {"selected_option": selection["option"]} if selection is not None else {}
         if personalization is not None:
             llm_prefs = {
                 **llm_prefs,

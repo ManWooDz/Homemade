@@ -57,6 +57,14 @@ def catalog_names_by_id(db, ids):
     return names
 
 
+def recipe_title_catalog_names(db):
+    return db.execute(
+        select(CatalogIngredientName.ingredient_id, CatalogIngredientName.name)
+        .join(CatalogIngredient)
+        .where(CatalogIngredient.status == "active")
+    ).all()
+
+
 def unique_catalog_references(db, names):
     keys = {catalog_key(name) for name in names}
     if not keys:
