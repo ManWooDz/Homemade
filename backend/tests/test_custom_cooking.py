@@ -12,6 +12,7 @@ from database.models import (
 )
 from database.seed_allergen_graph import seed_allergen_graph
 from nutrition.calculator import NutritionResult
+from recipe_instructions import instruction_registry
 from test_allergy_generation_integration import SAFE, provider_response
 from test_history_endpoints import HistoryEndpointTestCase
 
@@ -216,6 +217,66 @@ class CustomCookingTests(HistoryEndpointTestCase):
             })
         self.assertEqual(base.status_code, 200, base.text)
         self.assertEqual(base.json(), failed)
+        self.assertEqual(self.counts(), (0, 0))
+
+    def test_selected_recipe_prompt_adds_cooking_and_oil_order_without_bypassing_validation(self):
+        with self.session_local() as db:
+            egg = UserIngredient(user_id=self.user, name="ไข่ไก่")
+            db.add(egg)
+            db.flush()
+            self.input["ingredients"].append({"name": egg.name, "fridge_ingredient_id": egg.id})
+            db.commit()
+        refs = {name: ref for ref, name in instruction_registry(
+            [item["name"] for item in self.input["ingredients"]],
+        ).items()}
+        pork, egg, water, oil = (refs[name] for name in ("minced pork", "ไข่ไก่", "water", "oil"))
+
+        def step(action, ingredients, targets=()):
+            return {"action": action, "ingredients": ingredients, "targets": list(targets), "excluded": []}
+
+        soup = {
+            **SAFE, "recipe_name": "Pork and Egg Soup",
+            "adjusted_ingredients": ["หมูสับ 100 กรัม", "ไข่ไก่ 1 ฟอง", "น้ำเปล่า 200 มล."],
+            "instructions": [step("boil", [pork, water]), step("add", [egg], [water]), step("serve", [], [pork, egg])],
+        }
+        stir_fry = {
+            **SAFE,
+            "instructions": [step("stir_fry", [pork]), step("add", [oil], [pork]), step("serve", [], [pork])],
+        }
+        cooking_rule = "ถ้าเติมไข่ดิบลงในน้ำซุป ให้มีขั้น boil หรือ simmer ต่อ"
+        oil_rule = "ใช้รหัสน้ำมันชนิดเดียวกันใน ingredients ของขั้น heat ก่อนผัดหรือทอด"
+        for option, raw, reason in (
+            (proposal("ต้มจืดหมูใส่ไข่", "Pork and Egg Soup", "boil", refs=(pork, egg, water)), soup,
+             "missing_cooking_before_serving step=3"),
+            (proposal("หมูสับผัด", "Pork", refs=(pork, oil)), stir_fry,
+             "frying_without_declared_oil_use step=1"),
+        ):
+            with self.subTest(reason=reason):
+                selection = self.selection(self.preview(option)[0])
+                preview_prompt = self.provider.generate_content.call_args.kwargs["contents"]
+                self.assertNotIn(cooking_rule, preview_prompt)
+                self.assertNotIn(oil_rule, preview_prompt)
+                self.provider.generate_content.reset_mock()
+                self.provider.generate_content.return_value = SimpleNamespace(text=json.dumps(raw))
+                with self.assertLogs("custom_cooking", level="WARNING") as captured:
+                    self.assertEqual(self.post("recipes", selection)["status"], "error")
+                self.assertEqual([entry.getMessage() for entry in captured.records], [
+                    f"[Custom Cooking] validation attempt={attempt} stage=logic reason_code={reason}"
+                    for attempt in range(1, 4)
+                ])
+                for attempt in self.provider.generate_content.call_args_list:
+                    self.assertIn(cooking_rule, attempt.kwargs["contents"])
+                    self.assertIn(oil_rule, attempt.kwargs["contents"])
+
+        base = self.cook.post("/api/generate-recipe-text", headers=self.origin, json={
+            "recipe": {"name": "Pork"}, "ingredients": self.input["ingredients"],
+            "preferences": self.input["preferences"],
+        })
+        self.assertEqual(base.status_code, 200, base.text)
+        self.assertEqual(base.json()["status"], "error")
+        for attempt in self.provider.generate_content.call_args_list[-3:]:
+            self.assertNotIn(cooking_rule, attempt.kwargs["contents"])
+            self.assertNotIn(oil_rule, attempt.kwargs["contents"])
         self.assertEqual(self.counts(), (0, 0))
 
     def test_nutrition_targets_guide_options_and_reject_changes_after_preview(self):

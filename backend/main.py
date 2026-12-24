@@ -1744,7 +1744,15 @@ async def _generate_recipe_text(request, current_user, db, *, selection=None):
             option = selection["option"]
             llm_prefs = {**llm_prefs, "เมนูที่ผู้ใช้เลือก": (
                 f"Keep recipe_name exactly '{option['canonical_name']}' and use these main ingredients "
-                f"and method in the actual recipe: {option['main_ingredients']}, {option['method']}."
+                f"and method in the actual recipe: {option['main_ingredients']}, {option['method']}. "
+                "ก่อนส่ง JSON ให้ตรวจว่าวัตถุดิบที่ต้องปรุงสุกทุกตัวอยู่ใน ingredients ของขั้นปรุงจริงก่อนเสิร์ฟ "
+                "ถ้าเติมไข่ดิบลงในน้ำซุป ให้มีขั้น boil หรือ simmer ต่อ โดยใส่รหัสไข่ใน ingredients "
+                "ขั้น add, beat หรือ heat อย่างเดียวไม่นับว่าปรุงสุก "
+                "ถ้าใช้ fry หรือ stir_fry ให้ประกาศน้ำมันใน adjusted_ingredients "
+                "และใช้รหัสน้ำมันชนิดเดียวกันใน ingredients ของขั้น heat ก่อนผัดหรือทอด "
+                "หรือใส่รหัสน้ำมันพร้อมรหัสอาหารใน ingredients ของขั้นผัดหรือทอดนั้น "
+                "ก่อนอุ่นน้ำมันรอบใหม่ให้ใช้ set_aside ระบุอาหารที่ตักออกจากกระทะ "
+                "เมนูต้มและนึ่งใช้น้ำมันเฉพาะเมื่อสูตรต้องใช้จริง"
             )}
         generate = call_agentic_llm if selection is None else partial(call_agentic_llm, diagnostics=True)
         final_output, attempts_log = run_generation_with_validation(
