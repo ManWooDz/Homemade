@@ -1,6 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
 from collections import Counter
 from contextlib import asynccontextmanager
+from functools import partial
 import logging
 import math
 
@@ -210,7 +211,7 @@ from recipe_checks import (
     _identity as ingredient_identity, _line as parse_ingredient_declaration,
 )
 from recipe_instructions import (
-    FORMAT_ERROR, generation_schema, instruction_prompt,
+    FORMAT_ERROR, FORMAT_ERROR_DETAILS, generation_schema, instruction_prompt,
     parse_generated_recipe, public_recipe,
 )
 
@@ -243,14 +244,17 @@ def check_allergy(recipe, user_prefs, resolved_blocks=None):
 # Main Validation Pipeline
 # -------------------------------
 def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None, *, diagnostics=False):
-    def failure(reason, stage, code):
+    def failure(reason, stage, code, detail=None):
         result = {"status": "fail", "reason": reason}
         if diagnostics:
-            result.update(stage=stage, reason_code=code)
+            detail = detail or {}
+            result.update(stage=stage, reason_code=detail.get("reason_code", code))
+            if detail.get("step") is not None:
+                result["step"] = detail["step"]
         return result
 
     if isinstance(recipe, dict) and FORMAT_ERROR in recipe:
-        return failure(recipe[FORMAT_ERROR], "format", "proposal_format_invalid")
+        return failure(recipe[FORMAT_ERROR], "format", "proposal_format_invalid", recipe.get(FORMAT_ERROR_DETAILS))
     valid, msg = validate_generated_recipe_shape(recipe)
     if not valid:
         return failure(msg, "format", "recipe_shape_invalid")
@@ -272,10 +276,15 @@ def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None, 
     ]
 
     # Map each check to how it should be called
-    single_arg_checks = {check_flavor, check_logic, check_nutrition}
+    single_arg_checks = {check_flavor, check_nutrition}
 
+    detail = {} if diagnostics else None
     for stage, check in checks:
-        if check in single_arg_checks:
+        if stage == "logic":
+            valid, msg = check(recipe, diagnostics=detail)
+        elif stage == "core":
+            valid, msg = check(recipe, user_ingredients, diagnostics=detail)
+        elif check in single_arg_checks:
             valid, msg = check(recipe)
         elif check == check_allergy:
             valid, msg = check(recipe, user_prefs, resolved_blocks)
@@ -283,7 +292,7 @@ def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None, 
             valid, msg = check(recipe, user_ingredients)
 
         if not valid:
-            return failure(msg, stage, f"{stage}_check_failed")
+            return failure(msg, stage, f"{stage}_check_failed", detail)
 
     return {
         "status": "pass",
@@ -296,7 +305,7 @@ def validate_recipe(recipe, user_ingredients, user_prefs, resolved_blocks=None, 
 _PERSONALIZATION_CONTEXT_KEY = "__personalization_context"
 
 
-def call_agentic_llm(ingredients, user_prefs, base_recipe, feedback=None):
+def call_agentic_llm(ingredients, user_prefs, base_recipe, feedback=None, *, diagnostics=False):
     print("Agentic LLM (Gemini) is thinking and calculating...")
 
     if not client:
@@ -383,7 +392,7 @@ def call_agentic_llm(ingredients, user_prefs, base_recipe, feedback=None):
             ),
         )
         
-        return parse_generated_recipe(response.text, ingredients)
+        return parse_generated_recipe(response.text, ingredients, diagnostics=diagnostics)
     except Exception as e:
         print(f"Gemini API Error: {type(e).__name__}")
         return {
@@ -1319,9 +1328,11 @@ def run_generation_with_validation(generate_fn, ingredients, ingredients_name_on
             attempts_log.append({"attempt": attempt, "status": "fail", "reason": feedback})
             print("Recipe rejected: validation_failed")
             if selected_option is not None:
+                step = result.get("step")
                 logging.getLogger("custom_cooking").warning(
-                    "[Custom Cooking] validation attempt=%s stage=%s reason_code=%s",
+                    "[Custom Cooking] validation attempt=%s stage=%s reason_code=%s%s",
                     attempt, result["stage"], result["reason_code"],
+                    f" step={step}" if step is not None else "",
                 )
         else:
             attempts_log.append({"attempt": attempt, "status": "pass", "reason": None})
@@ -1735,8 +1746,9 @@ async def _generate_recipe_text(request, current_user, db, *, selection=None):
                 f"Keep recipe_name exactly '{option['canonical_name']}' and use these main ingredients "
                 f"and method in the actual recipe: {option['main_ingredients']}, {option['method']}."
             )}
+        generate = call_agentic_llm if selection is None else partial(call_agentic_llm, diagnostics=True)
         final_output, attempts_log = run_generation_with_validation(
-            call_agentic_llm,
+            generate,
             ingredients_list_for_llm,
             ingredients_name_only,
             user_prefs,
@@ -1762,7 +1774,7 @@ async def _generate_recipe_text(request, current_user, db, *, selection=None):
             original_result = final_output["nutrition_target_results"]
             try:
                 candidate, _ = run_generation_with_validation(
-                    call_agentic_llm, ingredients_list_for_llm, ingredients_name_only, user_prefs,
+                    generate, ingredients_list_for_llm, ingredients_name_only, user_prefs,
                     base_recipe, resolved_blocks, max_retries=1, llm_prefs=llm_prefs,
                     initial_feedback=nutrition_retry_feedback(original_result, final_output["adjusted_ingredients"]),
                     **selection_args,

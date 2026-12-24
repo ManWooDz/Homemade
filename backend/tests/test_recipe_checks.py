@@ -349,6 +349,32 @@ class CoreNutritionTests(unittest.TestCase):
         self.assertTrue(check_core(recipe(recipe_name="Fried rice", adjusted_ingredients=["rice 100 g"]), ["rice"])[0])
         self.assertFalse(check_core(recipe(recipe_name="Fried rice"), ["minced pork"])[0])
 
+    def test_core_matches_bilingual_titles_to_declared_chicken_and_cooked_rice(self):
+        selected = ["อกไก่", "ไข่ไก่", "ข้าวสวย"]
+        thai_declarations = ["อกไก่ 100 กรัม", "ไข่ไก่ 1 ฟอง", "ข้าวสวย 100 กรัม"]
+        for title, declarations in (
+            ("Chicken and Egg Fried Rice", thai_declarations),
+            ("Chicken Breast with Cooked Rice", thai_declarations),
+            ("อกไก่กับข้าวสวย", ["chicken breast 100 g", "cooked rice 100 g"]),
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(check_core(recipe(recipe_name=title, adjusted_ingredients=declarations), selected), (True, "OK"))
+
+    def test_core_still_rejects_missing_or_different_ingredients(self):
+        for title, declared, missing in (
+            ("Chicken Fried Rice", "ข้าวสวย", "chicken"),
+            ("Chicken Breast", "ไก่", "chicken breast"),
+            ("Cooked Rice", "ข้าวสาร", "cooked rice"),
+            ("Fried Rice", "rice noodles", "rice"),
+            ("Chicken Broth", "อกไก่", "chicken broth"),
+        ):
+            with self.subTest(title=title, declared=declared):
+                candidate = recipe(recipe_name=title, adjusted_ingredients=[f"{declared} 100 g"])
+                self.assertIn(f"Missing named ingredient: {missing};", check_core(candidate, [declared, "อกไก่", "ข้าวสวย"])[1])
+
+        using_english_declaration = recipe(adjusted_ingredients=["chicken breast 100 g", "cooked rice 100 g"])
+        self.assertFalse(check_ingredients(using_english_declaration, ["อกไก่", "ข้าวสวย"])[0])
+
     def test_core_longest_names_and_absence_claims(self):
         for name in ["Pork Soup free from shrimp and milk", "No shrimp or egg pork soup"]:
             self.assertTrue(check_core(recipe(recipe_name=name), ["minced pork"])[0], name)

@@ -130,6 +130,10 @@ _CATALOG_FAMILIES = {
 for _specific, _family in _CATALOG_FAMILIES.items():
     _SHORT_NAMES[normalize_alias(_specific)] = (_family, *_SHORT_NAMES.get(_family, ()))
 
+# Title-only translations and directional references stay out of ingredient admission and cooking steps.
+_TITLE_TRANSLATIONS = {"อกไก่": "chicken breast", "ข้าวสวย": "cooked rice"}
+_TITLE_SHORT_NAMES = {"chicken breast": "chicken", "cooked rice": "rice"}
+
 # Known near misses mask embedded shorter words without admitting these foods.
 _DISTINCT_NAMES = ("eggplant", "ไข่ไก่", "ไข่เป็ด", "หมูสามชั้น", "thai basil", "โหระพา",
                    "garlic chives", "นมถั่วเหลือง", "นมอัลมอนด์", "นมข้าวโอ๊ต", "coconut milk",
@@ -304,26 +308,40 @@ def _clauses(recipe, declared):
             yield index, clause, uses
 
 
-def check_logic(recipe):
+def _failed_check(message, diagnostics, reason_code, step=None):
+    if diagnostics is not None:
+        diagnostics.update(reason_code=reason_code, step=step)
+    return False, message
+
+
+def check_logic(recipe, *, diagnostics=None):
     if recipe.get("_instruction_protocol") == 2:
-        from recipe_instructions import _validate_workflow
+        from recipe_instructions import RecipeValidationError, _validate_workflow
         try:
             _validate_workflow(recipe["_instruction_plan"], check_cooking=True, declared=_declared(recipe))
+        except RecipeValidationError as error:
+            return _failed_check(str(error), diagnostics, error.reason_code, error.step)
         except ValueError as error:
             return False, str(error)
     instructions = " ".join(recipe["instructions"])
     warning = recipe.get("safety_warning", "")
     cooking_text = normalize_alias(instructions + " " + (warning if isinstance(warning, str) else ""))
     if any(normalize_alias(claim) in cooking_text for claim in _STOCK_CLAIMS):
-        return False, "Prohibited stock conclusion"
+        return _failed_check("Prohibited stock conclusion", diagnostics, "prohibited_stock_conclusion")
     declared = _declared(recipe)
     oil_used = False
     for index, clause, uses in _clauses(recipe, declared):
         for _, text, targets in uses:
             if not targets:
-                return False, f"Undeclared ingredient in step {index}: {text}; add it to adjusted_ingredients"
+                return _failed_check(
+                    f"Undeclared ingredient in step {index}: {text}; add it to adjusted_ingredients",
+                    diagnostics, "undeclared_step_ingredient", index,
+                )
             if len(targets) != 1:
-                return False, f"Ambiguous ingredient in step {index}: {text}; use its declared full name"
+                return _failed_check(
+                    f"Ambiguous ingredient in step {index}: {text}; use its declared full name",
+                    diagnostics, "ambiguous_step_ingredient", index,
+                )
         oil_used |= any(targets & _OILS for _, _, targets in uses)
         if "_instruction_plan" in recipe:
             oil_frying = recipe["_instruction_plan"][index - 1]["action"] in ("stir_fry", "fry")
@@ -332,7 +350,10 @@ def check_logic(recipe):
                               and any(action.lastgroup == "positive" and _FRY.search(action[0])
                                       for action in _OPERATOR.finditer(clause)))
         if oil_frying and not (declared & _OILS and oil_used):
-            return False, f"Oil-based frying in step {index} needs declared oil used at or before this step; clarify an oil-free method if intended"
+            return _failed_check(
+                f"Oil-based frying in step {index} needs declared oil used at or before this step; clarify an oil-free method if intended",
+                diagnostics, "frying_without_declared_oil_use", index,
+            )
     return True, "OK"
 
 
@@ -403,11 +424,14 @@ def check_nutrition(recipe):
     return True, "OK"
 
 
-def check_core(recipe, user_ingredients):
+def check_core(recipe, user_ingredients, *, diagnostics=None):
     declared = {_line(line, user_ingredients)[0] for line in recipe["adjusted_ingredients"]}
+    declared = {_TITLE_TRANSLATIONS.get(name, name) for name in declared}
+    names = {**_names(declared), **_TITLE_TRANSLATIONS}
+    names.update({name: name for name in _TITLE_SHORT_NAMES})
     title = normalize_alias(recipe["recipe_name"])
     absent, previous_end = False, 0
-    for key, text, start, end in _mentions(title, _names(declared)):
+    for key, text, start, end in _mentions(title, names):
         absent = bool(re.search(r"(?:without|free from|no)\s*$|ไม่มี\s*$|ปราศจาก\s*$", title[:start])
                       or (absent and re.fullmatch(r"\s*(?:and|or|และ|หรือ|,|/)\s*", title[previous_end:start]))
                       or re.match(r"[- ]free\b", title[end:]))
@@ -415,10 +439,18 @@ def check_core(recipe, user_ingredients):
         if absent:
             continue
         targets = _targets(key, declared)
+        if key not in declared:
+            targets.update(name for name in declared if _TITLE_SHORT_NAMES.get(name) == key)
         if not targets:
-            return False, f"Missing named ingredient: {text}; use it in the recipe or rename the dish"
+            return _failed_check(
+                f"Missing named ingredient: {text}; use it in the recipe or rename the dish",
+                diagnostics, "missing_named_ingredient",
+            )
         if len(targets) != 1:
-            return False, f"Ambiguous named ingredient: {text}; use its declared full name"
+            return _failed_check(
+                f"Ambiguous named ingredient: {text}; use its declared full name",
+                diagnostics, "ambiguous_named_ingredient",
+            )
     return True, "OK"
 
 

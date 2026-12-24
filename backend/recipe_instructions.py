@@ -8,6 +8,7 @@ from recipe_contracts import ingredient_names, normalize_estimated_total_time, v
 THAI_FIELD_PATTERN = r"^[฀-๿a-zA-Z0-9 .,()\-/%:']+$"
 ENGLISH_FIELD_PATTERN = r"^[a-zA-Z0-9 .,()\-/%:']+$"
 FORMAT_ERROR = "_generation_validation_error"
+FORMAT_ERROR_DETAILS = "_generation_validation_details"
 _PLAN = "_instruction_plan"
 _PROTOCOL = "_instruction_protocol"
 _SINGLE_ROLE_ACTIONS = ("rest", "drain", "set_aside")
@@ -25,6 +26,15 @@ _REQUIRES_COOKING = {
     "อกไก่", "chicken breast", "อกไก่ดิบลอกหนัง", "raw boneless skinless chicken breast",
     "อกไก่ลอกหนัง", "skinless chicken breast", "ปลา", "fish",
 }
+
+
+class RecipeValidationError(ValueError):
+    def __init__(self, message, reason_code, step=None):
+        super().__init__(message)
+        self.reason_code = reason_code
+        self.step = step
+
+
 _ACTIONS = {
     "wash": "ล้าง{food}ให้สะอาด", "cut": "หั่น{food}",
     "chop": "สับ{food}", "slice": "ซอย{food}", "peel": "ปอกเปลือก{food}",
@@ -269,27 +279,27 @@ def _render_steps(plan, recipe_name):
 
 def _validate_step(step, allowed, index):
     if not isinstance(step, dict) or set(step) - {"action", "ingredients", "targets", "excluded", "minutes", "temperature_c"}:
-        raise ValueError(f"Invalid structured instruction at step {index}; no free text allowed")
+        raise RecipeValidationError(f"Invalid structured instruction at step {index}; no free text allowed", "invalid_instruction_fields", index)
     if not isinstance(step.get("action"), str) or step["action"] not in _ACTIONS:
-        raise ValueError(f"Unknown cooking action at step {index}")
+        raise RecipeValidationError(f"Unknown cooking action at step {index}", "unknown_cooking_action", index)
     if step["action"] == "serve_topped" and "targets" not in step:
-        raise ValueError(f"Missing targets field at step {index}")
+        raise RecipeValidationError(f"Missing targets field at step {index}", "missing_targets_field", index)
     for role in ("ingredients", "excluded", *(("targets",) if "targets" in step else ())):
         refs = step.get(role)
         if not isinstance(refs, list) or any(not isinstance(ref, str) or ref not in allowed for ref in refs) or len(set(refs)) != len(refs):
-            raise ValueError(f"Unknown or duplicate {role} reference at step {index}")
+            raise RecipeValidationError(f"Unknown or duplicate {role} reference at step {index}", f"invalid_{role}_references", index)
     targets = set(step.get("targets", []))
     if (set(step["ingredients"]) & targets or (set(step["ingredients"]) | targets) & set(step["excluded"])
             or (index == 1 and not (step["ingredients"] or targets))):
-        raise ValueError(f"Conflicting or empty ingredient references at step {index}")
+        raise RecipeValidationError(f"Conflicting or empty ingredient references at step {index}", "conflicting_or_empty_references", index)
     if targets and step["action"] not in _TARGET_ACTIONS:
-        raise ValueError(f"Action {step['action']} does not accept targets at step {index}")
+        raise RecipeValidationError(f"Action {step['action']} does not accept targets at step {index}", "targets_not_allowed", index)
     if targets and step["ingredients"] and step["action"] in _SINGLE_ROLE_ACTIONS:
-        raise ValueError(f"Action {step['action']} must use targets or ingredients, not both, at step {index}")
+        raise RecipeValidationError(f"Action {step['action']} must use targets or ingredients, not both, at step {index}", "multiple_roles_for_action", index)
     for field in ("minutes", "temperature_c"):
         value = step.get(field)
         if value is not None and (type(value) not in (int, float) or not math.isfinite(value) or value <= 0):
-            raise ValueError(f"Invalid {field} at step {index}")
+            raise RecipeValidationError(f"Invalid {field} at step {index}", f"invalid_instruction_{field}", index)
 
 
 def _validate_workflow(plan, *, check_cooking=False, declared=()):
@@ -300,36 +310,42 @@ def _validate_workflow(plan, *, check_cooking=False, declared=()):
     pan_food = set()
     for index, step in enumerate(plan, 1):
         if "targets" not in step:
-            raise ValueError(f"Missing targets field at step {index}")
+            raise RecipeValidationError(f"Missing targets field at step {index}", "missing_targets_field", index)
         action = step["action"]
         if (action in _BOTH_ROLE_ACTIONS or action in _SERVE_ACTIONS) and not step["targets"]:
-            raise ValueError(f"Action {action} needs explicit targets at step {index}")
+            raise RecipeValidationError(f"Action {action} needs explicit targets at step {index}", "missing_action_targets", index)
         if action in _BOTH_ROLE_ACTIONS and not step["ingredients"]:
-            raise ValueError(f"Action {action} needs ingredients at step {index}")
+            raise RecipeValidationError(f"Action {action} needs ingredients at step {index}", "missing_action_ingredients", index)
         if action in _SINGLE_ROLE_ACTIONS and not (step["targets"] or step["ingredients"]):
-            raise ValueError(f"Action {action} needs explicit targets or ingredients at step {index}")
+            raise RecipeValidationError(f"Action {action} needs explicit targets or ingredients at step {index}", "missing_action_references", index)
         if check_cooking:
             ingredients = set(step["ingredients"])
             if action in ("add", "season") and served.intersection(step["targets"]):
-                raise ValueError(f"Step {index} modifies a served dish; add ingredients and season before serving that target")
+                raise RecipeValidationError(f"Step {index} modifies a served dish; add ingredients and season before serving that target", "modifies_served_dish", index)
             if action in _SERVE_ACTIONS:
                 served.update(step["targets"])
             if action in ("fry", "stir_fry", "dry_fry", "water_saute"):
                 if action in ("fry", "stir_fry") and ingredients and ingredients <= _OILS:
-                    raise ValueError(f"Oil-only frying at step {index}; use heat for the oil and name the food in the cooking step")
+                    raise RecipeValidationError(f"Oil-only frying at step {index}; use heat for the oil and name the food in the cooking step", "oil_only_frying", index)
                 pan_food.update(ingredients - _OILS)
             elif action == "set_aside" or action in _SERVE_ACTIONS:
                 pan_food.difference_update(ingredients | set(step["targets"]))
             elif action == "heat" and ingredients and ingredients <= _OILS and pan_food:
-                raise ValueError(f"New oil-heating cycle at step {index} still has pan food: {', '.join(sorted(pan_food))}; use set_aside or serve explicitly, or name the food being reheated")
+                raise RecipeValidationError(
+                    f"New oil-heating cycle at step {index} still has pan food: {', '.join(sorted(pan_food))}; use set_aside or serve explicitly, or name the food being reheated",
+                    "pan_not_cleared_before_reheating_oil", index,
+                )
         raw = (set(step["ingredients"]) | set(step["targets"])) & _REQUIRES_COOKING
         used_raw |= raw
         if action in _COOKING_ACTIONS:
             cooked.update(step["ingredients"])
         if check_cooking and action in _SERVE_ACTIONS and raw - cooked:
-            raise ValueError(f"Missing explicit cooking before serving at step {index}: {', '.join(sorted(raw - cooked))}")
+            raise RecipeValidationError(
+                f"Missing explicit cooking before serving at step {index}: {', '.join(sorted(raw - cooked))}",
+                "missing_cooking_before_serving", index,
+            )
     if check_cooking and used_raw - cooked:
-        raise ValueError(f"Missing explicit cooking action: {', '.join(sorted(used_raw - cooked))}")
+        raise RecipeValidationError(f"Missing explicit cooking action: {', '.join(sorted(used_raw - cooked))}", "missing_cooking_action")
 
 
 def _undeclared_step_message(index, missing_refs, registry, declared):
@@ -349,15 +365,18 @@ def normalize_generated_recipe(raw, ingredients, *, require_workflow=False):
     schema = generation_schema(ingredients)
     # Timing alone is optional display metadata and must not trigger a retry.
     if not isinstance(raw, dict) or set(raw) - {"estimated_total_time"} != set(schema["required"]) - {"estimated_total_time"}:
-        raise ValueError("Invalid generated recipe fields")
+        raise RecipeValidationError("Invalid generated recipe fields", "invalid_recipe_fields")
     registry = instruction_registry(ingredients)
     steps = raw.get("instructions")
     if not isinstance(steps, list) or not steps:
-        raise ValueError("Invalid structured instructions")
+        raise RecipeValidationError("Invalid structured instructions", "invalid_instructions_list")
     lines = raw.get("adjusted_ingredients")
     pattern = schema["properties"]["adjusted_ingredients"]["items"]["pattern"]
     if not isinstance(lines, list) or not lines or any(not isinstance(line, str) or re.fullmatch(pattern, line) is None for line in lines):
-        raise ValueError("Invalid ingredient declaration format: use a permitted name then quantity, e.g. หมูสับ 300 กรัม; no IDs in adjusted_ingredients")
+        raise RecipeValidationError(
+            "Invalid ingredient declaration format: use a permitted name then quantity, e.g. หมูสับ 300 กรัม; no IDs in adjusted_ingredients",
+            "invalid_ingredient_declaration",
+        )
     declared = {_line(line, ingredients)[0] for line in raw.get("adjusted_ingredients", []) if isinstance(line, str)} if isinstance(raw.get("adjusted_ingredients"), list) else set()
     plan = []
     for index, step in enumerate(steps, 1):
@@ -365,7 +384,7 @@ def normalize_generated_recipe(raw, ingredients, *, require_workflow=False):
         resolved = {**step, **{role: [registry[ref] for ref in step[role]] for role in ("ingredients", "excluded", *(("targets",) if "targets" in step else ()))}}
         missing_refs = [ref for ref in (*step["ingredients"], *step.get("targets", ())) if registry[ref] not in declared]
         if missing_refs:
-            raise ValueError(_undeclared_step_message(index, missing_refs, registry, declared))
+            raise RecipeValidationError(_undeclared_step_message(index, missing_refs, registry, declared), "undeclared_step_ingredient", index)
         plan.append(resolved)
     modern = require_workflow or any("targets" in step for step in plan)
     if modern:
@@ -377,7 +396,7 @@ def normalize_generated_recipe(raw, ingredients, *, require_workflow=False):
               "estimated_total_time": normalize_estimated_total_time(raw.get("estimated_total_time"))}
     valid, reason = validate_generated_recipe_shape(recipe)
     if not valid:
-        raise ValueError(reason)
+        raise RecipeValidationError(reason, "recipe_shape_invalid")
     for field, values, pattern in (
         ("recipe_name", [recipe["recipe_name"]], ENGLISH_FIELD_PATTERN),
         ("diet_tags", recipe["diet_tags"], ENGLISH_FIELD_PATTERN),
@@ -385,9 +404,9 @@ def normalize_generated_recipe(raw, ingredients, *, require_workflow=False):
         ("safety_warning", [recipe["safety_warning"]], THAI_FIELD_PATTERN),
     ):
         if any(re.fullmatch(pattern, value) is None for value in values):
-            raise ValueError(f"Invalid language or characters in {field}")
+            raise RecipeValidationError(f"Invalid language or characters in {field}", f"invalid_{field}_language")
     if set(recipe["nutrition"]) != set(schema["properties"]["nutrition"]["required"]):
-        raise ValueError("Invalid nutrition fields")
+        raise RecipeValidationError("Invalid nutrition fields", "invalid_nutrition_fields")
     return recipe
 
 
@@ -409,11 +428,16 @@ def instruction_uses(recipe):
 
 
 def public_recipe(recipe):
-    return {key: value for key, value in recipe.items() if key not in (_PLAN, _PROTOCOL, FORMAT_ERROR)}
+    return {key: value for key, value in recipe.items() if key not in (_PLAN, _PROTOCOL, FORMAT_ERROR, FORMAT_ERROR_DETAILS)}
 
 
-def parse_generated_recipe(text, ingredients):
+def parse_generated_recipe(text, ingredients, *, diagnostics=False):
     try:
         return normalize_generated_recipe(json.loads(text), ingredients, require_workflow=True)
     except (ValueError, TypeError, OverflowError) as error:
-        return {FORMAT_ERROR: str(error)}
+        result = {FORMAT_ERROR: str(error)}
+        if diagnostics and isinstance(error, RecipeValidationError):
+            result[FORMAT_ERROR_DETAILS] = {"reason_code": error.reason_code, "step": error.step}
+        elif diagnostics and isinstance(error, json.JSONDecodeError):
+            result[FORMAT_ERROR_DETAILS] = {"reason_code": "invalid_recipe_json"}
+        return result

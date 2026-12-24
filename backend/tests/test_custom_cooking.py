@@ -179,6 +179,45 @@ class CustomCookingTests(HistoryEndpointTestCase):
                     for attempt in range(1, 4)
                 ])
 
+    def test_validation_subreasons_are_logged_only_for_custom_cooking(self):
+        option = self.preview(proposal("หมูสับผัด", "Pork"))[0]
+        raw = json.loads(provider_response(SAFE, ("milk",)).text)
+        pork_ref = raw["instructions"][0]["ingredients"][0]
+        invalid_format = {**raw, "instructions": [
+            {**raw["instructions"][0], "ingredients": ["i999"]},
+        ]}
+        unsafe_workflow = {**raw, "instructions": [
+            {"action": "serve", "ingredients": [], "targets": [pork_ref], "excluded": []},
+        ]}
+        missing_title_ingredient = {**raw, "recipe_name": "Pork with Fish Sauce"}
+        proposals = [SimpleNamespace(text=json.dumps(recipe)) for recipe in (
+            invalid_format, unsafe_workflow, missing_title_ingredient,
+        )]
+
+        self.provider.generate_content.side_effect = proposals
+        with self.assertLogs("custom_cooking", level="WARNING") as captured:
+            failed = self.post("recipes", self.selection(option))
+        self.assertEqual(failed["status"], "error")
+        self.assertEqual([entry.getMessage() for entry in captured.records], [
+            "[Custom Cooking] validation attempt=1 stage=format reason_code=invalid_ingredients_references step=1",
+            "[Custom Cooking] validation attempt=2 stage=logic reason_code=missing_cooking_before_serving step=1",
+            "[Custom Cooking] validation attempt=3 stage=core reason_code=missing_named_ingredient",
+        ])
+        retries = self.provider.generate_content.call_args_list[-2:]
+        self.assertIn("Unknown or duplicate ingredients reference at step 1", retries[0].kwargs["contents"])
+        self.assertIn("Missing explicit cooking before serving at step 1", retries[1].kwargs["contents"])
+
+        self.provider.generate_content.side_effect = proposals
+        with self.assertNoLogs("custom_cooking"):
+            base = self.cook.post("/api/generate-recipe-text", headers=self.origin, json={
+                "recipe": {"name": "Pork"},
+                "ingredients": self.input["ingredients"],
+                "preferences": self.input["preferences"],
+            })
+        self.assertEqual(base.status_code, 200, base.text)
+        self.assertEqual(base.json(), failed)
+        self.assertEqual(self.counts(), (0, 0))
+
     def test_nutrition_targets_guide_options_and_reject_changes_after_preview(self):
         targets = {"calories": {"max": 500}, "protein_g": {"min": 20, "max": 25}}
         self.input["nutrition_targets"] = targets
