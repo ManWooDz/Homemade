@@ -43,7 +43,7 @@ import {
   GOAL_OPTIONS,
   toggleInList,
 } from "../constants/preferenceOptions";
-import { CUISINE_ICONS, EQUIPMENT_ICONS, FREQUENCY_ICONS, GOAL_ICONS } from "../constants/preferenceIcons";
+import { CUISINE_ICONS, FREQUENCY_ICONS, GOAL_ICONS } from "../constants/preferenceIcons";
 
 const LANGUAGE_OPTIONS = [
   { code: "th", label: "ไทย", description: "Thai", descriptionLang: "en" },
@@ -495,7 +495,7 @@ export default function Profile({
             </section>
 
             <div className="profile-preference-groups">
-              <CookingPreferenceFields value={preferences} onChange={changeCookingPreferences} onBlur={changeCookingPreferences} equipmentIcons={EQUIPMENT_ICONS} />
+              <CookingPreferenceFields value={preferences} onChange={changeCookingPreferences} onBlur={changeCookingPreferences} showIcons />
             </div>
 
             <section className="profile-preference-section" aria-labelledby="preference-frequency">

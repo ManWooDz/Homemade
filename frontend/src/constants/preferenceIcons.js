@@ -1,10 +1,12 @@
 import {
-  CakeSlice, Calendar1, CalendarCheck, CalendarDays, CalendarRange, CalendarX,
-  ChefHat, CircleOff, Container, CookingPot, Fan, Flame, Hamburger, HeartPulse,
-  Heater, Microwave, Pencil, Pizza, Plug, Recycle, Salad, Soup, Sparkles, Timer,
-  Utensils, UtensilsCrossed, Wallet,
+  Bean, CakeSlice, Calendar1, CalendarCheck, CalendarDays, CalendarRange, CalendarX,
+  Candy, Carrot, ChefHat, CircleCheck, CircleMinus, CircleOff, Citrus, Container,
+  CookingPot, Egg, Fan, Fish, Flame, FlameKindling, Hamburger, HeartPulse, Heater,
+  Microwave, Milk, MoonStar, Nut, Pencil, Pizza, Plug, Recycle, Salad, Scale,
+  Shell, Shrimp, Soup, Sparkles, Sprout, Thermometer, Timer, Utensils,
+  UtensilsCrossed, Vegan, Wallet, Wheat, Zap,
 } from "lucide-react";
-import { EQUIPMENT_NONE, OTHER_OPTION } from "./preferenceOptions.js";
+import { ALLERGY_NONE, DIETARY_NONE, EQUIPMENT_NONE, OTHER_OPTION } from "./preferenceOptions.js";
 
 export const CUISINE_ICONS = {
   "อาหารไทย": Utensils,
@@ -15,6 +17,42 @@ export const CUISINE_ICONS = {
   "อาหาร Fast Food": Hamburger,
   "ของหวาน": CakeSlice,
   "อาหารทำง่าย ๆ": CookingPot,
+};
+
+export const TASTE_ICONS = {
+  "ไม่ระบุ": CircleMinus,
+  "ไม่เผ็ด": CircleOff,
+  "เผ็ดน้อย": Thermometer,
+  "เผ็ดปานกลาง": Flame,
+  "เผ็ดมาก": FlameKindling,
+  "รสจัดจ้าน": Zap,
+  "รสหวานนำ": Candy,
+  "รสเปรี้ยวนำ": Citrus,
+  "รสกลมกล่อม ไม่จัดจ้าน": Scale,
+  [OTHER_OPTION]: Pencil,
+};
+
+export const ALLERGY_ICONS = {
+  [ALLERGY_NONE]: CircleCheck,
+  "แพ้ถั่วลิสง": Bean,
+  "แพ้ถั่วเปลือกแข็ง": Nut,
+  "แพ้นม / ผลิตภัณฑ์จากนม": Milk,
+  "แพ้ไข่": Egg,
+  "แพ้กุ้ง": Shrimp,
+  "แพ้ปู/หอย": Shell,
+  "แพ้แป้งสาลี / Gluten": Wheat,
+  "แพ้ปลา": Fish,
+  "แพ้ถั่วเหลือง": Bean,
+  "แพ้งา": Sprout,
+  [OTHER_OPTION]: Pencil,
+};
+
+export const DIETARY_ICONS = {
+  [DIETARY_NONE]: CircleCheck,
+  "ทาน Vegan": Vegan,
+  "ทานมังสวิรัติ": Carrot,
+  "ฮาลาล": MoonStar,
+  [OTHER_OPTION]: Pencil,
 };
 
 export const EQUIPMENT_ICONS = {

@@ -1,19 +1,20 @@
 import { useId } from "react";
 import { useLocale } from "../context/LocaleContext";
 import { OptionChips } from "./OptionPicker";
+import { ALLERGY_ICONS, DIETARY_ICONS, EQUIPMENT_ICONS } from "../constants/preferenceIcons.js";
 import { ALLERGY_OPTIONS, ALLERGY_NONE, DIETARY_OPTIONS, DIETARY_NONE, EQUIPMENT_OPTIONS, EQUIPMENT_NONE, OTHER_OPTION } from "../constants/preferenceOptions.js";
 import { classifyRestriction, toggleCookingChoice } from "../utils/cookingPreferences.js";
 
-export default function CookingPreferenceFields({ value, onChange, equipmentOnly = false, restrictionsOnly = false, allergyError, allergyInput, onAllergyEdit, onBlur, equipmentIcons }) {
+export default function CookingPreferenceFields({ value, onChange, equipmentOnly = false, restrictionsOnly = false, allergyError, allergyInput, onAllergyEdit, onBlur, showIcons = false }) {
     const { t } = useLocale();
     const id = useId();
     const inputClass = "w-full min-h-12 border border-gray-400 rounded-xl px-4 py-3 text-base text-gray-900 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]";
     const groups = [
         ...(!equipmentOnly ? [
-            { key: "allergies", other: "allergyOther", title: "อาการแพ้อาหาร", options: ALLERGY_OPTIONS, none: ALLERGY_NONE, placeholder: "ระบุอาการแพ้อาหาร" },
-            { key: "dietary", other: "dietaryOther", title: "ข้อจำกัดในการกิน", options: DIETARY_OPTIONS, none: DIETARY_NONE, placeholder: "ระบุข้อจำกัดในการกิน" },
+            { key: "allergies", other: "allergyOther", title: "อาการแพ้อาหาร", options: ALLERGY_OPTIONS, icons: ALLERGY_ICONS, none: ALLERGY_NONE, placeholder: "ระบุอาการแพ้อาหาร" },
+            { key: "dietary", other: "dietaryOther", title: "ข้อจำกัดในการกิน", options: DIETARY_OPTIONS, icons: DIETARY_ICONS, none: DIETARY_NONE, placeholder: "ระบุข้อจำกัดในการกิน" },
         ] : []),
-        ...(!restrictionsOnly ? [{ key: "equipment", other: "equipmentOther", title: "อุปกรณ์ที่มี", options: EQUIPMENT_OPTIONS, none: EQUIPMENT_NONE, placeholder: "ระบุอุปกรณ์ที่มี" }] : []),
+        ...(!restrictionsOnly ? [{ key: "equipment", other: "equipmentOther", title: "อุปกรณ์ที่มี", options: EQUIPMENT_OPTIONS, icons: EQUIPMENT_ICONS, none: EQUIPMENT_NONE, placeholder: "ระบุอุปกรณ์ที่มี" }] : []),
     ];
     const change = (next, draft = false) => { onChange(next, { draft }); onAllergyEdit?.(); };
     return <div className="w-full min-w-0 space-y-8 text-gray-900 selection:bg-[#FDECE5] selection:text-[#9F351F] caret-[#B93E25] [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[#B93E25]">
@@ -33,7 +34,7 @@ export default function CookingPreferenceFields({ value, onChange, equipmentOnly
             <legend className="text-lg font-semibold text-gray-900">{t(group.title)}</legend>
             <p className="mt-1 mb-3 text-sm text-gray-600">{t("เลือกได้มากกว่า 1 ข้อ")}</p>
             <OptionChips options={group.options} selected={value[group.key]} multiple
-                iconMap={group.key === "equipment" ? equipmentIcons : undefined}
+                iconMap={showIcons ? group.icons : undefined}
                 onToggle={option => change(toggleCookingChoice(value, group.key, option, group.none, group.other))} />
             {value[group.key].includes(OTHER_OPTION) && <div className="mt-4 space-y-3">
                 {value[group.other].map((text, index) => <label key={index} className="block space-y-2">

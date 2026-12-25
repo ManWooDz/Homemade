@@ -7,6 +7,7 @@ import BottomMenu from "../components/bottomMenu";
 import { OptionChips } from "../components/OptionPicker";
 import { useState, useEffect, useRef } from "react";
 import { expiryBadgeLabel } from "../utils/expiry";
+import { TASTE_ICONS } from "../constants/preferenceIcons";
 import { OTHER_OPTION, TASTE_OPTIONS } from "../constants/preferenceOptions";
 import CookingPreferenceFields, { PreferenceLoadStatus } from "../components/CookingPreferenceFields";
 import useSavedCookingPreferences from "../hooks/useSavedCookingPreferences";
@@ -157,13 +158,13 @@ export default function CreateRecipe({
             <fieldset className="min-w-0">
               <legend className="text-lg font-semibold text-gray-900">{t("รสชาติ")}</legend>
               <p className="mt-1 mb-3 text-sm text-gray-600">{t("เลือกได้ 1 รสชาติ หรือไม่ระบุ")}</p>
-              <OptionChips options={TASTE_OPTIONS} selected={taste} onToggle={setTaste} />
+              <OptionChips options={TASTE_OPTIONS} iconMap={TASTE_ICONS} selected={taste} onToggle={setTaste} />
               {taste === OTHER_OPTION && <input type="text" value={tasteOther} onChange={e => setTasteOther(e.target.value)}
                 aria-label={t("ระบุรสชาติที่ต้องการ")} placeholder={t("ระบุรสชาติที่ต้องการ")}
                 className="mt-4 w-full min-h-12 border border-gray-400 rounded-xl px-4 py-3 text-base text-gray-900 placeholder:text-gray-500" />}
             </fieldset>
 
-            <CookingPreferenceFields value={preferences.value} onChange={preferences.edit}
+            <CookingPreferenceFields value={preferences.value} onChange={preferences.edit} showIcons
               allergyError={allergyError} allergyInput={allergyInput} onAllergyEdit={() => setAllergyError(null)} />
 
             <MacroTargetDialog targets={nutritionTargets} onApply={setNutritionTargets} />

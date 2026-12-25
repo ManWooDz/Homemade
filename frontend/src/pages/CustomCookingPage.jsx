@@ -7,6 +7,7 @@ import { Check, ChefHat, Refrigerator } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import BottomMenu from "../components/bottomMenu";
 import { OptionChips } from "../components/OptionPicker";
+import { TASTE_ICONS } from "../constants/preferenceIcons";
 import { OTHER_OPTION, TASTE_OPTIONS } from "../constants/preferenceOptions";
 import CookingPreferenceFields, { PreferenceLoadStatus } from "../components/CookingPreferenceFields";
 import useSavedCookingPreferences from "../hooks/useSavedCookingPreferences";
@@ -213,7 +214,7 @@ export default function CustomCookingPage({
                         <fieldset className="min-w-0">
                             <legend className="text-lg font-semibold text-gray-900">{t("รสชาติ")}</legend>
                             <p className="mt-1 mb-3 text-sm text-gray-600">{t("เลือกได้ 1 รสชาติ หรือไม่ระบุ")}</p>
-                            <OptionChips options={TASTE_OPTIONS} selected={taste} onToggle={setTaste} />
+                            <OptionChips options={TASTE_OPTIONS} iconMap={TASTE_ICONS} selected={taste} onToggle={setTaste} />
                             {taste === OTHER_OPTION && (
                                 <input type="text" value={tasteOther} onChange={(event) => setTasteOther(event.target.value)}
                                     aria-label={t("ระบุรสชาติที่ต้องการ")} placeholder={t("ระบุรสชาติที่ต้องการ")}
@@ -221,8 +222,8 @@ export default function CustomCookingPage({
                             )}
                         </fieldset>
 
-                        <CookingPreferenceFields value={preferences.value} onChange={preferences.edit}
-              allergyError={allergyError} allergyInput={allergyInput} onAllergyEdit={() => setAllergyError(null)} />
+                        <CookingPreferenceFields value={preferences.value} onChange={preferences.edit} showIcons
+                            allergyError={allergyError} allergyInput={allergyInput} onAllergyEdit={() => setAllergyError(null)} />
 
                         <MacroTargetDialog targets={nutritionTargets} onApply={setNutritionTargets} />
                         <div>

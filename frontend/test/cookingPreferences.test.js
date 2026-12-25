@@ -3,10 +3,22 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { setImmediate } from "node:timers";
-import { ALLERGY_OPTIONS, ALLERGY_NONE, DIETARY_NONE, OTHER_OPTION, EQUIPMENT_NONE, TASTE_OPTIONS } from "../src/constants/preferenceOptions.js";
+import { ALLERGY_OPTIONS, ALLERGY_NONE, DIETARY_OPTIONS, DIETARY_NONE, OTHER_OPTION, EQUIPMENT_OPTIONS, EQUIPMENT_NONE, TASTE_OPTIONS } from "../src/constants/preferenceOptions.js";
+import { ALLERGY_ICONS, DIETARY_ICONS, EQUIPMENT_ICONS, TASTE_ICONS } from "../src/constants/preferenceIcons.js";
 import { emptyCookingPreferences, readCookingPreferences, serializeCookingPreferences, classifyRestriction, toggleCookingChoice, cookingPreferenceError, generationPreferences, parseProteinTarget, parseNutritionTargetBounds, loadCookingPreferences, mergeUntouchedPreferences, orderedPreferenceSaver } from "../src/utils/cookingPreferences.js";
 import { translate } from "../src/utils/translations.js";
 import { toPresenceIngredients } from "../src/utils/ingredientPayload.js";
+
+test("every cooking preference option with icons has a matching icon", () => {
+    for (const [options, icons] of [
+        [ALLERGY_OPTIONS, ALLERGY_ICONS],
+        [DIETARY_OPTIONS, DIETARY_ICONS],
+        [EQUIPMENT_OPTIONS, EQUIPMENT_ICONS],
+        [TASTE_OPTIONS, TASTE_ICONS],
+    ]) {
+        assert.deepEqual(new Set(Object.keys(icons)), new Set(options));
+    }
+});
 
 test("all ten groups round-trip and stay distinct from dietary guidance and taste", () => {
     const allergies = ALLERGY_OPTIONS.filter(value => ![OTHER_OPTION, ALLERGY_NONE].includes(value));
