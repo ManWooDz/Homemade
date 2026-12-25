@@ -198,7 +198,7 @@ export default function RecipeDetail({
                           <FoodThumbnail ingredient image={ing.image} category={ing.catalog_category} className="rounded-full" />
                         </span>
                         <span className="min-w-0">
-                          <span className="block font-medium text-black text-base wrap-anywhere">{name}</span>
+                          <span className={`block font-medium text-black text-base wrap-anywhere${locale === "en" ? " first-letter:uppercase" : ""}`}>{name}</span>
                           {(ing.amount != null || note) && <span className="block text-sm text-gray-600">
                             {[ing.amount, ing.unit && t(ing.unit), note].filter(value => value != null && value !== "").join(" ")}
                           </span>}

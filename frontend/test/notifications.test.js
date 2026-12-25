@@ -277,7 +277,7 @@ test("favorites show pending membership immediately and preserve confirmed membe
                 const expected = ok && scenario !== "wrong-state" && scenario !== "offline";
                 assert.equal(await result, expected);
                 assert.deepEqual(changes, expected ? [next] : []);
-                assert.deepEqual(refresh, created ? ["unread"] : []);
+                assert.deepEqual(refresh, expected && (!next || created) ? ["unread"] : []);
                 assert.deepEqual(errors, expected ? [] : ["failed"]);
                 assert.equal(displayed.size, 0);
             }

@@ -3,7 +3,7 @@ import { PageBackButton } from "../components/BackButton";
 import { useLocale } from "../context/LocaleContext";
 import NotificationBell from "../components/NotificationBell";
 import { useState } from "react";
-import { BookOpen, Plus, Sparkles, Star } from "lucide-react";
+import { Sparkles, Star } from "lucide-react";
 import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
 import MenuCardImage, { MenuCardSkeletons } from "../components/MenuCardImage";
 import RecipeSearchBar from "../components/RecipeSearchBar";
@@ -170,8 +170,7 @@ export default function Favorites({
                                 return (
                                 <div
                                     key={recipe.id}
-                                    className="bg-white border border-gray-100 rounded-3xl p-3 shadow-sm relative group cursor-pointer"
-                                    onClick={() => onSelectRecipe(recipe)}
+                                    className="bg-white border border-gray-100 rounded-3xl p-3 shadow-sm relative"
                                 >
                                     <RecipeFavoriteButton name={t(recipe.name)} saved pending={isBaseFavoritePending?.(recipe.id)}
                                         onToggle={() => removeFavorite(toggleFavorite, recipe.id, t(recipe.name))}
@@ -182,7 +181,7 @@ export default function Favorites({
                                         {t(recipe.name)}
                                     </h4>
                                     {readOnly && <span className="inline-block rounded-full bg-gray-100 text-gray-700 font-semibold text-xs px-2 py-1 mb-2">{t("ปิดใช้งานแล้ว")}</span>}
-                                    <div className="flex flex-col gap-1 mb-4">
+                                    <div className="flex flex-col gap-1">
                                         {recipe.tags &&
                                             recipe.tags
                                                 .slice(0, 2)
@@ -196,10 +195,8 @@ export default function Favorites({
                                                 ))}
                                     </div>
                                     <button type="button" aria-label={t("เปิดเมนู {name}", { name: t(recipe.name) })}
-                                        className="absolute bottom-3 right-3 grid size-11 place-items-center rounded-full bg-gray-900 text-white shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]"
-                                        onClick={event => { event.stopPropagation(); onSelectRecipe(recipe); }}>
-                                        {readOnly ? <BookOpen aria-hidden="true" className="w-5 h-5" /> : <Plus aria-hidden="true" className="w-5 h-5" />}
-                                    </button>
+                                        className="absolute inset-0 rounded-3xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]"
+                                        onClick={() => onSelectRecipe(recipe)} />
                                 </div>
                                 );
                             })}

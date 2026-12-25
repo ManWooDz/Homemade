@@ -82,6 +82,14 @@ test("base recipe details and incomplete Cooking do not expose recipe text actio
     }
 });
 
+test("base menu ingredient labels capitalize the first letter in English", () => {
+    const props = { recipe: { name: "Egg soup", ingredients: [{ id: 1, name: "black pepper" }] } };
+    const english = renderRecipe(RecipeDetail, props, "en");
+    const thai = renderRecipe(RecipeDetail, props, "th");
+    assert.match(english, /<span class="[^"]*first-letter:uppercase[^"]*">black pepper<\/span>/);
+    assert.doesNotMatch(thai, /first-letter:uppercase/);
+});
+
 test("recipe text preserves quantities, original language and multiline steps", () => {
     assert.equal(formatRecipeText(recipe, "en"), [
         "ข้าวผัดไข่",

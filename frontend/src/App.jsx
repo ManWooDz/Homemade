@@ -534,7 +534,7 @@ function App() {
                 return false;
             }
             onConfirmed();
-            if (result.notification) void loadNotifications(notificationTabRef.current);
+            if (!next || result.notification) void loadNotifications(notificationTabRef.current);
             return true;
         } catch (error) {
             console.error("Error toggling favorite:", error);
@@ -869,7 +869,7 @@ function App() {
             setCurrentView("profile");
         } else if (tab === "cooking" && [
             "home", "user-ingredients", "add-ingredient", "barcode-scan", "barcode-relink",
-            "ingredient-detail", "favorites", "profile",
+            "ingredient-detail", "favorites", "profile", "history-detail",
         ].includes(currentView)) {
             setSelectedRecipe(null);
             setCustomCookingDraft(null);

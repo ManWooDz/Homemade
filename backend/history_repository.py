@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database.models import BaseRecipe, Favorite, GenerateHistory, Rating
-from notification_repository import public_notification, record_save_notification
+from notification_repository import public_notification, record_save_notification, withdraw_favorite_notifications
 from image_urls import public_image_url
 
 
@@ -97,10 +97,9 @@ def list_history(db: Session, user_id: int):
     ]
 
 
-def _owned_history(db: Session, user_id: int, history_id: int):
-    return db.execute(
-        select(GenerateHistory).where(GenerateHistory.id == history_id, GenerateHistory.user_id == user_id)
-    ).scalar_one_or_none()
+def _owned_history(db: Session, user_id: int, history_id: int, *, for_update: bool = False):
+    stmt = select(GenerateHistory).where(GenerateHistory.id == history_id, GenerateHistory.user_id == user_id)
+    return db.scalar(stmt.with_for_update() if for_update else stmt)
 
 
 @dataclass(frozen=True)
@@ -178,15 +177,14 @@ def upsert_rating(db: Session, *, user_id: int, history_id: int, stars: int, tag
 
 
 def set_favorite(db: Session, *, user_id: int, history_id: int, favorite: bool, notifications=None) -> bool:
-    history = _owned_history(db, user_id, history_id)
+    history = _owned_history(db, user_id, history_id, for_update=True)
     if history is None:
         return False
     if not favorite:
-        # Single atomic DELETE: racing double-DELETEs both succeed (the second
-        # matches zero rows) instead of load-then-delete raising StaleDataError.
         db.execute(
             delete(Favorite).where(Favorite.user_id == user_id, Favorite.generate_history_id == history_id)
         )
+        withdraw_favorite_notifications(db, user_id, "history", history_id)
         db.commit()
         return True
     existing = db.execute(

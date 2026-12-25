@@ -3,6 +3,7 @@ import { PageBackButton } from "../components/BackButton";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
+  ChevronDown,
   ChevronRight,
   History,
   Globe,
@@ -253,6 +254,7 @@ export default function Profile({
 
   const visibleHistory = filterHistory(cookingHistory || [], historyBrowse);
   const updateHistoryBrowse = patch => setHistoryBrowse(previous => ({ ...previous, ...patch }));
+  const favoritesOnly = historyBrowse.favorite === "favorites";
 
   if (view === "edit") {
     return (
@@ -289,33 +291,23 @@ export default function Profile({
                 onClick={() => updateHistoryBrowse({ query: "" })}
                 className="absolute right-0 top-0 min-w-12 min-h-12 flex items-center justify-center text-gray-600 rounded-xl focus-visible:outline-2 focus-visible:outline-[#B93E25]"><X className="w-5 h-5" /></button>}
             </div>
-            <div className="flex flex-wrap gap-2 mb-4">
-              {[
-                { key: "all", label: "ทั้งหมด" },
-                { key: "favorites", label: "♥ รายการโปรด" },
-              ].map((chip) => (
-                <button
-                  key={chip.key}
-                  onClick={() => updateHistoryBrowse({ favorite: chip.key })}
-                  aria-pressed={historyBrowse.favorite === chip.key}
-                  className={`px-4 py-2 rounded-full text-sm font-medium border transition ${
-                    historyBrowse.favorite === chip.key
-                      ? "bg-[#B93E25] text-white border-[#B93E25]"
-                      : "bg-white text-[#B93E25] border-[#B93E25]"
-                  } min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]`}
-                >
-                  {t(chip.label)}
-                </button>
-              ))}
+            <div className="flex items-center gap-2">
+              <button type="button" aria-pressed={favoritesOnly}
+                onClick={() => updateHistoryBrowse({ favorite: favoritesOnly ? "all" : "favorites" })}
+                className={`min-h-11 shrink-0 px-3 py-2 rounded-full text-sm font-medium border border-[#B93E25] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25] ${favoritesOnly ? "bg-[#B93E25] text-white" : "bg-white text-[#B93E25]"}`}>
+                {t("♥ รายการโปรด")}
+              </button>
+              <div className="relative min-w-0 text-[#B93E25]">
+                <select id="history-rating-filter" aria-label={t("กรองตามคะแนน")} value={historyBrowse.rating}
+                  onChange={event => updateHistoryBrowse({ rating: event.target.value })}
+                  className={`min-h-11 w-full appearance-none truncate rounded-full border border-[#B93E25] pl-3 pr-7 text-sm font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25] ${historyBrowse.rating === "all" ? "bg-white" : "bg-[#FDECE5]"}`}>
+                  <option value="all">{t("ทุกคะแนน")}</option>
+                  <option value="unrated">{t("ยังไม่ให้คะแนน")}</option>
+                  {[1, 2, 3, 4, 5].map(stars => <option key={stars} value={stars}>{t("{stars} ดาว", { stars })}</option>)}
+                </select>
+                <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2" />
+              </div>
             </div>
-            <label htmlFor="history-rating-filter" className="block text-sm font-medium text-gray-700 mb-2">{t("กรองตามคะแนน")}</label>
-            <select id="history-rating-filter" value={historyBrowse.rating}
-              onChange={event => updateHistoryBrowse({ rating: event.target.value })}
-              className="w-full min-h-12 rounded-xl border border-gray-300 bg-white px-3 text-gray-900 focus-visible:outline-2 focus-visible:outline-[#B93E25]">
-              <option value="all">{t("ทุกคะแนน")}</option>
-              <option value="unrated">{t("ยังไม่ให้คะแนน")}</option>
-              {[1, 2, 3, 4, 5].map(stars => <option key={stars} value={stars}>{t("{stars} ดาว", { stars })}</option>)}
-            </select>
             <div className="flex items-center justify-between gap-3 my-3">
               <p role="status" className="text-sm text-gray-600">{t("พบ {count} รายการ", { count: visibleHistory.length })}</p>
               <button type="button" onClick={() => setHistoryBrowse({ query: "", favorite: "all", rating: "all" })}

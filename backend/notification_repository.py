@@ -5,7 +5,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from database.models import Notification, NotificationPreference, User, UserIngredient
+from database.models import BaseRecipeFavorite, Favorite, Notification, NotificationPreference, User, UserIngredient
 
 BANGKOK = timezone(timedelta(hours=7))
 DEFAULT_NOTIFICATION_PREFERENCES = {
@@ -26,13 +26,25 @@ def public_notification(row):
             "created_at": _iso(row.created_at), "read_at": _iso(row.read_at)}
 
 
+def _active_notifications(user_id):
+    # Older favorite notices may never have been withdrawn when removed.
+    base_saved = select(BaseRecipeFavorite.id).where(
+        BaseRecipeFavorite.user_id == user_id, BaseRecipeFavorite.base_recipe_id == Notification.target_id).exists()
+    history_saved = select(Favorite.id).where(
+        Favorite.user_id == user_id, Favorite.generate_history_id == Notification.target_id).exists()
+    return (Notification.user_id == user_id, Notification.withdrawn_at.is_(None),
+            (Notification.kind != "recipe_favorite_added")
+            | ((Notification.target_type == "base_recipe") & base_saved)
+            | ((Notification.target_type == "history") & history_saved))
+
+
 def unread_count(db, user_id):
     return db.scalar(select(func.count()).select_from(Notification).where(
-        Notification.user_id == user_id, Notification.withdrawn_at.is_(None), Notification.read_at.is_(None)))
+        *_active_notifications(user_id), Notification.read_at.is_(None)))
 
 
 def list_notifications(db, user_id, *, state="unread", limit=20, before_id=None):
-    stmt = select(Notification).where(Notification.user_id == user_id, Notification.withdrawn_at.is_(None))
+    stmt = select(Notification).where(*_active_notifications(user_id))
     stmt = stmt.where(Notification.read_at.is_(None) if state == "unread" else Notification.read_at.is_not(None))
     if before_id is not None:
         stmt = stmt.where(Notification.id < before_id)
@@ -43,8 +55,7 @@ def list_notifications(db, user_id, *, state="unread", limit=20, before_id=None)
 
 
 def mark_read(db, user_id, notification_id):
-    row = db.scalar(select(Notification).where(Notification.id == notification_id,
-        Notification.user_id == user_id, Notification.withdrawn_at.is_(None)))
+    row = db.scalar(select(Notification).where(Notification.id == notification_id, *_active_notifications(user_id)))
     if row is None:
         return None
     db.execute(update(Notification).where(Notification.id == row.id, Notification.read_at.is_(None))
@@ -55,8 +66,7 @@ def mark_read(db, user_id, notification_id):
 
 
 def mark_all_read(db, user_id):
-    db.execute(update(Notification).where(Notification.user_id == user_id,
-        Notification.withdrawn_at.is_(None), Notification.read_at.is_(None))
+    db.execute(update(Notification).where(*_active_notifications(user_id), Notification.read_at.is_(None))
         .values(read_at=datetime.now(timezone.utc)))
     db.commit()
     return {"unread_count": unread_count(db, user_id)}
@@ -97,6 +107,13 @@ def withdraw_ingredient_notifications(db, user_id, ingredient_id):
         Notification.withdrawn_at.is_(None)).values(withdrawn_at=datetime.now(timezone.utc)))
 
 
+def withdraw_favorite_notifications(db, user_id, target_type, target_id):
+    db.execute(update(Notification).where(Notification.user_id == user_id,
+        Notification.kind == "recipe_favorite_added", Notification.target_type == target_type,
+        Notification.target_id == target_id, Notification.withdrawn_at.is_(None))
+        .values(withdrawn_at=datetime.now(timezone.utc)))
+
+
 def record_save_notification(db, *, user_id, kind, target_type, target_id, name):
     preferences = get_notification_preferences(db, user_id)
     if kind == "recipe_history_saved":
@@ -104,6 +121,7 @@ def record_save_notification(db, *, user_id, kind, target_type, target_id, name)
             return None
         event_key = f"history:{target_id}"
     else:
+        withdraw_favorite_notifications(db, user_id, target_type, target_id)
         if not preferences["favorite_added_enabled"]:
             return None
         event_key = f"favorite:{target_type}:{uuid4().hex}"

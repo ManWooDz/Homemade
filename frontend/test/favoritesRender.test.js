@@ -20,7 +20,7 @@ const result = await build({
         setup(build) {
             build.onResolve({ filter: /\/context\/LocaleContext$/ }, () => ({ path: "locale", namespace: "test" }));
             build.onLoad({ filter: /.*/, namespace: "test" }, () => ({
-                contents: 'import { translate } from "./translations.js"; let locale = "th"; export function setLocale(value) { locale = value; } export function useLocale() { return { t: text => translate(text, locale) }; }',
+                contents: 'import { translate } from "./translations.js"; let locale = "th"; export function setLocale(value) { locale = value; } export function useLocale() { return { t: (text, values) => translate(text, locale, values) }; }',
                 resolveDir: fileURLToPath(new URL("../src/utils/", import.meta.url)),
             }));
         },
@@ -106,6 +106,8 @@ test("Favorites reports a partial load failure while keeping available cards", (
     }));
     assert.match(html, /role="alert"[^>]*>Could not load favorite recipes\./);
     assert.match(html, /Available menu/);
+    assert.ok(!html.includes("lucide-plus"));
+    assert.ok(html.includes('aria-label="Open Available menu"'));
     assert.doesNotMatch(html, /Add your favorite menus to get started/);
 });
 

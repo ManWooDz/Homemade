@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from auth import create_access_token, get_current_user
 from database.db import get_db
-from database.models import Base, BaseRecipe, GenerateHistory, User, UserIngredient
+from database.models import Base, BaseRecipe, GenerateHistory, Notification, User, UserIngredient
 from history_repository import insert_generate_history
 from main import app
-from notification_repository import history_save_notification, sync_expiry_notifications
+from notification_repository import history_save_notification, record_save_notification, sync_expiry_notifications
 from test_notification_repository import TABLES
 
 PREFERENCES_URL = "/api/notifications/preferences"
@@ -172,6 +172,61 @@ class NotificationEndpointTests(unittest.TestCase):
         self.assertEqual([(row["id"], row["is_favorite"]) for row in history], [(history_id, True)])
         self.assertEqual(self.client.get("/api/notifications").json()["data"],
                          {"items": [old_item], "unread_count": 1, "next_before_id": None})
+
+    def test_unfavorite_withdraws_read_and_unread_notices_for_both_sources(self):
+        with Session(self.engine) as db:
+            recipe = BaseRecipe(name="Omelet")
+            db.add(recipe)
+            db.commit()
+            history_id = insert_generate_history(db, user_id=self.owner_id, request_recipe={},
+                                                 final_output={"recipe_name": "Omelet"})
+            base_id = recipe.id
+            history_notice = history_save_notification(db, self.owner_id, history_id)
+        base_path = f"/api/base-favorites/{base_id}"
+        history_path = f"/api/history/{history_id}/favorite"
+        base_notice = self.client.put(base_path, headers=self.origin).json()["notification"]
+        ai_notice = self.client.put(history_path, headers=self.origin).json()["notification"]
+        base_read_path = f'/api/notifications/{base_notice["id"]}/read'
+        self.assertEqual(self.client.put(base_read_path, headers=self.origin).status_code, 200)
+
+        self.assertEqual(self.client.delete(base_path, headers=self.origin).status_code, 200)
+        self.assertEqual(self.client.delete(base_path, headers=self.origin).status_code, 200)
+        self.assertEqual(self.client.get("/api/notifications?state=read").json()["data"]["items"], [])
+        self.assertEqual(self.client.put(base_read_path, headers=self.origin).status_code, 404)
+        before = self.client.get("/api/notifications").json()["data"]
+        self.assertEqual(before["items"], [ai_notice, history_notice])
+        self.assertEqual(before["unread_count"], 2)
+
+        self.assertEqual(self.client.delete(history_path, headers=self.origin).status_code, 200)
+        self.assertEqual(self.client.get("/api/notifications").json()["data"],
+                         {"items": [history_notice], "unread_count": 1, "next_before_id": None})
+        new_notice = self.client.put(base_path, headers=self.origin).json()["notification"]
+        self.assertNotEqual(new_notice["id"], base_notice["id"])
+        self.assertEqual(self.client.get("/api/notifications").json()["data"]["items"], [new_notice, history_notice])
+        self.assertEqual(self.client.get("/api/notifications?state=read").json()["data"]["items"], [])
+        with Session(self.engine) as db:
+            for notice in (base_notice, ai_notice):
+                self.assertIsNotNone(db.get(Notification, notice["id"]).withdrawn_at)
+
+    def test_legacy_favorite_notice_stays_hidden_after_readd(self):
+        with Session(self.engine) as db:
+            recipe = BaseRecipe(name="Legacy omelet")
+            db.add(recipe)
+            db.flush()
+            base_id = recipe.id
+            legacy = record_save_notification(db, user_id=self.owner_id, kind="recipe_favorite_added",
+                target_type="base_recipe", target_id=base_id, name=recipe.name)
+            db.commit()
+            legacy_id = legacy.id
+        self.assertEqual(self.client.get("/api/notifications").json()["data"],
+                         {"items": [], "unread_count": 0, "next_before_id": None})
+        self.assertEqual(self.client.put(f"/api/notifications/{legacy_id}/read", headers=self.origin).status_code, 404)
+        self.assertEqual(self.client.put("/api/notifications/read-all", headers=self.origin).status_code, 200)
+        new_notice = self.client.put(f"/api/base-favorites/{base_id}", headers=self.origin).json()["notification"]
+        self.assertEqual(self.client.get("/api/notifications").json()["data"]["items"], [new_notice])
+        with Session(self.engine) as db:
+            self.assertIsNone(db.get(Notification, legacy_id).read_at)
+            self.assertIsNotNone(db.get(Notification, legacy_id).withdrawn_at)
 
     def test_sync_feed_read_and_read_all_are_cross_session_persistent(self):
         response = self.sync()

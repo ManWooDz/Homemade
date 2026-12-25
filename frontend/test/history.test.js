@@ -31,7 +31,7 @@ function handler(source, name, context) {
     return new Function(...Object.keys(context), `return (${find(source, name)});`)(...Object.values(context));
 }
 
-for (const currentView of ["home", "user-ingredients", "add-ingredient", "barcode-scan", "ingredient-detail", "favorites", "profile"]) {
+for (const currentView of ["home", "user-ingredients", "add-ingredient", "barcode-scan", "ingredient-detail", "favorites", "profile", "history-detail"]) {
     test(`Cooking navigation opens ingredient selection from ${currentView}`, () => {
         const state = { activeTab: "home", currentView, selectedRecipe: { id: 1 }, notificationDetailReturnView: "notifications" };
         const recipeNavigationSerial = { current: 0 };
@@ -268,7 +268,8 @@ for (const locale of ["th", "en"]) {
             view: "history", historyBrowse: { ...defaults, query: "หมู", rating: "5" }, cookingHistory: entries,
         })));
         assert.match(markup, /id="history-search"/);
-        assert.match(markup, /id="history-rating-filter"/);
+        assert.match(markup, /<select id="history-rating-filter" aria-label="(?:กรองตามคะแนน|Filter by rating)"/);
+        assert.match(markup, /<option value="5" selected="">(?:5 ดาว|5 stars)<\/option>/);
         assert.match(markup, /role="status"/);
         assert.match(markup, /<button[^>]+class="w-full text-left/);
         assert.ok(markup.includes("กะเพราหมู"));

@@ -23,6 +23,24 @@ const bundle = await build({
 const compiled = {exports:{}};
 new Function("require", "module", "exports", bundle.outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports);
 const {Add, Editor, setLocale} = compiled.exports;
+
+test("Add Ingredient renders optional stock amount and unit controls", () => {
+    for (const [locale, amountLabel, unitLabel] of [
+        ["th", "ปริมาณ (ไม่บังคับ)", "หน่วย"],
+        ["en", "Quantity (optional)", "Unit"],
+    ]) {
+        setLocale(locale);
+        const html = renderToStaticMarkup(createElement(Add, { activeTab: "fridge" }));
+        assert.ok(html.includes(`>${amountLabel}</label>`));
+        const amount = html.match(/<input\b[^>]*\bid="ingredient-amount"[^>]*>/)?.[0] ?? "";
+        assert.match(amount, /\btype="number"/);
+        assert.doesNotMatch(amount, /\brequired\b/);
+        const unit = html.match(new RegExp(`<select[^>]*aria-label="${unitLabel}"[^>]*>`))?.[0];
+        assert.ok(unit);
+        assert.doesNotMatch(unit, /\brequired\b/);
+    }
+});
+
 for (const locale of ["th", "en"]) test(`image picker precedes name and quantity values stay canonical (${locale})`, () => {
     setLocale(locale);
     const html = renderToStaticMarkup(createElement(Add, {userIngredients:[], activeTab:"fridge", prefill:{name:"Eggs", image:"/eggs.jpg", category:"Other"}}));

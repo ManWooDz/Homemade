@@ -41,6 +41,39 @@ const recipe = { id: 1, name: "Vegetable Bowl", recipe_name: "Vegetable Bowl", i
   servings: 2, tags: ["Vegan"], diet_tags: ["Vegan"], instructions: ["1. Prepare\nWash the kale.", "2. Cook until tender."],
   nutrition: { basis: "per_serving", calories: 320, carbs_g: 42, protein_g: 12, fat_g: 8 }, nutrition_partially_estimated: true, safety_warning: "Keep the allergy warning." };
 
+test("Cooking Page displays servings and nutrition basis", () => {
+  for (const [locale, servings, perServing, unknownBasis] of [
+    ["th", "สำหรับ 2 ที่", "ต่อ 1 ที่", "ไม่ระบุฐานปริมาณ"],
+    ["en", "Serves 2 servings", "Per serving", "Quantity basis unavailable"],
+  ]) {
+    setLocale(locale);
+    for (const isCustom of [false, true]) {
+      const render = basis => renderToStaticMarkup(createElement(Cooking, {
+        recipe, isCustom, generatedRecipe: { ...recipe, nutrition: { ...recipe.nutrition, basis } },
+      }));
+      const known = render("per_serving");
+      assert.ok(known.includes(`>${servings}<`));
+      assert.ok(known.includes(`>${perServing}<`));
+      const unknown = render(undefined);
+      assert.ok(unknown.includes(`>${unknownBasis}<`));
+      assert.ok(!unknown.includes(`>${perServing}<`));
+    }
+  }
+});
+
+test("Cooking Page shows the approved general reminder", () => {
+  for (const [locale, reminder] of [
+    ["th", "ตรวจสอบวัตถุดิบและปริมาณจริงก่อนเริ่มทำอาหาร"],
+    ["en", "Check the actual ingredients and quantities before cooking"],
+  ]) {
+    setLocale(locale);
+    for (const isCustom of [false, true]) {
+      const html = renderToStaticMarkup(createElement(Cooking, { recipe, generatedRecipe: recipe, isCustom }));
+      assert.ok(html.includes(`>${reminder}<`));
+    }
+  }
+});
+
 // Read literals only: never import the seed module or connect to its database.
 const seed = readFileSync(new URL("../../backend/database/seed_postgres.py", import.meta.url), "utf8");
 const baseMenus = [...seed.matchAll(/"short_description": ("[^"\r\n]*")[\s\S]*?"ingredients": (\[[^\r\n]*\])[\s\S]*?"instructions": (\[[^\r\n]*\])/g)]

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from catalog_repository import public_recipes, read_recipe_records
 from database.models import BaseRecipe, BaseRecipeFavorite, BaseRecipeRevision
-from notification_repository import public_notification, record_save_notification
+from notification_repository import public_notification, record_save_notification, withdraw_favorite_notifications
 
 
 def list_base_favorite_ids(db: Session, user_id: int) -> list[int]:
@@ -44,18 +44,18 @@ def list_base_favorite_recipes(db: Session, user_id: int, *, recipe_id: int | No
 
 def set_base_favorite(db: Session, *, user_id: int, base_recipe_id: int, favorite: bool, notifications=None) -> bool:
     """Returns False when the recipe cannot receive a new favorite."""
+    # Lock the recipe for both operations so the membership and notice follow the same order.
+    recipe = db.get(BaseRecipe, base_recipe_id, with_for_update=True, populate_existing=True)
     if not favorite:
-        # Single atomic DELETE (mirrors history_repository.set_favorite): racing
-        # double-DELETEs both succeed. No recipe-existence check on removal.
         db.execute(
             delete(BaseRecipeFavorite).where(
                 BaseRecipeFavorite.user_id == user_id,
                 BaseRecipeFavorite.base_recipe_id == base_recipe_id,
             )
         )
+        withdraw_favorite_notifications(db, user_id, "base_recipe", base_recipe_id)
         db.commit()
         return True
-    recipe = db.get(BaseRecipe, base_recipe_id, with_for_update=True, populate_existing=True)
     if recipe is None or recipe.status != "published":
         return False
     existing = db.execute(

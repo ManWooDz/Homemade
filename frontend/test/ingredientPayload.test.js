@@ -145,17 +145,25 @@ test("empty ingredient names are rejected", () => {
   });
 });
 
-test("fridge create payload excludes quantity", () => {
-  const result = toUserIngredientCreate({
+test("fridge create payload supports optional structured stock quantity", () => {
+  const input = {
     name: "  egg ",
     category: "Other",
     image: "egg.png",
     quantity: "12 pieces",
-  });
-
-  assert.deepEqual(result, {
+  };
+  const withoutQuantity = {
     name: "egg",
     category: "Other",
     image: "egg.png",
-  });
+    expiry_date: null,
+    nutrition_data: null,
+    quantity_amount: null,
+    quantity_unit: null,
+  };
+  assert.deepEqual(toUserIngredientCreate(input), withoutQuantity);
+  assert.deepEqual(toUserIngredientCreate({ ...input, quantityAmount: " ", quantityUnit: "ฟอง" }), withoutQuantity);
+  const withQuantity = toUserIngredientCreate({ ...input, quantityAmount: " 12 ", quantityUnit: "ฟอง" });
+  assert.deepEqual(withQuantity, { ...withoutQuantity, quantity_amount: 12, quantity_unit: "ฟอง" });
+  assert.deepEqual(toPresenceIngredients([{ id: 1, ...withQuantity }]), [{ id: 1, name: "egg" }]);
 });
