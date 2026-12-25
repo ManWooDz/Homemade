@@ -62,8 +62,7 @@
 .profile-preference-groups > div > fieldset { margin-block: 24px 0; }
 .profile-preference-groups > div > fieldset.rounded-2xl { padding: 16px; margin-bottom: 24px; }
 .profile-preference-groups legend { font-size: 16px; font-weight: 600; line-height: 1.5; }
-.profile-preference-form :is(.flex-wrap, .flex-col) { max-width: none; gap: 8px; }
-.profile-preference-form .flex-wrap { justify-content: flex-start; align-items: stretch; }
+.profile-preference-form :is(.flex-wrap, .flex-col) { margin-inline: auto; gap: 8px; }
 .profile-preference-section:last-child { border-bottom: 0; padding-bottom: 8px; }
 
 .add-ingredient-screen :focus-visible { outline: 2px solid #b93e25; outline-offset: 3px; }

@@ -21,6 +21,7 @@ import {
   Lightbulb,
   Info,
   Bell,
+  ShieldCheck,
 } from "lucide-react";
 import logo from "../assets/HomeMade_Logo.png";
 import NotificationBell from "../components/NotificationBell";
@@ -38,13 +39,11 @@ import { filterHistory } from "../utils/history";
 import {
   OTHER_OPTION,
   CUISINE_OPTIONS,
-  CUISINE_EMOJI,
   FREQUENCY_OPTIONS,
-  FREQUENCY_EMOJI,
   GOAL_OPTIONS,
-  GOAL_EMOJI,
   toggleInList,
 } from "../constants/preferenceOptions";
+import { CUISINE_ICONS, EQUIPMENT_ICONS, FREQUENCY_ICONS, GOAL_ICONS } from "../constants/preferenceIcons";
 
 const LANGUAGE_OPTIONS = [
   { code: "th", label: "ไทย", description: "Thai", descriptionLang: "en" },
@@ -482,7 +481,7 @@ export default function Profile({
             <div>
               <OptionChips
                 options={CUISINE_OPTIONS}
-                emojiMap={CUISINE_EMOJI}
+                iconMap={CUISINE_ICONS}
                 selected={cuisinePreferences}
                 multiple
                 onToggle={(option) => {
@@ -496,7 +495,7 @@ export default function Profile({
             </section>
 
             <div className="profile-preference-groups">
-              <CookingPreferenceFields value={preferences} onChange={changeCookingPreferences} onBlur={changeCookingPreferences} equipmentIcons />
+              <CookingPreferenceFields value={preferences} onChange={changeCookingPreferences} onBlur={changeCookingPreferences} equipmentIcons={EQUIPMENT_ICONS} />
             </div>
 
             <section className="profile-preference-section" aria-labelledby="preference-frequency">
@@ -504,7 +503,7 @@ export default function Profile({
             <div>
               <OptionList
                 options={FREQUENCY_OPTIONS}
-                emojiMap={FREQUENCY_EMOJI}
+                iconMap={FREQUENCY_ICONS}
                 selected={cookingFrequency}
                 multiple={false}
                 onToggle={(option) => {
@@ -521,7 +520,7 @@ export default function Profile({
             <div>
               <OptionList
                 options={GOAL_OPTIONS}
-                emojiMap={GOAL_EMOJI}
+                iconMap={GOAL_ICONS}
                 selected={cookingGoals}
                 multiple
                 onToggle={(option) => {
@@ -600,7 +599,13 @@ export default function Profile({
 
           <div className="border-b border-gray-200">
             <MenuRow icon={<History className="w-5 h-5" />} label={t("Cooking History")} onClick={() => setView("history")} />
-            {user?.is_admin && <Link to="/admin" className="flex min-h-11 items-center text-sm font-semibold text-[#9F351F] underline underline-offset-4">{t("หน้าจัดการข้อมูลสำหรับผู้ดูแลระบบ")}</Link>}
+            {user?.is_admin && (
+              <Link to="/admin" className="mb-3 flex min-h-12 items-center gap-3 rounded-xl border border-border-stroke-brands bg-white px-3 py-2.5 text-sm font-semibold leading-snug text-[#9F351F] transition-colors hover:bg-button-secondary active:bg-button-secondary">
+                <ShieldCheck aria-hidden="true" className="size-5 shrink-0" />
+                <span className="min-w-0 flex-1">{t("หน้าจัดการข้อมูลสำหรับผู้ดูแลระบบ")}</span>
+                <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
+              </Link>
+            )}
           </div>
 
           <section aria-labelledby="profile-settings-heading" className="mt-6">

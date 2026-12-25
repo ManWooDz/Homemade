@@ -1,9 +1,10 @@
 import { useLocale } from "../context/LocaleContext";
-export function OptionChips({ options, selected, multiple, onToggle, emojiMap }) {
+export function OptionChips({ options, selected, multiple, onToggle, emojiMap, iconMap }) {
     const { t } = useLocale();
   return (
     <div className="w-full flex justify-center items-center gap-2 flex-wrap max-w-[358px]">
       {options.map((option) => {
+        const Icon = iconMap?.[option];
         const isSelected = multiple
           ? selected.includes(option)
           : selected === option;
@@ -19,7 +20,8 @@ export function OptionChips({ options, selected, multiple, onToggle, emojiMap })
                 : "bg-button-neutral border-border-stroke-btn-tertiary text-text-tertiary font-normal hover:bg-background-tertiary"
             }`}
           >
-            {emojiMap?.[option] && <span aria-hidden="true" className="mr-1.5">{emojiMap[option]}</span>}
+            {Icon ? <Icon aria-hidden="true" size={16} className="me-1.5 shrink-0" />
+              : emojiMap?.[option] && <span aria-hidden="true" className="mr-1.5">{emojiMap[option]}</span>}
             {t(option)}
           </button>
         );
@@ -28,11 +30,12 @@ export function OptionChips({ options, selected, multiple, onToggle, emojiMap })
   );
 }
 
-export function OptionList({ options, selected, multiple, onToggle, emojiMap }) {
+export function OptionList({ options, selected, multiple, onToggle, emojiMap, iconMap }) {
     const { t } = useLocale();
   return (
     <div className="w-full flex flex-col gap-2.5 max-w-[358px]">
       {options.map((option) => {
+        const Icon = iconMap?.[option];
         const isSelected = multiple
           ? selected.includes(option)
           : selected === option;
@@ -48,6 +51,7 @@ export function OptionList({ options, selected, multiple, onToggle, emojiMap }) 
                 : "bg-background-primary border border-border-stroke-btn-tertiary text-text-tertiary hover:bg-background-tertiary"
             }`}
           >
+            {Icon && <Icon aria-hidden="true" size={18} className="me-2 shrink-0" />}
             <span className="text-body-medium font-normal">
               {emojiMap?.[option] && <span aria-hidden="true" className="mr-1.5">{emojiMap[option]}</span>}
               {t(option)}

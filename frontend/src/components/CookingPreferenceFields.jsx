@@ -1,10 +1,10 @@
 import { useId } from "react";
 import { useLocale } from "../context/LocaleContext";
 import { OptionChips } from "./OptionPicker";
-import { ALLERGY_OPTIONS, ALLERGY_NONE, DIETARY_OPTIONS, DIETARY_NONE, EQUIPMENT_OPTIONS, EQUIPMENT_NONE, EQUIPMENT_EMOJI, OTHER_OPTION } from "../constants/preferenceOptions.js";
+import { ALLERGY_OPTIONS, ALLERGY_NONE, DIETARY_OPTIONS, DIETARY_NONE, EQUIPMENT_OPTIONS, EQUIPMENT_NONE, OTHER_OPTION } from "../constants/preferenceOptions.js";
 import { classifyRestriction, toggleCookingChoice } from "../utils/cookingPreferences.js";
 
-export default function CookingPreferenceFields({ value, onChange, equipmentOnly = false, restrictionsOnly = false, allergyError, allergyInput, onAllergyEdit, onBlur, equipmentIcons = false }) {
+export default function CookingPreferenceFields({ value, onChange, equipmentOnly = false, restrictionsOnly = false, allergyError, allergyInput, onAllergyEdit, onBlur, equipmentIcons }) {
     const { t } = useLocale();
     const id = useId();
     const inputClass = "w-full min-h-12 border border-gray-400 rounded-xl px-4 py-3 text-base text-gray-900 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]";
@@ -33,7 +33,7 @@ export default function CookingPreferenceFields({ value, onChange, equipmentOnly
             <legend className="text-lg font-semibold text-gray-900">{t(group.title)}</legend>
             <p className="mt-1 mb-3 text-sm text-gray-600">{t("เลือกได้มากกว่า 1 ข้อ")}</p>
             <OptionChips options={group.options} selected={value[group.key]} multiple
-                emojiMap={equipmentIcons && group.key === "equipment" ? EQUIPMENT_EMOJI : undefined}
+                iconMap={group.key === "equipment" ? equipmentIcons : undefined}
                 onToggle={option => change(toggleCookingChoice(value, group.key, option, group.none, group.other))} />
             {value[group.key].includes(OTHER_OPTION) && <div className="mt-4 space-y-3">
                 {value[group.other].map((text, index) => <label key={index} className="block space-y-2">
