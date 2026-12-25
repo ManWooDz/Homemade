@@ -241,35 +241,45 @@ for (const { name, handler } of generateHandlers) {
     });
 }
 
-test("favorites confirm membership only from a successful response, coalesce pending taps and keep disabled notification groups quiet", async () => {
+test("favorites show pending membership immediately and preserve confirmed membership on failure", async () => {
     const node = appComponent.body.body.flatMap(item => item.declarations || []).find(item => item.id.name === "saveFavorite").init;
-    for (const path of ["/api/base-favorites/9", "/api/history/9/favorite"]) {
+    const pathNode = ast.program.body.flatMap(item => item.declarations || []).find(item => item.id.name === "favoritePath").init;
+    const favoritePath = new Function(`return ${appSource.slice(pathNode.start, pathNode.end)}`)();
+    for (const source of ["base", "history"]) {
+        const path = favoritePath(source, 9);
         for (const next of [true, false]) {
-            for (const scenario of ["saved", "notification-disabled", "rejected", "wrong-state"]) {
-                const pending = { current: new Set() };
-                const requests = [], changes = [], refresh = [], notices = [];
-                let respond;
+            for (const scenario of ["saved", "notification-disabled", "rejected", "wrong-state", "offline"]) {
+                const pending = { current: new Map() };
+                const requests = [], changes = [], refresh = [], errors = [];
+                let respond, reject, displayed;
                 const scope = {
-                    favoritePendingRef: pending, setPendingFavorites: () => {},
-                    apiFetch: (url, options) => { requests.push([url, options.method]); return new Promise(resolve => { respond = resolve; }); },
-                    notificationTabRef: { current: "unread" }, loadNotifications: tab => refresh.push(tab), enqueueNotification: notice => notices.push(notice),
+                    favoritePath, favoritePendingRef: pending, setPendingFavorites: values => { displayed = values; },
+                    apiFetch: (url, options) => {
+                        requests.push([url, options.method]);
+                        return new Promise((resolve, rejectRequest) => { respond = resolve; reject = rejectRequest; });
+                    },
+                    notificationTabRef: { current: "unread" }, loadNotifications: tab => refresh.push(tab),
+                    enqueueFavoriteError: () => errors.push("failed"), console: { error: () => {} },
                 };
                 const save = new Function(...Object.keys(scope), `return ${appSource.slice(node.start, node.end)}`)(...Object.values(scope));
                 const update = () => changes.push(next);
-                const result = save(path, next, update);
-                await save(path, next, update);
+                const result = save(source, 9, next, update);
+                await save(source, 9, next, update);
                 assert.deepEqual(requests, [[path, next ? "PUT" : "DELETE"]]);
-                assert.ok(pending.current.has(path));
+                assert.deepEqual(displayed.get(path), { source, id: 9, next });
                 assert.deepEqual(changes, []);
+                assert.deepEqual(errors, []);
+                assert.deepEqual(refresh, []);
                 const ok = scenario !== "rejected";
                 const created = next && scenario === "saved";
-                respond({ ok, json: async () => ({ status: ok ? "success" : "error", data: { is_favorite: scenario === "wrong-state" ? !next : next }, notification: created ? record : null }) });
-                const expected = ok && scenario !== "wrong-state";
+                if (scenario === "offline") reject(new Error("Offline"));
+                else respond({ ok, json: async () => ({ status: ok ? "success" : "error", data: { is_favorite: scenario === "wrong-state" ? !next : next }, notification: created ? record : null }) });
+                const expected = ok && scenario !== "wrong-state" && scenario !== "offline";
                 assert.equal(await result, expected);
                 assert.deepEqual(changes, expected ? [next] : []);
                 assert.deepEqual(refresh, created ? ["unread"] : []);
-                assert.deepEqual(notices, []);
-                assert.equal(pending.current.size, 0);
+                assert.deepEqual(errors, expected ? [] : ["failed"]);
+                assert.equal(displayed.size, 0);
             }
         }
     }
@@ -404,4 +414,14 @@ test("a success toast announces the message and offers only dismissal", () => {
     assert.match(markup, /lucide-check/);
     assert.match(markup, /aria-label="ปิดแจ้งเตือน"/);
     assert.equal(markup.match(/<button\b/g)?.length, 1);
+});
+
+test("a favorite failure toast announces an error after the card can unmount", () => {
+    setLocale("en");
+    const notice = { id: "error:1", message: "Could not update favorites.", error: true };
+    const markup = renderToStaticMarkup(createElement(Toast, { notice }));
+    assert.match(markup, /role="alert" aria-live="assertive" aria-atomic="true"/);
+    assert.match(markup, /Could not update favorites\./);
+    assert.match(markup, /lucide-triangle-alert/);
+    assert.match(markup, /aria-label="Dismiss notification"/);
 });

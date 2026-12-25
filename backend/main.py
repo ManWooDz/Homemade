@@ -58,7 +58,7 @@ from catalog_repository import (
     recipe_title_catalog_names, unique_catalog_references,
 )
 from database.db import get_db, SessionLocal
-from database.models import BaseRecipe, BaseRecipeFavorite, BaseRecipeRevision, CatalogIngredient, RefreshToken, User, UserPreference
+from database.models import BaseRecipe, CatalogIngredient, RefreshToken, User, UserPreference
 from nutrition.calculator import FridgeNutritionContext, compute_recipe_nutrition
 from manual_nutrition import ManualNutrition
 from nutrition.llm_fallback import NutritionLLMEstimator
@@ -85,7 +85,7 @@ from history_repository import (
     set_history_embedding_if_missing,
     upsert_rating,
 )
-from base_favorites_repository import list_base_favorite_ids, set_base_favorite
+from base_favorites_repository import list_base_favorite_ids, list_base_favorite_recipes, set_base_favorite
 from notification_repository import (
     get_notification_preferences, history_save_notification, list_notifications, mark_all_read, mark_read,
     save_notification_preferences, sync_expiry_notifications, unread_count,
@@ -408,7 +408,7 @@ def call_agentic_llm(ingredients, user_prefs, base_recipe, feedback=None, *, dia
 def get_all_recipes(db: Session = Depends(get_db)):
     try:
         recipes = read_recipe_records(db, select(BaseRecipe).where(BaseRecipe.status == "published"))
-        return {"status": "success", "data": public_recipes(db, recipes)}
+        return {"status": "success", "data": public_recipes(db, recipes, batch_nutrition=True)}
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
@@ -1029,18 +1029,18 @@ def get_favorite_base_recipe(
     recipe_id: PositiveInt32Id, current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    records = read_recipe_records(db, select(BaseRecipe).join(BaseRecipeFavorite).where(
-        BaseRecipe.id == recipe_id, BaseRecipeFavorite.user_id == current_user.id,
-        BaseRecipe.status.in_(("published", "disabled"))
-    ))
-    if not records:
+    recipes = list_base_favorite_recipes(db, current_user.id, recipe_id=recipe_id)
+    if not recipes:
         raise HTTPException(404, detail="Recipe not found")
-    row, _ = records[0]
-    if row.status == "disabled":
-        snapshot = db.get(BaseRecipeRevision, (row.id, row.revision))
-        if snapshot is not None and "public_recipe" in snapshot.data:
-            return {"status": "success", "data": snapshot.data["public_recipe"]}
-    return {"status": "success", "data": public_recipes(db, records)[0]}
+    return {"status": "success", "data": recipes[0]}
+
+
+@app.get("/api/base-favorites/recipes")
+def get_base_favorite_recipes(
+    response: Response, current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "success", "data": list_base_favorite_recipes(db, current_user.id)}
 
 
 def _set_base_favorite(db, user, recipe_id, favorite):

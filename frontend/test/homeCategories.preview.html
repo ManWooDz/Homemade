@@ -25,6 +25,7 @@ window.fetch = async input => {
     if(path==='/api/recipes')return ok(recipes);
     if(path==='/api/user-ingredients')return ok(stock);
     if(path==='/api/base-favorites')return ok(params.has('stocked') ? recipes.map(recipe=>recipe.id) : []);
+    if(path==='/api/base-favorites/recipes')return ok(params.has('stocked') ? recipes : []);
     if(path==='/api/history')return ok([]);
     if(path==='/api/user-preferences')return ok({});
     if(path==='/api/notifications/sync')return ok({created_items:[],unread_count:0});

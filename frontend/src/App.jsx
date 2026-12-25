@@ -3,7 +3,9 @@ import FoodBlogBanner from "./components/FoodBlogBanner";
 import RecipeSearchBar from "./components/RecipeSearchBar";
 import RecipeFavoriteButton from "./components/RecipeFavoriteButton";
 import FoodThumbnail from "./components/FoodThumbnail";
+import MenuCardImage, { MenuCardSkeletons } from "./components/MenuCardImage";
 import { hasFoodPhoto } from "./utils/foodThumbnail";
+import { homeMenuThumbnail } from "./utils/homeMenuThumbnail";
 import { matchesRecipeFilters, recipeIngredients } from "./utils/recipeFilters";
 import { useLocale } from "./context/LocaleContext";
 import { SuccessToastContext } from "./context/SuccessToastContext";
@@ -53,6 +55,10 @@ const toHistoryItem = (row) => ({
     feedback: row.rating?.feedback ?? null,
 });
 
+const favoritePath = (source, id) => source === "base"
+    ? `/api/base-favorites/${id}`
+    : `/api/history/${id}/favorite`;
+
 function App() {
     const { t, locale } = useLocale();
     const { apiFetch, user } = useAuth();
@@ -77,7 +83,8 @@ function App() {
     const [baseRecipeNotice, setBaseRecipeNotice] = useState(null);
     const recipeNavigationSerial = useRef(0);
     const [favoriteRecipeIds, setFavoriteRecipeIds] = useState([]);
-    const [favoriteSnapshots, setFavoriteSnapshots] = useState({ ids: null, items: [] });
+    const [baseFavoriteIdsLoading, setBaseFavoriteIdsLoading] = useState(true);
+    const [favoriteSnapshots, setFavoriteSnapshots] = useState({ ids: null, items: [], failed: false });
     const [selectedHistoryItem, setSelectedHistoryItem] = useState(null);
     const [historyReturnView, setHistoryReturnView] = useState("profile");
     const [favoritesTab, setFavoritesTab] = useState("base"); // "base" | "mine"
@@ -93,6 +100,7 @@ function App() {
     const [selectedIngredientDetail, setSelectedIngredientDetail] = useState(null);
 
     const [recipes, setRecipes] = useState([]);
+    const [recipesStatus, setRecipesStatus] = useState("loading");
     const [categories, setCategories] = useState(["All"]);
     const [selectedCategory, setSelectedCategory] = useState("All");
 
@@ -111,8 +119,8 @@ function App() {
     } = draftFilters;
     const searchBarRef = useRef(null);
     const filterPanelRef = useRef(null);
-    const favoritePendingRef = useRef(new Set());
-    const [pendingFavorites, setPendingFavorites] = useState(new Set());
+    const favoritePendingRef = useRef(new Map());
+    const [pendingFavorites, setPendingFavorites] = useState(new Map());
     const [filterPanelTop, setFilterPanelTop] = useState(0);
 
     const [generatedRecipe, setGeneratedRecipe] = useState(null);
@@ -130,7 +138,7 @@ function App() {
     const [notificationReturnView, setNotificationReturnView] = useState("home");
     const [notificationDetailReturnView, setNotificationDetailReturnView] = useState(null);
     const [toastQueue, setToastQueue] = useState([]);
-    const successToastId = useRef(0);
+    const toastMessageId = useRef(0);
     const [profileNotificationPaused, setProfileNotificationPaused] = useState(false);
     const notificationTabRef = useRef("unread");
     const notificationOwnerRef = useRef(user?.id);
@@ -156,9 +164,15 @@ function App() {
     }, [user?.id]);
 
     const enqueueSuccessToast = useCallback(message => {
-        const id = `success:${++successToastId.current}`;
+        const id = `success:${++toastMessageId.current}`;
         setToastQueue(queue => [...queue, { id, message }]);
     }, []);
+
+    const enqueueFavoriteError = () => {
+        const id = `error:${++toastMessageId.current}`;
+        const message = t("อัปเดตสูตรที่ชอบไม่สำเร็จ กดหัวใจเพื่อลองอีกครั้ง");
+        setToastQueue(queue => [{ id, message, error: true }, ...queue]);
+    };
 
     const loadNotifications = useCallback(async (tab, cursor = null) => {
         const sequence = ++notificationLoadRef.current;
@@ -505,32 +519,37 @@ function App() {
         }
     };
 
-    const isBaseFavoritePending = id => pendingFavorites.has(`/api/base-favorites/${id}`);
-    const isHistoryFavoritePending = id => pendingFavorites.has(`/api/history/${id}/favorite`);
-    const saveFavorite = async (path, next, onConfirmed) => {
+    const isBaseFavoritePending = id => pendingFavorites.has(favoritePath("base", id));
+    const isHistoryFavoritePending = id => pendingFavorites.has(favoritePath("history", id));
+    const saveFavorite = async (source, id, next, onConfirmed) => {
+        const path = favoritePath(source, id);
         if (favoritePendingRef.current.has(path)) return;
-        favoritePendingRef.current.add(path);
-        setPendingFavorites(new Set(favoritePendingRef.current));
+        favoritePendingRef.current.set(path, { source, id, next });
+        setPendingFavorites(new Map(favoritePendingRef.current));
         try {
             const response = await apiFetch(path, { method: next ? "PUT" : "DELETE" });
             const result = await response.json();
-            if (!response.ok || result.status !== "success" || result.data?.is_favorite !== next) return false;
+            if (!response.ok || result.status !== "success" || result.data?.is_favorite !== next) {
+                enqueueFavoriteError();
+                return false;
+            }
             onConfirmed();
             if (result.notification) void loadNotifications(notificationTabRef.current);
             return true;
         } catch (error) {
             console.error("Error toggling favorite:", error);
+            enqueueFavoriteError();
             return false;
         } finally {
             favoritePendingRef.current.delete(path);
-            setPendingFavorites(new Set(favoritePendingRef.current));
+            setPendingFavorites(new Map(favoritePendingRef.current));
         }
     };
     const toggleHistoryFavorite = (historyId) => {
         const item = cookingHistory.find(entry => entry.id === historyId);
         if (!item) return false;
         const next = !item.is_favorite;
-        return saveFavorite(`/api/history/${historyId}/favorite`, next, () => {
+        return saveFavorite("history", historyId, next, () => {
             setCookingHistory(previous => previous.map(entry => entry.id === historyId ? { ...entry, is_favorite: next } : entry));
         });
     };
@@ -561,19 +580,21 @@ function App() {
                     "/api/recipes",
                 );
                 const result = await response.json();
-                if (result.status === "success") {
-                    setRecipes(result.data);
-
-                    const allTags = new Set(["All"]);
-                    result.data.forEach((recipe) => {
-                        if (recipe.tags && Array.isArray(recipe.tags)) {
-                            recipe.tags.forEach((tag) => allTags.add(tag));
-                        }
-                    });
-                    setCategories(Array.from(allTags));
+                if (!response.ok || result.status !== "success" || !Array.isArray(result.data)) {
+                    throw new Error("Could not load recipes");
                 }
+                const allTags = new Set(["All"]);
+                result.data.forEach((recipe) => {
+                    if (recipe.tags && Array.isArray(recipe.tags)) {
+                        recipe.tags.forEach((tag) => allTags.add(tag));
+                    }
+                });
+                setRecipes(result.data);
+                setCategories(Array.from(allTags));
+                setRecipesStatus("ready");
             } catch (error) {
                 console.error("Error fetching recipes:", error);
+                setRecipesStatus("error");
             }
         };
 
@@ -614,6 +635,8 @@ function App() {
                 }
             } catch (error) {
                 console.error("Error fetching base favorites:", error);
+            } finally {
+                setBaseFavoriteIdsLoading(false);
             }
         };
 
@@ -623,9 +646,9 @@ function App() {
         fetchBaseFavorites();
     }, [apiFetch]);
 
-    const loadFavoriteRecipe = useCallback(async (id, signal) => {
+    const loadFavoriteRecipe = useCallback(async (id) => {
         try {
-            const response = await apiFetch(`/api/base-favorites/${id}/recipe`, { signal });
+            const response = await apiFetch(`/api/base-favorites/${id}/recipe`);
             const result = await response.json();
             return response.ok && result.status === "success" ? result.data : null;
         } catch {
@@ -636,16 +659,58 @@ function App() {
     useEffect(() => {
         if (currentView !== "favorites" || favoritesTab !== "base" || !favoriteRecipeIds.length) return;
         const controller = new AbortController();
-        Promise.all(favoriteRecipeIds.map(id => loadFavoriteRecipe(id, controller.signal))).then(items => {
-            if (!controller.signal.aborted) setFavoriteSnapshots({ ids: favoriteRecipeIds, items: items.filter(Boolean) });
-        });
+        const loadRecipes = async () => {
+            try {
+                const response = await apiFetch("/api/base-favorites/recipes", { signal: controller.signal });
+                const result = await response.json();
+                if (!response.ok || result.status !== "success" || !Array.isArray(result.data)) {
+                    throw new Error("Could not load favorite recipes");
+                }
+                if (!controller.signal.aborted) {
+                    setFavoriteSnapshots({ ids: favoriteRecipeIds, items: result.data, failed: false });
+                }
+            } catch {
+                if (!controller.signal.aborted) {
+                    setFavoriteSnapshots(previous => ({ ...previous, ids: favoriteRecipeIds, failed: true }));
+                }
+            }
+        };
+        void loadRecipes();
         return () => controller.abort();
-    }, [currentView, favoritesTab, favoriteRecipeIds, loadFavoriteRecipe]);
+    }, [currentView, favoritesTab, favoriteRecipeIds, apiFetch]);
 
     const baseFavorites = useMemo(() => {
-        const byId = new Map([...recipes, ...favoriteSnapshots.items].map(recipe => [recipe.id, recipe]));
+        const confirmed = favoriteSnapshots.ids === favoriteRecipeIds && !favoriteSnapshots.failed;
+        const items = confirmed ? favoriteSnapshots.items : [...recipes, ...favoriteSnapshots.items];
+        const byId = new Map(items.map(recipe => [recipe.id, recipe]));
         return favoriteRecipeIds.map(id => byId.get(id)).filter(Boolean);
-    }, [favoriteRecipeIds, recipes, favoriteSnapshots.items]);
+    }, [favoriteRecipeIds, recipes, favoriteSnapshots]);
+
+    // Fetch snapshots from confirmed membership, so a rollback only removes the pending display change.
+    const displayedFavoriteIds = useMemo(() => {
+        const ids = new Set(favoriteRecipeIds);
+        for (const { source, id, next } of pendingFavorites.values()) {
+            if (source !== "base") continue;
+            if (next) ids.add(id);
+            else ids.delete(id);
+        }
+        return ids;
+    }, [favoriteRecipeIds, pendingFavorites]);
+
+    const displayedBaseFavorites = useMemo(() => {
+        const byId = new Map(baseFavorites.map(recipe => [recipe.id, recipe]));
+        for (const recipe of recipes) {
+            if (pendingFavorites.get(favoritePath("base", recipe.id))?.next && !byId.has(recipe.id)) {
+                byId.set(recipe.id, recipe);
+            }
+        }
+        return [...displayedFavoriteIds].map(id => byId.get(id)).filter(Boolean);
+    }, [baseFavorites, displayedFavoriteIds, pendingFavorites, recipes]);
+
+    const displayedCookingHistory = useMemo(() => cookingHistory.map(item => {
+        const pending = pendingFavorites.get(favoritePath("history", item.id));
+        return pending ? { ...item, is_favorite: pending.next } : item;
+    }), [cookingHistory, pendingFavorites]);
 
     const FILTER_TABS = [
         { key: "ingredient", label: "Ingredient" },
@@ -685,9 +750,9 @@ function App() {
     };
 
     const filterRecipes = useMemo(() => currentView === "favorites"
-        ? favoritesTab === "mine" ? cookingHistory.filter((item) => item.is_favorite)
-            : baseFavorites
-        : recipes, [currentView, favoritesTab, cookingHistory, recipes, baseFavorites]);
+        ? favoritesTab === "mine" ? displayedCookingHistory.filter((item) => item.is_favorite)
+            : displayedBaseFavorites
+        : recipes, [currentView, favoritesTab, displayedCookingHistory, recipes, displayedBaseFavorites]);
 
     const allIngredients = useMemo(() => {
         const map = new Map();
@@ -765,7 +830,7 @@ function App() {
 
     const toggleFavorite = (recipeId) => {
         const next = !favoriteRecipeIds.includes(recipeId);
-        return saveFavorite(`/api/base-favorites/${recipeId}`, next, () => {
+        return saveFavorite("base", recipeId, next, () => {
             setFavoriteRecipeIds(previous => {
                 const without = previous.filter(id => id !== recipeId);
                 return next ? [...without, recipeId] : without;
@@ -847,6 +912,7 @@ function App() {
             if (response.ok && result.status === "success" && Array.isArray(result.data)) {
                 setRecipes(result.data);
                 setCategories([...new Set(["All", ...result.data.flatMap(recipe => recipe.tags ?? [])])]);
+                setRecipesStatus("ready");
                 latest = result.data.find(recipe => recipe.id === id);
             }
         } catch { /* Keep the recipe unavailable until discovery can be refreshed. */ }
@@ -1105,7 +1171,7 @@ function App() {
                     setBarcodePrefill(null);
                     setCurrentView("add-ingredient");
                 }}
-                isFavorite={favoriteRecipeIds.includes(selectedRecipe?.id)}
+                isFavorite={displayedFavoriteIds.has(selectedRecipe?.id)}
                 favoritePending={isBaseFavoritePending(selectedRecipe?.id)}
                 onToggleFavorite={toggleFavorite}
                 activeTab={activeTab}
@@ -1225,7 +1291,7 @@ function App() {
                 isCustom={cookingSource === "custom-cooking"}
                 onRateRecipe={rateRecipe}
                 historyItem={
-                    cookingHistory.find(
+                    displayedCookingHistory.find(
                         (item) => item.id === generatedRecipe?._historyId
                     ) || null
                 }
@@ -1312,16 +1378,20 @@ function App() {
     }
 
     if (currentView === "favorites") {
+        const missingBaseFavorites = baseFavorites.length < favoriteRecipeIds.length;
         return (
             <Favorites
                 notificationCount={notificationCount} onNotifications={openNotifications}
-                recipes={baseFavorites}
-                baseFavoritesLoading={favoriteSnapshots.ids !== favoriteRecipeIds && favoriteRecipeIds.some(id => !baseFavorites.some(recipe => recipe.id === id))}
+                recipes={displayedBaseFavorites}
+                getRecipeThumbnail={homeMenuThumbnail}
+                baseFavoritesLoading={baseFavoriteIdsLoading ||
+                    (favoriteSnapshots.ids !== favoriteRecipeIds && missingBaseFavorites)}
+                baseFavoritesError={favoriteSnapshots.ids === favoriteRecipeIds && favoriteSnapshots.failed && missingBaseFavorites}
                 onOpenFilters={openFilterPanel} filtersOpen={showFilterPanel} searchBarRef={searchBarRef}
                 filtersActive={filtersActive}
                 recipeFilters={activeFilters}
-                categories={[...new Set([...categories, ...baseFavorites.flatMap(recipe => recipe.tags ?? [])])]}
-                favoriteRecipeIds={favoriteRecipeIds}
+                categories={[...new Set([...categories, ...displayedBaseFavorites.flatMap(recipe => recipe.tags ?? [])])]}
+                favoriteRecipeIds={[...displayedFavoriteIds]}
                 toggleFavorite={toggleFavorite}
                 isBaseFavoritePending={isBaseFavoritePending} isHistoryFavoritePending={isHistoryFavoritePending}
                 activeTab={activeTab}
@@ -1334,7 +1404,7 @@ function App() {
                 onSelectRecipe={selectFavoriteRecipe}
                 tab={favoritesTab}
                 onTabChange={setFavoritesTab}
-                historyFavorites={cookingHistory.filter((item) => item.is_favorite)}
+                historyFavorites={displayedCookingHistory.filter((item) => item.is_favorite)}
                 onToggleHistoryFavorite={toggleHistoryFavorite}
                 onOpenHistoryItem={(item) => {
                     setSelectedHistoryItem(item);
@@ -1410,7 +1480,7 @@ function App() {
                 onNotificationPause={setProfileNotificationPaused}
                 loadNotificationPreferences={loadNotificationPreferences}
                 saveNotificationPreferences={saveNotificationPreferences}
-                cookingHistory={cookingHistory}
+                cookingHistory={displayedCookingHistory}
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
                 onBack={() => {
@@ -1485,23 +1555,26 @@ function App() {
                     </DragScrollRow>
 
                     {/* Recipe Cards */}
-                    {filteredRecipes.length === 0 && (
-                        <p className="px-5 py-8 text-center text-sm text-gray-600">{t("No recipes match your search and filters. Try changing or clearing them.")}</p>
+                    {recipesStatus === "loading" && <MenuCardSkeletons label={t("กำลังโหลดเมนู…")} />}
+                    {recipesStatus !== "loading" && filteredRecipes.length === 0 && (
+                        recipesStatus === "error" ? (
+                            <p role="alert" className="px-5 py-8 text-center text-sm text-gray-600">{t("โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่")}</p>
+                        ) : (
+                            <p className="px-5 py-8 text-center text-sm text-gray-600">{t("No recipes match your search and filters. Try changing or clearing them.")}</p>
+                        )
                     )}
                     <div className="grid grid-cols-2 gap-4">
-                        {filteredRecipes.map((recipe) => (
+                        {filteredRecipes.map((recipe, index) => (
                             <div
                                 key={recipe.id}
                                 className="relative group rounded-3xl border border-gray-200 bg-white p-3"
                             >
-                                <RecipeFavoriteButton name={t(recipe.name)} saved={favoriteRecipeIds.includes(recipe.id)}
+                                <RecipeFavoriteButton name={t(recipe.name)} saved={displayedFavoriteIds.has(recipe.id)}
                                     pending={isBaseFavoritePending(recipe.id)}
                                     onToggle={() => toggleFavorite(recipe.id)} className="absolute top-2 right-2 z-10" />
                                 <button type="button" onClick={() => openBaseRecipe(recipe, "home")}
                                     className="block w-full rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B93E25]">
-                                    <span className="mb-3 block aspect-square w-full overflow-hidden rounded-full">
-                                        <FoodThumbnail image={recipe.image} />
-                                    </span>
+                                    <MenuCardImage image={recipe.image} thumbnail={homeMenuThumbnail(recipe.image)} eager={index < 2} />
                                     <span className="mb-2 block font-bold text-gray-800 wrap-anywhere">{t(recipe.name)}</span>
                                 </button>
                                 <div className="flex flex-col gap-1">

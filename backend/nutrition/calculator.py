@@ -9,7 +9,7 @@ from barcode_nutrition import product_contribution
 from manual_nutrition import manual_label_contribution
 from nutrition.curated_aliases import ZERO_NUTRITION_CONSTANTS
 from nutrition.evidence import qualify_match
-from nutrition.lookup import MacroValues, match_ingredient, match_ingredient_id
+from nutrition.lookup import MacroValues, NutritionMatch, match_ingredient, match_ingredient_id
 from nutrition.parser import parse_ingredient_string
 from nutrition.text import normalize_alias
 from nutrition.units import is_nonnegative_finite, resolve_grams_detailed, resolve_product_quantity
@@ -414,7 +414,9 @@ def compute_from_quantities(db, quantities: list[dict], servings: int) -> dict:
     return compute_quantities_nutrition(db, quantities, servings).nutrition
 
 
-def compute_catalog_nutrition(db, links, ingredients, servings) -> NutritionResult:
+def compute_catalog_nutrition(
+    db, links, ingredients, servings, *, nutrition_by_id: dict[int, NutritionMatch] | None = None,
+) -> NutritionResult:
     """Calculate the usable subtotal from catalog-backed recipe rows."""
     _check_servings(servings)
     totals = dict.fromkeys(_MACRO_KEYS)
@@ -428,8 +430,12 @@ def compute_catalog_nutrition(db, links, ingredients, servings) -> NutritionResu
             continue
         if entry is None:
             match = match_ingredient(db, name)
+        elif entry.nutrition_id is None:
+            match = None
+        elif nutrition_by_id is not None:
+            match = nutrition_by_id.get(entry.nutrition_id)
         else:
-            match = match_ingredient_id(db, entry.nutrition_id) if entry.nutrition_id is not None else None
+            match = match_ingredient_id(db, entry.nutrition_id)
         if match is None:
             reasons.append(f"composition_unavailable: {name}")
             continue

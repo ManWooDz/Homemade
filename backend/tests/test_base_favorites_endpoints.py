@@ -15,9 +15,12 @@ from database.models import (
     Base,
     BaseRecipe,
     BaseRecipeFavorite,
+    BaseRecipeIngredientLink,
+    BaseRecipeRevision,
     Notification,
     NotificationPreference,
     RefreshToken,
+    RecipeIngredientImage,
     User,
 )
 from main import app
@@ -38,6 +41,9 @@ class BaseFavoritesTestCase(unittest.TestCase):
                 RefreshToken.__table__,
                 BaseRecipe.__table__,
                 BaseRecipeFavorite.__table__,
+                BaseRecipeIngredientLink.__table__,
+                BaseRecipeRevision.__table__,
+                RecipeIngredientImage.__table__,
             ],
         )
         self.session_local = sessionmaker(bind=self.engine, autoflush=False, autocommit=False)
@@ -105,6 +111,63 @@ class BaseFavoritesEndpointTests(BaseFavoritesTestCase):
         res = self.alice.get("/api/base-favorites")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json(), {"status": "success", "data": []})
+
+    def test_recipe_list_requires_login_and_returns_only_owned_visible_recipes(self):
+        path = "/api/base-favorites/recipes"
+        self.assertEqual(TestClient(app).get(path).status_code, 401)
+        empty = self.alice.get(path)
+        self.assertEqual(empty.status_code, 200)
+        self.assertEqual(empty.headers["Cache-Control"], "no-store")
+        self.assertEqual(empty.json(), {"status": "success", "data": []})
+
+        bob = self.login("bob@example.com")
+        self.assertEqual(self.put(self.alice, 1).status_code, 200)
+        self.assertEqual(self.put(self.alice, 2).status_code, 200)
+        self.assertEqual(self.put(bob, 3).status_code, 200)
+        with self.session_local() as db:
+            db.get(BaseRecipe, 2).status = "draft"
+            db.commit()
+        for client, ids in ((self.alice, [1]), (bob, [3])):
+            response = client.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            self.assertEqual([row["id"] for row in response.json()["data"]], ids)
+        self.assertEqual(self.alice.get("/api/base-favorites/2/recipe").status_code, 404)
+        self.assertEqual(bob.get("/api/base-favorites/1/recipe").status_code, 404)
+
+    def test_recipe_list_preserves_nine_favorites_order_and_disabled_snapshot(self):
+        with self.session_local() as db:
+            db.add_all(BaseRecipe(id=recipe_id, name=f"Recipe {recipe_id}", ingredients=[], instructions=[])
+                       for recipe_id in range(4, 10))
+            db.commit()
+        order = [3, 1, 9, 2, 8, 4, 7, 5, 6]
+        for recipe_id in order:
+            self.assertEqual(self.put(self.alice, recipe_id).status_code, 200)
+
+        snapshot = self.alice.get("/api/base-favorites/3/recipe").json()["data"]
+        snapshot.update(status="disabled", availability="read_only", revision=2,
+                        name="Saved menu", instructions=["Saved step"])
+        with self.session_local() as db:
+            db.get(BaseRecipe, 3).name = "Current row differs"
+            for recipe_id in (3, 2):
+                row = db.get(BaseRecipe, recipe_id)
+                row.status = "disabled"
+                row.revision = 2
+            db.add_all([
+                BaseRecipeRevision(base_recipe_id=3, revision=2, data={"public_recipe": snapshot}),
+                BaseRecipeRevision(base_recipe_id=2, revision=1, data={"public_recipe": {"name": "Wrong revision"}}),
+            ])
+            db.commit()
+
+        response = self.alice.get("/api/base-favorites/recipes")
+        self.assertEqual(response.status_code, 200)
+        recipes = response.json()["data"]
+        self.assertEqual([row["id"] for row in recipes], order)
+        self.assertEqual(recipes[0], snapshot)
+        self.assertEqual((recipes[3]["name"], recipes[3]["availability"]), ("Recipe 2", "read_only"))
+        self.assertEqual(recipes, [
+            self.alice.get(f"/api/base-favorites/{recipe_id}/recipe").json()["data"] for recipe_id in order
+        ])
 
     def test_put_adds_in_creation_order(self):
         res = self.put(self.alice, 1)

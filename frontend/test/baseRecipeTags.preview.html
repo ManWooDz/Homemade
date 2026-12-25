@@ -22,6 +22,7 @@ window.fetch = async (input, options = {}) => {
     if (path === '/api/auth/me') return ok({ id: 1, locale: 'th', display_name: 'Synthetic QA', has_avatar: false });
     if (path === '/api/recipes') return ok(recipes);
     if (path === '/api/base-favorites') return ok(recipes.map(recipe => recipe.id));
+    if (path === '/api/base-favorites/recipes') return ok(recipes);
     if (path === '/api/history' || path === '/api/user-ingredients') return ok([]);
     if (path === '/api/user-preferences') return ok({});
     if (path === '/api/notifications') return ok({ items: [], unread_count: 0, next_before_id: null });

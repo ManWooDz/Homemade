@@ -5,7 +5,7 @@ import NotificationBell from "../components/NotificationBell";
 import { useState } from "react";
 import { BookOpen, Plus, Sparkles, Star } from "lucide-react";
 import RecipeFavoriteButton from "../components/RecipeFavoriteButton";
-import FoodThumbnail from "../components/FoodThumbnail";
+import MenuCardImage, { MenuCardSkeletons } from "../components/MenuCardImage";
 import RecipeSearchBar from "../components/RecipeSearchBar";
 import { matchesRecipeFilters } from "../utils/recipeFilters";
 import { BiSolidFoodMenu } from "react-icons/bi";
@@ -16,7 +16,9 @@ import { getTagColor } from "../utils/tagColors";
 
 export default function Favorites({
     recipes,
+    getRecipeThumbnail,
     baseFavoritesLoading = false,
+    baseFavoritesError = false,
     categories,
     favoriteRecipeIds,
     toggleFavorite,
@@ -41,6 +43,7 @@ export default function Favorites({
     const allFavoriteRecipes = recipes.filter((recipe) =>
         favoriteRecipeIds.includes(recipe.id),
     );
+    const showBaseSkeleton = tab === "base" && baseFavoritesLoading && allFavoriteRecipes.length === 0;
 
     const categoryFilteredRecipes = (
         selectedCategory === "All"
@@ -91,7 +94,7 @@ export default function Favorites({
                 <div className="flex-1 pb-8">
                     <div className="px-5 mb-4 flex items-center justify-between">
                         <h2 className="text-2xl font-bold text-gray-900">{t("Favorites")}</h2>
-                        <span className="text-sm font-medium text-gray-500">
+                        <span className={`text-sm font-medium text-gray-500 ${showBaseSkeleton ? "invisible" : ""}`}>
                             {tab === "base" ? favoriteRecipes.length : myRecipes.length} {t("Items")}</span>
                     </div>
 
@@ -142,10 +145,13 @@ export default function Favorites({
                         ))}
                     </DragScrollRow>
 
-                    {allFavoriteRecipes.length === 0 && baseFavoritesLoading ? (
-                        <p role="status" className="text-center mt-10 text-gray-600">{t("กำลังโหลดเมนูโปรด")}</p>
+                    {baseFavoritesError && (
+                        <p role="alert" className="mx-5 mb-4 text-sm text-red-800">{t("โหลดเมนูโปรดไม่สำเร็จ")}</p>
+                    )}
+                    {showBaseSkeleton ? (
+                        <MenuCardSkeletons label={t("กำลังโหลดเมนูโปรด")} count={favoriteRecipeIds.length === 1 ? 1 : 2} className="px-5" />
                     ) : allFavoriteRecipes.length === 0 ? (
-                        <div className="flex flex-col items-center text-center text-gray-600 mt-10">
+                        !baseFavoritesError && <div className="flex flex-col items-center text-center text-gray-600 mt-10">
                             <BiSolidFoodMenu className="w-12 h-12 mb-3" />
                             <p>{t("Add your favorite menus to get started")}</p>
                             <button
@@ -159,7 +165,7 @@ export default function Favorites({
                         </div>
                     ) : (
                         <div className="grid grid-cols-2 gap-4 px-5">
-                            {favoriteRecipes.map(recipe => {
+                            {favoriteRecipes.map((recipe, index) => {
                                 const readOnly = recipe.availability === "read_only";
                                 return (
                                 <div
@@ -170,9 +176,8 @@ export default function Favorites({
                                     <RecipeFavoriteButton name={t(recipe.name)} saved pending={isBaseFavoritePending?.(recipe.id)}
                                         onToggle={() => removeFavorite(toggleFavorite, recipe.id, t(recipe.name))}
                                         className="absolute top-2 right-2 z-10" />
-                                    <div className="w-full aspect-square bg-gray-100 rounded-full mb-3 overflow-hidden">
-                                        <FoodThumbnail image={recipe.image} className={readOnly ? "grayscale" : ""} />
-                                    </div>
+                                    <MenuCardImage image={recipe.image} thumbnail={getRecipeThumbnail?.(recipe.image)}
+                                        eager={index < 2} className={readOnly ? "grayscale" : ""} />
                                     <h4 className="font-bold text-gray-800 mb-2 truncate">
                                         {t(recipe.name)}
                                     </h4>

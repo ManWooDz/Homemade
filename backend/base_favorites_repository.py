@@ -1,8 +1,9 @@
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from database.models import BaseRecipe, BaseRecipeFavorite
+from catalog_repository import public_recipes, read_recipe_records
+from database.models import BaseRecipe, BaseRecipeFavorite, BaseRecipeRevision
 from notification_repository import public_notification, record_save_notification
 
 
@@ -13,6 +14,32 @@ def list_base_favorite_ids(db: Session, user_id: int) -> list[int]:
         .order_by(BaseRecipeFavorite.id.asc())
     )
     return list(db.execute(stmt).scalars().all())
+
+
+def list_base_favorite_recipes(db: Session, user_id: int, *, recipe_id: int | None = None) -> list[dict]:
+    query = (
+        select(BaseRecipe)
+        .join(BaseRecipeFavorite)
+        .where(BaseRecipeFavorite.user_id == user_id, BaseRecipe.status.in_(("published", "disabled")))
+        .order_by(BaseRecipeFavorite.id)
+    )
+    if recipe_id is not None:
+        query = query.where(BaseRecipe.id == recipe_id)
+    records = read_recipe_records(db, query)
+
+    disabled_revisions = [(row.id, row.revision) for row, _ in records if row.status == "disabled"]
+    by_id = {}
+    if disabled_revisions:
+        revision_key = tuple_(BaseRecipeRevision.base_recipe_id, BaseRecipeRevision.revision)
+        revisions = db.scalars(select(BaseRecipeRevision).where(revision_key.in_(disabled_revisions)))
+        for revision in revisions:
+            snapshot = revision.data.get("public_recipe")
+            if isinstance(snapshot, dict):
+                by_id[revision.base_recipe_id] = {**snapshot, "availability": "read_only"}
+
+    remaining = [(row, links) for row, links in records if row.id not in by_id]
+    by_id.update((recipe["id"], recipe) for recipe in public_recipes(db, remaining))
+    return [by_id[row.id] for row, _ in records]
 
 
 def set_base_favorite(db: Session, *, user_id: int, base_recipe_id: int, favorite: bool, notifications=None) -> bool:

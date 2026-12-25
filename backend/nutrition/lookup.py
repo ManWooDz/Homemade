@@ -2,6 +2,8 @@
 ingredient_nutrition.ingredient_name directly."""
 from dataclasses import dataclass
 
+from sqlalchemy import select
+
 from database.models import IngredientNutrition, IngredientNutritionAlias
 from nutrition.text import normalize_alias
 
@@ -37,9 +39,17 @@ def match_ingredient(db, name: str) -> NutritionMatch | None:
 
 def match_ingredient_id(db, ingredient_nutrition_id: int) -> NutritionMatch | None:
     row = db.get(IngredientNutrition, ingredient_nutrition_id)
-    if not row:
-        return None
+    return _nutrition_match(row) if row is not None else None
 
+
+def nutrition_matches_by_id(db, ids: set[int]) -> dict[int, NutritionMatch]:
+    if not ids:
+        return {}
+    rows = db.scalars(select(IngredientNutrition).where(IngredientNutrition.id.in_(ids)))
+    return {row.id: _nutrition_match(row) for row in rows}
+
+
+def _nutrition_match(row: IngredientNutrition) -> NutritionMatch:
     return NutritionMatch(
         ingredient_nutrition_id=row.id,
         macros=MacroValues(calories=row.calories, protein_g=row.protein_g, carbs_g=row.carbs_g, fat_g=row.fat_g),

@@ -3,13 +3,16 @@ from copy import deepcopy
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.exc import IntegrityError
 
 from database.db import get_db
-from database.models import Base, BaseRecipe, BaseRecipeIngredientLink, IngredientNutrition, IngredientNutritionAlias, RecipeIngredientImage
+from database.models import (
+    Base, BaseRecipe, BaseRecipeIngredientLink, CatalogIngredient, CatalogIngredientName,
+    IngredientNutrition, IngredientNutritionAlias, RecipeIngredientImage,
+)
 from main import app, GenerateRecipeTextRequest
 from generators.prompts import build_recipe_prompt
 from nutrition.calculator import compute_quantities_nutrition
@@ -20,7 +23,8 @@ class BaseNutritionEndpointTests(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         Base.metadata.create_all(self.engine, tables=[model.__table__ for model in (
-            BaseRecipe, BaseRecipeIngredientLink, IngredientNutrition, IngredientNutritionAlias, RecipeIngredientImage
+            BaseRecipe, BaseRecipeIngredientLink, CatalogIngredient, CatalogIngredientName,
+            IngredientNutrition, IngredientNutritionAlias, RecipeIngredientImage,
         )])
         self.db = Session(self.engine, autoflush=False)
         food = IngredientNutrition(ingredient_name="kale", unit_basis="100g", source="USDA", source_ref="test", calories=100, protein_g=10, carbs_g=20, fat_g=5)
@@ -86,6 +90,44 @@ class BaseNutritionEndpointTests(unittest.TestCase):
         row = self.client.get("/api/recipes").json()["data"][0]
         self.assertEqual(row["nutrition"]["calories"], 50)
         self.assertEqual(self.recipe.nutrition["calories"], 999)
+
+    def test_batches_linked_nutrition_across_menus_and_keeps_missing_composition(self):
+        food = self.db.scalar(select(IngredientNutrition))
+        kale = CatalogIngredient(name="kale", nutrition_id=food.id)
+        unknown = CatalogIngredient(name="unknown")
+        second = BaseRecipe(name="Second menu", ingredients=["kale"], servings=1)
+        self.recipe.ingredients = ["kale", "unknown"]
+        self.db.add_all([kale, unknown, second])
+        self.db.flush()
+        self.db.add_all([
+            BaseRecipeIngredientLink(base_recipe_id=recipe.id, position=position, original_name=entry.name,
+                                     catalog_ingredient_id=entry.id, amount=amount, unit="g")
+            for recipe, position, entry, amount in (
+                (self.recipe, 0, kale, 200), (self.recipe, 1, unknown, 10), (second, 0, kale, 50)
+            )
+        ])
+        self.db.commit()
+        self.db.expunge_all()
+        lookups = []
+
+        def count_lookup(conn, cursor, statement, parameters, context, executemany):
+            if "FROM ingredient_nutrition " in " ".join(statement.split()):
+                lookups.append(statement)
+
+        event.listen(self.engine, "before_cursor_execute", count_lookup)
+        try:
+            response = self.client.get("/api/recipes")
+        finally:
+            event.remove(self.engine, "before_cursor_execute", count_lookup)
+
+        self.assertEqual(response.json()["status"], "success")
+        first, second_menu = response.json()["data"]
+        self.assertEqual(len(lookups), 1)
+        self.assertIn(" IN (", lookups[0])
+        self.assertEqual([row["nutrition"]["calories"] for row in (first, second_menu)], [100, 50])
+        self.assertEqual(first["nutrition_calculation_status"], "limited")
+        self.assertIn("composition_unavailable: unknown", first["nutrition_calculation_reasons"])
+        self.assertNotIn("composition_unavailable: unknown", second_menu["nutrition_calculation_reasons"])
 
     def test_bad_recipe_inputs_leave_values_absent_and_do_not_block_the_next_recipe(self):
         good = BaseRecipe(name="Good", ingredients=["kale"], instructions=[], servings=1, ingredient_quantities=[{"name": "kale", "quantity_g": 100}], nutrition={"calories": 888})

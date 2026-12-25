@@ -18,6 +18,7 @@ const recipes = [
     { id: 4, name: 'American Picnic', tags: ['American', 'Lunch', 'Picnic'], ingredients: [{ name: 'egg', image }] },
     { id: 5, name: 'Incomplete Details', tags: ['Healthy / Diet'], ingredients: [{ name: 'chicken', image }] },
 ].map(recipe => ({ ...recipe, image }));
+const favoriteIds = [1, 2, 3, 5];
 const history = [
     { id: 10, is_favorite: true, image, recipe_data: { recipe_name: 'My Chicken', adjusted_ingredients: ['chicken 100 g'], diet_tags: ['Thai', 'Dinner'] } },
     { id: 11, is_favorite: true, image, recipe_data: { recipe_name: 'My Vegan', adjusted_ingredients: ['tofu 100 g'], diet_tags: ['Vegan'] } },
@@ -30,7 +31,8 @@ window.fetch = async (input, options = {}) => {
     if (path === '/api/auth/me') return ok({ id: 1, locale, display_name: 'Synthetic QA', has_avatar: false });
     if (path === '/api/recipes') return ok(recipes);
     if (path === '/api/user-ingredients') return ok([]);
-    if (path === '/api/base-favorites') return ok([1, 2, 3, 5]);
+    if (path === '/api/base-favorites') return ok(favoriteIds);
+    if (path === '/api/base-favorites/recipes') return ok(recipes.filter(recipe => favoriteIds.includes(recipe.id)));
     if (path === '/api/history') return ok(history);
     if (path === '/api/user-preferences') return ok({});
     if (path === '/api/notifications') return ok({ items: [], unread_count: 0, next_before_id: null });

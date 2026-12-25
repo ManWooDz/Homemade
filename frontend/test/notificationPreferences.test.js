@@ -27,7 +27,7 @@ async function notificationActions(apiFetch, previous = defaults) {
         user: { id: 1 }, notificationOwnerRef: { current: 1 },
         notificationPreferencesRef: { current: previous }, notificationPreferenceSaveRef: { current: null },
         notificationSeenRef: { current: new Set([3]) },
-        successToastId: { current: 0 },
+        toastMessageId: { current: 0 },
         setToastQueue: update => { state.queue = typeof update === "function" ? update(state.queue) : update; },
         syncNotifications: async () => { state.syncs++; },
     };

@@ -74,6 +74,41 @@ for (const tab of ["base", "mine"]) {
     });
 }
 
+test("Favorites shows card skeletons while the first saved menus load", () => {
+    setLocale("en");
+    const html = renderToStaticMarkup(createElement(Favorites, {
+        recipes: [], categories: ["All"], favoriteRecipeIds: [1], tab: "base", baseFavoritesLoading: true,
+    }));
+    assert.match(html, /role="status"[^>]*>Loading favorite recipes…/);
+    assert.equal((html.match(/aspect-square/g) || []).length, 1);
+    assert.doesNotMatch(html, /Add your favorite menus to get started/);
+});
+
+test("Favorites uses the base-menu thumbnail and retains the read-only indicator", () => {
+    setLocale("en");
+    const image = "/images/menus/padthai.png";
+    const html = renderToStaticMarkup(createElement(Favorites, {
+        recipes: [{ id: 1, name: "Saved menu", image, availability: "read_only" }],
+        categories: ["All"], favoriteRecipeIds: [1], tab: "base",
+        getRecipeThumbnail: src => src === image ? "/assets/padthai.webp" : undefined,
+    }));
+    const thumbnail = html.match(/<img [^>]*src="\/assets\/padthai\.webp"[^>]*>/)?.[0] ?? "";
+    assert.match(thumbnail, /class="[^"]*grayscale"/);
+    assert.match(html, /Saved menu/);
+    assert.match(html, /Inactive/);
+});
+
+test("Favorites reports a partial load failure while keeping available cards", () => {
+    setLocale("en");
+    const html = renderToStaticMarkup(createElement(Favorites, {
+        recipes: [{ id: 1, name: "Available menu" }],
+        categories: ["All"], favoriteRecipeIds: [1, 2], tab: "base", baseFavoritesError: true,
+    }));
+    assert.match(html, /role="alert"[^>]*>Could not load favorite recipes\./);
+    assert.match(html, /Available menu/);
+    assert.doesNotMatch(html, /Add your favorite menus to get started/);
+});
+
 for (const locale of ["th", "en"]) {
     for (const count of [0, 1, 12]) {
         test(`My Fridge separates the count and unit (${locale}, ${count})`, () => {

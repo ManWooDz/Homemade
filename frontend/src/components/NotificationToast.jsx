@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check, TriangleAlert, X } from "lucide-react";
 import { useLocale } from "../context/LocaleContext";
 import { expiryEventText, expirySummaryParts, notificationDisplayKind } from "../utils/notificationPresentation";
 import NotificationImage from "./NotificationImage";
@@ -13,7 +13,8 @@ export default function NotificationToast({ notice, ingredients = [], onDismiss,
         const timeout = setTimeout(() => onDismiss(notice.id), 8000);
         return () => clearTimeout(timeout);
     }, [hovered, focused, notice.id, onDismiss]);
-    const { message, items } = notice;
+    const { message, items, error } = notice;
+    const MessageIcon = error ? TriangleAlert : Check;
     const single = items?.length === 1 ? items[0] : null;
     const title = message || (single ? single.payload.name : t("ตรวจวันหมดอายุวัตถุดิบ"));
     const action = items && (single ? t("ดูวัตถุดิบ") : t("ดู {count} รายการ", { count: items.length }));
@@ -23,10 +24,10 @@ export default function NotificationToast({ notice, ingredients = [], onDismiss,
         onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
         onFocus={() => setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
         <div className={`grid grid-cols-[auto_1fr_auto] gap-x-2 ${message ? "items-center" : "items-start"}`}>
-            {message ? <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-green-100 text-green-800">
-                <Check size={20} aria-hidden="true" />
+            {message ? <span className={`inline-flex h-9 w-9 items-center justify-center rounded-full ${error ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}`}>
+                <MessageIcon size={20} aria-hidden="true" />
             </span> : <span className="mt-1 inline-flex"><NotificationImage compact image={image} kind={single && notificationDisplayKind(single, now)} /></span>}
-            <div className={`min-w-0 ${message ? "" : "pt-1"}`} role="status" aria-live="polite" aria-atomic="true">
+            <div className={`min-w-0 ${message ? "" : "pt-1"}`} role={error ? "alert" : "status"} aria-live={error ? "assertive" : "polite"} aria-atomic="true">
                 <p className={`text-base font-semibold leading-snug text-gray-900 ${message ? "wrap-anywhere" : "line-clamp-2 break-words"}`}>{title}</p>
                 {items && <p className="mt-1 wrap-anywhere text-sm leading-snug text-gray-700">{single ? expiryEventText(single, t, locale, now).headline :
                     expirySummaryParts(items, t, now).map((part, index) => <Fragment key={part}>

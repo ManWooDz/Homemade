@@ -39,6 +39,7 @@ window.fetch=async (input,options={})=>{
  if(path==='/api/recipes')return ok([recipe]);
  if(path==='/api/history')return ok(history);
  if(path==='/api/base-favorites')return ok(baseFavorites);
+ if(path==='/api/base-favorites/recipes')return ok(baseFavorites.includes(recipe.id) ? [recipe] : []);
  if(path==='/api/preferences'||path==='/api/user-preferences')return ok({});
  if(path==='/api/validate-allergy-preferences')return ok({});
  if(path==='/api/notifications/sync'){

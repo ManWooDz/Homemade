@@ -11,6 +11,7 @@ from database.models import (
 )
 from image_urls import public_image_url
 from nutrition.calculator import compute_catalog_nutrition, compute_quantities_nutrition
+from nutrition.lookup import nutrition_matches_by_id
 
 FALLBACK_IMAGE = "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=150"
 
@@ -136,13 +137,13 @@ def recipe_snapshot(recipe, links):
     }
 
 
-def _recipe_nutrition(db, recipe, links, ingredients):
+def _recipe_nutrition(db, recipe, links, ingredients, nutrition_by_id):
     fields = {"nutrition": None, "computed_nutrition": None, "nutrition_origin": "base_calculation",
               "nutrition_calculation_status": "unavailable", "nutrition_partially_estimated": True,
               "nutrition_calculation_reasons": ["inputs_incomplete"]}
     try:
         if any(row.catalog_ingredient_id is not None for row in links):
-            result = compute_catalog_nutrition(db, links, ingredients, recipe.servings)
+            result = compute_catalog_nutrition(db, links, ingredients, recipe.servings, nutrition_by_id=nutrition_by_id)
         else:
             result = compute_quantities_nutrition(db, recipe.ingredient_quantities, recipe.servings)
     except ValueError:
@@ -170,12 +171,20 @@ def read_recipe_records(db, query):
     return list(records.values())
 
 
-def public_recipes(db, records):
+def public_recipes(db, records, *, batch_nutrition=False):
     if not records:
         return []
     rows = [link for _, links in records for link in links]
     ids = {row.catalog_ingredient_id for row in rows if row.catalog_ingredient_id is not None}
     ingredients = {row.id: row for row in db.scalars(select(CatalogIngredient).where(CatalogIngredient.id.in_(ids)))} if ids else {}
+    nutrition_by_id = None
+    if batch_nutrition:
+        nutrition_by_id = nutrition_matches_by_id(db, {
+            entry.nutrition_id for row in rows
+            if row.amount is not None
+            and (entry := ingredients.get(row.catalog_ingredient_id)) is not None
+            and entry.nutrition_id is not None
+        })
     names = catalog_names_by_id(db, ids)
     owners = Counter()
     if ids:
@@ -214,7 +223,7 @@ def public_recipes(db, records):
             "servings_basis": recipe.servings_basis,
             "revision": recipe.revision, "status": recipe.status,
             "availability": "read_only" if recipe.status == "disabled" else "available",
-            **_recipe_nutrition(db, recipe, links, ingredients),
+            **_recipe_nutrition(db, recipe, links, ingredients, nutrition_by_id),
         })
     return output
 
